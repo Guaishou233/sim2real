@@ -1,0 +1,14 @@
+outputs/
+*.egg-info/
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+dist/
+build/
+*.usd.bak
+assets/robots/piper/_backup_usd/
+# 允许演示与参考资产入库；运行产物仍忽略
+!assets/demos/
+!assets/reference/
+!assets/robots/

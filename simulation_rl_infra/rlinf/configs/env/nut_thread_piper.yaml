@@ -1,0 +1,28 @@
+env_type: isaaclab
+total_num_envs: 4
+
+auto_reset: True
+ignore_terminations: False
+use_rel_reward: False
+seed: 0
+
+max_episode_steps: 400
+max_steps_per_rollout_epoch: 400
+
+video_cfg:
+  save_video: False
+  info_on_video: False
+  video_base_dir: ./videos/nut_thread_piper
+
+cameras:
+  - name: front_camera
+    role: exterior
+  - name: wrist_camera
+    role: wrist
+    parent: left_link6
+
+init_params:
+  id: SimRL-Infra-NutThread-Piper-v0
+  num_envs: 4
+  task_description: "Align the nut onto the bolt with the right arm."
+  robot: piper

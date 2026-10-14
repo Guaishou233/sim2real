@@ -1,0 +1,355 @@
+"""业务物体：物流箱、瓶子、软袋（可变形）、Factory 螺母/螺栓。"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import isaaclab.sim as sim_utils
+from isaaclab.assets import ArticulationCfg, DeformableObjectCfg, RigidObjectCfg
+from isaaclab.sim.schemas.schemas_cfg import MassPropertiesCfg, RigidBodyPropertiesCfg
+from isaaclab.sim.spawners.from_files.from_files_cfg import UsdFileCfg
+from isaaclab.utils.assets import ISAAC_NUCLEUS_DIR, ISAACLAB_NUCLEUS_DIR
+
+# 高摩擦，保证侧抓/捏取在物理上可产生静摩擦（避免未接触就靠特权态“吸”走）
+_HIGH_FRICTION = sim_utils.RigidBodyMaterialCfg(
+    static_friction=1.8,
+    dynamic_friction=1.5,
+    restitution=0.0,
+)
+_RIGID = RigidBodyPropertiesCfg(
+    solver_position_iteration_count=16,
+    solver_velocity_iteration_count=1,
+    max_depenetration_velocity=1.0,
+    disable_gravity=False,
+)
+# 略增 contact_offset，减轻穿透与接触抖动（对齐 USD/PhysX 调优习惯）
+_COLLISION = sim_utils.CollisionPropertiesCfg(contact_offset=0.002, rest_offset=0.0)
+
+_FACTORY = f"{ISAACLAB_NUCLEUS_DIR}/Factory"
+_YCB = f"{ISAAC_NUCLEUS_DIR}/Props/YCB/Axis_Aligned_Physics"
+
+# 垫台顶面 ≈0.18m（见 apply_table_workspace）
+_STAND_TOP = 0.18
+
+
+@dataclass(frozen=True)
+class ObjectSpec:
+    """物体几何与任务约束（相对物体中心 / env frame）。"""
+
+    name: str
+    size_xyz: tuple[float, float, float]
+    mass: float
+    init_pos: tuple[float, float, float]
+    left_grasp_offset: tuple[float, float, float]
+    right_grasp_offset: tuple[float, float, float]
+    approach_clearance: float
+    lift_height: float
+    place_pos: tuple[float, float, float]
+    grasp_radius: float
+
+
+LOGISTICS_BOX_SPEC = ObjectSpec(
+    name="logistics_box",
+    # juyue/bimanual_box_piper：浅米色块，双侧对捏（抓取点贴侧面中线）
+    size_xyz=(0.14, 0.14, 0.12),
+    mass=0.22,
+    # 垫台中心附近（Piper stand_x≈0.34 / OpenArm≈0.26）
+    init_pos=(0.28, 0.0, _STAND_TOP + 0.065),
+    left_grasp_offset=(0.0, 0.072, 0.0),
+    right_grasp_offset=(0.0, -0.072, 0.0),
+    approach_clearance=0.055,
+    lift_height=0.10,
+    place_pos=(0.34, 0.0, _STAND_TOP + 0.065),
+    grasp_radius=0.08,
+)
+
+# juyue pick：黄糖盒顶抓 → 放入放置盒；place ≡ place_bin ≡ termination
+SUGAR_BOX_SPEC = ObjectSpec(
+    name="ycb_sugar_box",
+    size_xyz=(0.05, 0.09, 0.17),
+    mass=0.15,
+    # 默认对齐 OpenArm / juyue pick：糖盒与放置箱分离
+    init_pos=(0.26, 0.04, _STAND_TOP + 0.09),
+    left_grasp_offset=(0.0, 0.0, 0.015),
+    right_grasp_offset=(0.0, 0.0, 0.015),
+    approach_clearance=0.08,
+    lift_height=0.12,
+    place_pos=(0.40, 0.12, _STAND_TOP + 0.06),
+    grasp_radius=0.09,
+)
+
+# Pick：YCB 芥末瓶（可选资产）
+BOTTLE_SPEC = ObjectSpec(
+    name="mustard_bottle",
+    size_xyz=(0.06, 0.06, 0.17),
+    mass=0.22,
+    init_pos=(0.24, 0.0, _STAND_TOP + 0.10),
+    left_grasp_offset=(0.0, 0.09, 0.04),
+    right_grasp_offset=(0.0, 0.0, 0.04),
+    approach_clearance=0.09,
+    lift_height=0.12,
+    place_pos=(0.38, 0.12, _STAND_TOP + 0.10),
+    grasp_radius=0.08,
+)
+
+PICK_OBJECT_SPEC = SUGAR_BOX_SPEC
+SNACK_PACKAGE_SPEC = SUGAR_BOX_SPEC
+
+# 软体：官方 demo 风格可变形盒子（对齐 bin_packing 饼干盒外形，抓取会压扁）
+SOFT_BAG_SPEC = ObjectSpec(
+    name="deformable_cracker_box",
+    size_xyz=(0.07, 0.05, 0.12),
+    mass=0.08,
+    # 垫台中心；Piper scripted 拉到 x≈0.32
+    init_pos=(0.30, 0.0, _STAND_TOP + 0.065),
+    left_grasp_offset=(0.0, 0.040, 0.0),
+    right_grasp_offset=(0.0, -0.040, 0.0),
+    approach_clearance=0.050,
+    lift_height=0.10,
+    place_pos=(0.30, 0.0, _STAND_TOP + 0.16),
+    grasp_radius=0.09,
+)
+# 别名
+SOFT_BOX_SPEC = SOFT_BAG_SPEC
+
+# 官方 Isaac Factory M16（与 Isaac-Factory-NutThread-Direct-v0 / Franka 同款 USD）
+# BoltM16: diameter=0.024, height=0.025, base_height=0.01, thread_pitch=0.002
+# NutM16:  diameter=0.024, height=0.01, mass=0.03
+_BOLT_SCALE = 1.0
+_NUT_SCALE = 1.0
+FACTORY_BOLT_USD = f"{_FACTORY}/factory_bolt_m16.usd"
+FACTORY_NUT_USD = f"{_FACTORY}/factory_nut_m16.usd"
+
+# OpenArm 右爪自然收敛约 (0.19,-0.05,0.26)；螺栓尖对齐该邻域
+BOLT_INIT_POS = (0.20, -0.04, _STAND_TOP + 0.005)
+# Piper：垫台 x≈0.36 / 基座≈-0.05 / 双臂 ±0.16 → 螺栓落左爪前伸区
+BOLT_INIT_POS_PIPER = (0.32, 0.06, 0.265)
+BOLT_PEDESTAL_PIPER = (0.06, 0.06, 0.265 - _STAND_TOP)  # 垫台顶→螺栓底的立柱
+BOLT_RADIUS = 0.012 * _BOLT_SCALE
+BOLT_HEIGHT = 0.025 * _BOLT_SCALE
+BOLT_BASE_HEIGHT = 0.01 * _BOLT_SCALE
+BOLT_THREAD_PITCH = 0.002 * _BOLT_SCALE
+# 螺栓螺纹顶端（相对 bolt root）= base_height + height
+BOLT_TIP_OFFSET_Z = BOLT_BASE_HEIGHT + BOLT_HEIGHT
+# Factory 成功：旋入约 1.5 牙（factory_utils.get_target_held_base_pose）
+NUT_THREAD_SUCCESS_PITCHES = 1.5
+NUT_THREAD_SUCCESS_XY = 0.004  # Factory 成功 XY 阈值约 2.5mm，演示略放宽
+
+NUT_SPEC = ObjectSpec(
+    name="factory_nut_m16",
+    size_xyz=(0.024 * _NUT_SCALE, 0.024 * _NUT_SCALE, 0.01 * _NUT_SCALE),
+    mass=0.03,
+    # 初始在螺栓尖上方；脚本按 Factory held_asset 装入右爪
+    init_pos=(BOLT_INIT_POS[0], BOLT_INIT_POS[1], BOLT_INIT_POS[2] + BOLT_TIP_OFFSET_Z + 0.02),
+    left_grasp_offset=(-0.02, 0.10, 0.04),
+    right_grasp_offset=(0.0, 0.0, 0.0),
+    approach_clearance=0.05,
+    lift_height=0.015,
+    place_pos=(
+        BOLT_INIT_POS[0],
+        BOLT_INIT_POS[1],
+        BOLT_INIT_POS[2] + BOLT_TIP_OFFSET_Z - NUT_THREAD_SUCCESS_PITCHES * BOLT_THREAD_PITCH,
+    ),
+    grasp_radius=0.035,
+)
+
+
+def make_logistics_box(
+    prim_path: str = "{ENV_REGEX_NS}/Object",
+    spec: ObjectSpec = LOGISTICS_BOX_SPEC,
+) -> RigidObjectCfg:
+    """juyue 搬箱风格浅米色纸箱（刚体，侧抓）。"""
+    sx, sy, sz = spec.size_xyz
+    return RigidObjectCfg(
+        prim_path=prim_path,
+        init_state=RigidObjectCfg.InitialStateCfg(pos=list(spec.init_pos), rot=[1, 0, 0, 0]),
+        spawn=sim_utils.CuboidCfg(
+            size=(sx, sy, sz),
+            rigid_props=_RIGID,
+            mass_props=MassPropertiesCfg(mass=spec.mass),
+            collision_props=_COLLISION,
+            physics_material=_HIGH_FRICTION,
+            visual_material=sim_utils.PreviewSurfaceCfg(diffuse_color=(0.93, 0.88, 0.70), roughness=0.50),
+        ),
+    )
+
+
+def make_sugar_box(
+    prim_path: str = "{ENV_REGEX_NS}/Object",
+    spec: ObjectSpec = SUGAR_BOX_SPEC,
+) -> RigidObjectCfg:
+    """YCB 官方方糖盒（与 bin_packing OBJECT_A 同源）。"""
+    return RigidObjectCfg(
+        prim_path=prim_path,
+        init_state=RigidObjectCfg.InitialStateCfg(pos=list(spec.init_pos), rot=[1, 0, 0, 0]),
+        spawn=UsdFileCfg(
+            usd_path=f"{_YCB}/004_sugar_box.usd",
+            scale=(1.0, 1.0, 1.0),
+            rigid_props=_RIGID,
+            mass_props=MassPropertiesCfg(mass=spec.mass),
+            collision_props=_COLLISION,
+        ),
+    )
+
+
+def make_place_bin(
+    prim_path: str = "{ENV_REGEX_NS}/PlaceBin",
+) -> RigidObjectCfg:
+    """放置目标：官方小料箱（KLT）。"""
+    return RigidObjectCfg(
+        prim_path=prim_path,
+        init_state=RigidObjectCfg.InitialStateCfg(
+            # 与 SUGAR_BOX_SPEC.place_pos XY 对齐；须远离拾取点（juyue：糖盒与箱分离）
+            pos=(0.40, 0.12, _STAND_TOP + 0.05),
+            rot=[1, 0, 0, 0],
+        ),
+        spawn=UsdFileCfg(
+            usd_path=f"{ISAAC_NUCLEUS_DIR}/Props/KLT_Bin/small_KLT.usd",
+            scale=(1.2, 1.2, 1.0),
+            rigid_props=RigidBodyPropertiesCfg(
+                disable_gravity=True,
+                kinematic_enabled=True,
+                max_depenetration_velocity=1.0,
+            ),
+            mass_props=MassPropertiesCfg(mass=0.4),
+            collision_props=_COLLISION,
+        ),
+    )
+
+
+def make_bottle(
+    prim_path: str = "{ENV_REGEX_NS}/Object",
+    spec: ObjectSpec = BOTTLE_SPEC,
+) -> RigidObjectCfg:
+    """YCB 芥末瓶（官方瓶子资产，带碰撞）。"""
+    return RigidObjectCfg(
+        prim_path=prim_path,
+        init_state=RigidObjectCfg.InitialStateCfg(pos=list(spec.init_pos), rot=[1, 0, 0, 0]),
+        spawn=UsdFileCfg(
+            usd_path=f"{_YCB}/006_mustard_bottle.usd",
+            scale=(0.9, 0.9, 0.9),
+            rigid_props=_RIGID,
+            mass_props=MassPropertiesCfg(mass=spec.mass),
+            collision_props=_COLLISION,
+        ),
+    )
+
+
+make_snack_package = make_sugar_box
+make_pick_object = make_sugar_box
+
+
+def make_soft_bag(
+    prim_path: str = "{ENV_REGEX_NS}/Object",
+    spec: ObjectSpec = SOFT_BAG_SPEC,
+) -> DeformableObjectCfg:
+    """可变形盒子：外形对齐 bin_packing 饼干盒，抓取时可见压扁。"""
+    sx, sy, sz = spec.size_xyz
+    return DeformableObjectCfg(
+        prim_path=prim_path,
+        init_state=DeformableObjectCfg.InitialStateCfg(pos=spec.init_pos, rot=(1, 0, 0, 0)),
+        spawn=sim_utils.MeshCuboidCfg(
+            size=(sx, sy, sz),
+            deformable_props=sim_utils.DeformableBodyPropertiesCfg(
+                rest_offset=0.0,
+                contact_offset=0.008,
+                simulation_hexahedral_resolution=10,
+                solver_position_iteration_count=16,
+            ),
+            visual_material=sim_utils.PreviewSurfaceCfg(diffuse_color=(0.92, 0.35, 0.12), roughness=0.45),
+            physics_material=sim_utils.DeformableBodyMaterialCfg(
+                # 偏软，抓取可见压扁（对齐 demo 观感）
+            youngs_modulus=4.0e3,
+            poissons_ratio=0.42,
+            dynamic_friction=1.8,
+            elasticity_damping=0.02,
+            ),
+        ),
+    )
+
+
+make_soft_box = make_soft_bag
+make_soft_bag_rigid = make_soft_bag
+
+
+def make_nut_target(
+    prim_path: str = "{ENV_REGEX_NS}/Object",
+    spec: ObjectSpec = NUT_SPEC,
+) -> ArticulationCfg:
+    """官方 Factory M16 螺母 Articulation（与 Franka held_asset 同配置）。"""
+    return ArticulationCfg(
+        prim_path=prim_path,
+        spawn=UsdFileCfg(
+            usd_path=FACTORY_NUT_USD,
+            activate_contact_sensors=True,
+            rigid_props=RigidBodyPropertiesCfg(
+                disable_gravity=True,
+                max_depenetration_velocity=5.0,
+                linear_damping=0.0,
+                angular_damping=0.0,
+                max_linear_velocity=1000.0,
+                max_angular_velocity=3666.0,
+                enable_gyroscopic_forces=True,
+                solver_position_iteration_count=192,
+                solver_velocity_iteration_count=1,
+                max_contact_impulse=1e32,
+            ),
+            mass_props=MassPropertiesCfg(mass=spec.mass),
+            collision_props=sim_utils.CollisionPropertiesCfg(contact_offset=0.005, rest_offset=0.0),
+        ),
+        init_state=ArticulationCfg.InitialStateCfg(
+            pos=list(spec.init_pos),
+            rot=(1.0, 0.0, 0.0, 0.0),
+            joint_pos={},
+            joint_vel={},
+        ),
+        actuators={},
+    )
+
+
+def make_bolt_fixture(
+    prim_path: str = "{ENV_REGEX_NS}/Bolt",
+) -> ArticulationCfg:
+    """官方 Factory M16 螺栓 Articulation（与 Franka fixed_asset 同配置）。"""
+    return ArticulationCfg(
+        prim_path=prim_path,
+        spawn=UsdFileCfg(
+            usd_path=FACTORY_BOLT_USD,
+            activate_contact_sensors=True,
+            rigid_props=RigidBodyPropertiesCfg(
+                disable_gravity=False,
+                max_depenetration_velocity=5.0,
+                linear_damping=0.0,
+                angular_damping=0.0,
+                max_linear_velocity=1000.0,
+                max_angular_velocity=3666.0,
+                enable_gyroscopic_forces=True,
+                solver_position_iteration_count=192,
+                solver_velocity_iteration_count=1,
+                max_contact_impulse=1e32,
+            ),
+            mass_props=MassPropertiesCfg(mass=0.05),
+            collision_props=sim_utils.CollisionPropertiesCfg(contact_offset=0.005, rest_offset=0.0),
+        ),
+        init_state=ArticulationCfg.InitialStateCfg(
+            pos=list(BOLT_INIT_POS),
+            rot=(1.0, 0.0, 0.0, 0.0),
+            joint_pos={},
+            joint_vel={},
+        ),
+        actuators={},
+    )
+
+
+def make_bolt_head(
+    prim_path: str = "{ENV_REGEX_NS}/BoltHead",
+) -> None:
+    """官方 Factory 螺栓已含六角头，不再单独生成 bolt_head。"""
+    return None
+
+
+make_logistics_box_cuboid_fallback = make_logistics_box
+make_snack_bag_rigid_fallback = make_sugar_box
+LOGISTICS_BOX_CFG = make_logistics_box()
+SNACK_BAG_CFG = make_sugar_box()
+NUT_TARGET_CFG = make_nut_target()

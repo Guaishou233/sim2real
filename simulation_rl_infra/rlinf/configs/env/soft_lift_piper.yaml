@@ -1,0 +1,28 @@
+env_type: isaaclab
+total_num_envs: 4
+
+auto_reset: True
+ignore_terminations: False
+use_rel_reward: False
+seed: 0
+
+max_episode_steps: 200
+max_steps_per_rollout_epoch: 200
+
+video_cfg:
+  save_video: False
+  info_on_video: False
+  video_base_dir: ./videos/soft_lift_piper
+
+cameras:
+  - name: front_camera
+    role: exterior
+  - name: wrist_camera
+    role: wrist
+    parent: left_link6
+
+init_params:
+  id: SimRL-Infra-SoftLift-Piper-v0
+  num_envs: 4
+  task_description: "Pinch and lift the soft package with both arms."
+  robot: piper

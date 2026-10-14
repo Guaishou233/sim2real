@@ -1,0 +1,28 @@
+env_type: isaaclab
+total_num_envs: 4
+
+auto_reset: True
+ignore_terminations: False
+use_rel_reward: False
+seed: 0
+
+max_episode_steps: 240
+max_steps_per_rollout_epoch: 240
+
+video_cfg:
+  save_video: False
+  info_on_video: False
+  video_base_dir: ./videos/bimanual_box_piper
+
+cameras:
+  - name: front_camera
+    role: exterior
+  - name: wrist_camera
+    role: wrist
+    parent: left_link6
+
+init_params:
+  id: SimRL-Infra-BimanualBox-Piper-v0
+  num_envs: 4
+  task_description: "Lift the logistics box with both arms and place it forward."
+  robot: piper

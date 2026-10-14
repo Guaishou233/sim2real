@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "simulation-rl-infra"
+version = "0.1.0"
+description = "一期强化学习及后训练仿真基建：四类业务任务、Robot Asset Adapter、RLinf 适配与 VA/VLA 接口预留。"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["simulation_rl_infra*"]
+
+[tool.setuptools.package-data]
+simulation_rl_infra = ["rlinf/configs/**/*.yaml", "tasks/agents/**/*"]

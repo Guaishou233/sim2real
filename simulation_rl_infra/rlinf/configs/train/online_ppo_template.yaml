@@ -1,0 +1,47 @@
+# Online PPO 模板（对接 RLinf embodiment 训练入口）
+# 用法：复制后将 env/train 指向具体任务 yaml，并设置 RLINF_EXT_MODULE
+defaults:
+  - override hydra/job_logging: stdout
+
+hydra:
+  run:
+    dir: .
+  output_subdir: null
+
+runner:
+  task_type: embodied
+  logger:
+    log_path: "../results/l_infra"
+    project_name: l_infra
+    experiment_name: online_ppo
+    logger_backends: ["tensorboard"]
+  max_epochs: 50
+  max_steps: -1
+  only_eval: False
+  val_check_interval: -1
+  save_interval: 20
+
+algorithm:
+  auto_reset: True
+  ignore_terminations: False
+  normalize_advantages: True
+  group_size: 1
+  max_episode_steps: 200
+  reward_coef: 1.0
+  update_epoch: 1
+  adv_type: gae
+  loss_type: actor_critic
+  gamma: 0.99
+  gae_lambda: 0.95
+  clip_ratio_high: 0.2
+  clip_ratio_low: 0.2
+  # VA/VLA 一期不加载；使用 RLinf actor 占位或后续接入
+  # model_name: reserved
+
+env:
+  group_name: "EnvGroup"
+  enable_offload: False
+
+# 训练时通过 CLI 覆盖：
+#   env.train=../../simulation_rl_infra/.../env/pick_place
+# 或软链接到 RLinf examples/embodiment/config/env/

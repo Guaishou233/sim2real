@@ -1,0 +1,151 @@
+"""由物体位姿 + ObjectSpec 生成符合几何约束的末端路点。
+
+对齐官方 pick_and_place 遥操：先 XY 对准（高位悬停），再单独做 Z 升降。
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import torch
+
+from simulation_rl_infra.assets.objects import ObjectSpec
+
+
+# 相对机器人 base 的可达工作空间（几何裁剪）
+# Piper 短臂：X 下界略小、Z 下界贴近垫台顶
+_WS_DEFAULT = {
+    "x": (0.10, 0.48),
+    "y": (-0.28, 0.28),
+    "z": (0.14, 0.50),
+}
+_WS_PIPER = {
+    # 基座 x≈-0.05、垫台 x≈0.36、双臂 ±0.14；路点高于台面
+    "x": (0.18, 0.50),
+    "y": (-0.22, 0.22),
+    "z": (0.14, 0.42),
+}
+
+
+def _clamp_workspace(p: torch.Tensor, origin: torch.Tensor, *, robot: str = "openarm") -> torch.Tensor:
+    """将世界坐标点裁剪到相对 env origin 的可达盒。"""
+    ws = _WS_PIPER if robot == "piper" else _WS_DEFAULT
+    local = p - origin
+    local[0] = torch.clamp(local[0], ws["x"][0], ws["x"][1])
+    local[1] = torch.clamp(local[1], ws["y"][0], ws["y"][1])
+    local[2] = torch.clamp(local[2], ws["z"][0], ws["z"][1])
+    return origin + local
+
+
+@dataclass
+class TaskWaypoints:
+    left_approach: torch.Tensor
+    left_grasp: torch.Tensor
+    right_approach: torch.Tensor
+    right_grasp: torch.Tensor
+    left_lift: torch.Tensor
+    right_lift: torch.Tensor
+    left_place: torch.Tensor
+    right_place: torch.Tensor
+    left_hover: torch.Tensor
+    right_hover: torch.Tensor
+    left_place_high: torch.Tensor
+    right_place_high: torch.Tensor
+    place_object: torch.Tensor
+    grasp_radius: float
+
+
+def build_waypoints(
+    object_pos_w: torch.Tensor,
+    origin_w: torch.Tensor,
+    spec: ObjectSpec,
+    *,
+    dual_side_grasp: bool = True,
+    robot: str = "openarm",
+) -> TaskWaypoints:
+    """根据当前物体世界坐标生成路点（允许使用特权态物体位置）。"""
+    device = object_pos_w.device
+    dtype = object_pos_w.dtype
+    obj = object_pos_w
+
+    def offset(off: tuple[float, float, float]) -> torch.Tensor:
+        return obj + torch.tensor(off, device=device, dtype=dtype)
+
+    left_g = offset(spec.left_grasp_offset)
+    right_g = offset(spec.right_grasp_offset)
+    clr = spec.approach_clearance
+    hover_z = 0.12 if robot == "piper" else 0.14
+
+    if dual_side_grasp:
+        # juyue 双臂：纯侧向接近（勿加 -X，否则易把箱子推向基座）
+        # Piper：外侧 + 高位接近，肘越过垫台顶再内收贴面
+        side_extra = 0.030 if robot == "piper" else 0.02
+        z_up = 0.06 if robot == "piper" else 0.04
+        left_a = left_g + torch.tensor([0.01, clr + side_extra, z_up], device=device, dtype=dtype)
+        right_a = right_g + torch.tensor([0.01, -(clr + side_extra), z_up], device=device, dtype=dtype)
+    else:
+        # juyue pick：先 XY 高位悬停，再单独降 Z（顶抓）；Piper 降低悬停避免够不着
+        z_off = float(spec.right_grasp_offset[2])
+        left_g = obj + torch.tensor([0.0, 0.0, z_off], device=device, dtype=dtype)
+        right_g = left_g.clone()
+        # Piper 顶抓：高位悬停越过垫台/料箱沿，再单独降 Z
+        approach_up = 0.08 if robot == "piper" else 0.06
+        left_a = left_g + torch.tensor([0.0, 0.0, clr + approach_up], device=device, dtype=dtype)
+        right_a = right_g + torch.tensor([0.0, 0.0, clr + approach_up], device=device, dtype=dtype)
+
+    left_h = left_g.clone()
+    right_h = right_g.clone()
+    if dual_side_grasp:
+        # 侧夹悬停：外侧高位（Piper 抬高越过垫台沿）
+        y_hov = 0.045 if robot == "piper" else 0.025
+        z_hov = min(hover_z, 0.10 if robot == "piper" else 0.08)
+        left_h[1] = float(left_g[1]) + y_hov
+        right_h[1] = float(right_g[1]) - y_hov
+        left_h[2] = float(left_g[2]) + z_hov
+        right_h[2] = float(right_g[2]) + z_hov
+    else:
+        left_h[2] = float(left_g[2]) + hover_z
+        right_h[2] = float(right_g[2]) + hover_z
+
+    lift_z = float(obj[2]) + spec.lift_height
+    left_l = left_g.clone()
+    right_l = right_g.clone()
+    left_l[2] = lift_z
+    right_l[2] = lift_z
+
+    place = origin_w + torch.tensor(spec.place_pos, device=device, dtype=dtype)
+    left_p = place + torch.tensor(spec.left_grasp_offset, device=device, dtype=dtype)
+    right_p = place + torch.tensor(spec.right_grasp_offset, device=device, dtype=dtype)
+    if not dual_side_grasp:
+        left_p = place.clone()
+        right_p = place.clone()
+        left_p[2] = place[2] + 0.02
+        right_p[2] = place[2] + 0.02
+    else:
+        left_p[2] = place[2] + abs(spec.left_grasp_offset[2]) + 0.02
+        right_p[2] = place[2] + abs(spec.right_grasp_offset[2]) + 0.02
+
+    left_ph = left_p.clone()
+    right_ph = right_p.clone()
+    left_ph[2] = max(float(left_p[2]) + 0.10, lift_z)
+    right_ph[2] = max(float(right_p[2]) + 0.10, lift_z)
+
+    def clamp(p: torch.Tensor) -> torch.Tensor:
+        return _clamp_workspace(p, origin_w, robot=robot)
+
+    return TaskWaypoints(
+        left_approach=clamp(left_a),
+        left_grasp=clamp(left_g),
+        right_approach=clamp(right_a),
+        right_grasp=clamp(right_g),
+        left_lift=clamp(left_l),
+        right_lift=clamp(right_l),
+        left_place=clamp(left_p),
+        right_place=clamp(right_p),
+        left_hover=clamp(left_h),
+        right_hover=clamp(right_h),
+        left_place_high=clamp(left_ph),
+        right_place_high=clamp(right_ph),
+        place_object=place,
+        grasp_radius=spec.grasp_radius,
+    )

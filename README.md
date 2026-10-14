@@ -1,0 +1,128 @@
+# 强化学习及后训练仿真基建（`simulation_rl_infra`）
+
+对应方案文档：
+
+- [`docs/一期方案_V1.0.md`](docs/一期方案_V1.0.md)（一期工程落地，除 VA/VLA 真实接入与真机交互外）
+- [`docs/三期建设计划与目标_V0.5.md`](docs/三期建设计划与目标_V0.5.md)
+
+视觉与松灵 Piper 资产对齐 juyue 参考（已 vendoring 至 `assets/reference/juyue/`）：浅木色桌面、白垫台、Piper-X DAE 网格、1440×840@30fps 录制。
+
+本目录可作为 **相对完整的独立仓库** 使用：本地资产、方案文档、演示视频与 Agent Skills 均已纳入；运行时仍需本机 Isaac Lab / Isaac Sim + Nucleus（见 [`docs/STANDALONE.md`](docs/STANDALONE.md)、[`docs/ASSET_MANIFEST.md`](docs/ASSET_MANIFEST.md)）。
+
+## 已打通能力
+
+| 模块 | 状态 | 说明 |
+| --- | --- | --- |
+| Pick & Place | ✅ 双臂 OpenArm + Piper | juyue 风格黄糖盒 → 白放置盒 |
+| 双臂搬重箱 | ✅ 双臂 OpenArm + Piper | 物流小箱双手抬运 |
+| 软体抬升 | ✅ 双臂 OpenArm + Piper | 可变形胶囊软袋抬升 |
+| 拧螺丝对准 | ✅ 双臂 OpenArm + Piper | Factory M16 + 夹爪持拧（对齐 Franka Factory） |
+| Robot Asset Adapter | ✅ | OpenArm Bi / Piper-X Bi（本地 `assets/robots/piper`） |
+| 脚本演示策略 | ✅ | `ScriptedBimanualDemo` 可完成四任务 |
+| 统一 Obs / Action | ✅ | 7D Action Chunk；VLA 主接口冻结 |
+| Policy Adapter | ✅ 预留 | `ReservedVLAPolicyAdapter` |
+| Online RL | ✅ | RSL-RL + RLinf 适配/配置 |
+| 评测 / 轨迹 / 视频 | ✅ | 4 任务 × 2 机型；成品见 `assets/demos/videos/` |
+
+## 安装
+
+```bash
+# 在仓库根执行
+./scripts/install.sh
+# 或
+pip install -e .
+```
+
+设置 Isaac Lab 根路径（独立检出时必填）：
+
+```bash
+export SIMRL_ROOT=$PWD
+export ISAACLAB_PATH=/path/to/IsaacLab   # 若嵌在 IsaacLab/simulation_rl_infra 可省略
+```
+
+## 快速验证
+
+```bash
+python scripts/smoke_check.py
+python scripts/eval_task.py --task pick_place --episodes 10
+python scripts/eval_task.py --task pick_place --mode physics
+```
+
+## 仿真 Rollout / 完成态视频
+
+```bash
+conda activate env_isaaclab
+export PYTHONPATH=$SIMRL_ROOT:$ISAACLAB_PATH/source/isaaclab:$ISAACLAB_PATH/source/isaaclab_tasks:$ISAACLAB_PATH/source/isaaclab_assets:$ISAACLAB_PATH/source/isaaclab_rl:$PYTHONPATH
+
+# 单条：脚本策略完成任务并录制（默认 1440×840 @ 30fps，物理门禁硬失败）
+"$ISAACLAB_PATH/isaaclab.sh" -p "$SIMRL_ROOT/scripts/record_one_video.py" \
+  --task pick_place --robot piper --policy scripted \
+  --headless --enable_cameras --require_physics --save_trajectory
+
+# 八路全部
+bash scripts/record_all_videos.sh
+```
+
+可选 `--task`：`pick_place` / `bimanual_box` / `soft_lift` / `nut_thread`  
+可选 `--robot`：`openarm` / `piper`（**均为双臂**）
+
+成品演示（已纳入仓库）：`assets/demos/videos/*_{openarm,piper}.mp4`  
+对照参考：`assets/reference/juyue/`、`assets/demos/videos/nut_thread_franka_factory.mp4`
+
+## 采集 → 训练
+
+```bash
+"$ISAACLAB_PATH/isaaclab.sh" -p "$SIMRL_ROOT/scripts/teleop_demo.py" \
+  --task pick_place --robot openarm --steps 400
+```
+
+Offline 配置：`simulation_rl_infra/rlinf/configs/train/offline_template.yaml`  
+Piper 变体：`rlinf/configs/env/*_piper.yaml`
+
+任务矩阵见 `docs/TASK_MATRIX.md`。物理审计见 `docs/PHYSICS_GEOMETRY_AUDIT.md`。文档索引见 `docs/INDEX.md`。
+
+## Online RL（RSL-RL）
+
+```bash
+./scripts/train_rsl_rl.sh SimRL-Infra-PickPlace-OpenArm-v0
+```
+
+## RLinf 接入
+
+```bash
+./scripts/setup_rlinf.sh
+export RLINF_EXT_MODULE=simulation_rl_infra.rlinf.extension
+python -c "from simulation_rl_infra.rlinf import register; print(register())"
+```
+
+## Agent Skills
+
+已复制到 `.agents/skills/` 与 `skills/`，说明见 [`docs/SKILLS.md`](docs/SKILLS.md)、[`AGENTS.md`](AGENTS.md)。
+
+## 机型与物体策略
+
+- **机型**：OpenArm Bi（Nucleus）、松灵 Piper-X Bi（本地 `assets/robots/piper`）
+- **场景**：浅木色桌 + 白垫台 + 柔和顶光（对齐 juyue）
+- **参考资产**：`assets/reference/juyue/`（视频 + `piper_x_description`）
+- **拧螺丝**：Factory M16；夹爪指缝持螺母 + 腕关节旋拧（对齐 Franka Factory）
+- **控制**：特权物体位姿 → 路点 → DLS IK → `JointPositionAction`；指尖几何门控闩锁
+- 切换机型只改 Asset Adapter / Gym ID，不改 Policy 主接口
+
+## VA/VLA
+
+一期仅预留：
+
+```python
+from simulation_rl_infra.policy import ReservedVLAPolicyAdapter
+# action_chunk = policy.predict(images, proprioception, instruction)
+```
+
+真实 π0 / OpenVLA / GR00T 权重加载留给后续分期。
+
+## 命名迁移
+
+| 旧 | 新 |
+| --- | --- |
+| `l_rl_infra/` | `simulation_rl_infra/` |
+| `isaaclab_l_infra` | `simulation_rl_infra` |
+| `L-Infra-*-v0` | `SimRL-Infra-*-v0` |

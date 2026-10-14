@@ -1,0 +1,33 @@
+# Offline RL 模板（RECAP / IQL 等由 RLinf 提供算法实现）
+# 数据阶段划分参考 i4h teleop→mimic→train-rl；路径指向本仓 demo JSON。
+runner:
+  task_type: embodied
+  logger:
+    log_path: "../results/sim_rl_infra_offline"
+    project_name: sim_rl_infra
+    experiment_name: offline_rl
+  max_epochs: 100
+  only_eval: False
+
+algorithm:
+  mode: offline
+  # 默认指向 scripted/teleop 落盘目录（可用 TELEOP / record_one_video --save_trajectory 生成）
+  dataset_path: simulation_rl_infra/outputs/demos
+  batch_size: 256
+  gamma: 0.99
+
+data:
+  format: json_trajectory  # EpisodeRecord JSON（joint / EE / gripper / camera_keys / success）
+  include_failures: True
+  fields:
+    - observation
+    - action
+    - action_chunk_7d
+    - joint_pos
+    - gripper
+    - reward
+    - success
+    - episode_id
+  camera_keys:
+    - front_camera
+    - wrist_camera
