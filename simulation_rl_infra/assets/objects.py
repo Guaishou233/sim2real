@@ -41,8 +41,8 @@ PICK_SUGAR_XY = (0.30, 0.0)
 PICK_BIN_XY = (0.58, 0.0)
 PICK_BIN_Z = _STAND_TOP + _KLT_BOTTOM_OFFSET  # ≈0.253，底面贴垫台顶
 PICK_PLACE_Z = _STAND_TOP + 0.015 + _SUGAR_HALF_Z  # 箱内竖放中心
-# Piper 短臂：远端置物盒略收，保证左爪可达
-PICK_SUGAR_XY_PIPER = (0.30, 0.0)
+# Piper 短臂：糖盒直接落在左爪舒适区（原 scripted 拉近目标），远端置物盒略收
+PICK_SUGAR_XY_PIPER = (0.32, 0.06)
 PICK_BIN_XY_PIPER = (0.52, 0.0)
 
 

@@ -95,8 +95,8 @@ def build_waypoints(
         z_off = float(spec.right_grasp_offset[2])
         left_g = obj + torch.tensor([0.0, 0.0, z_off], device=device, dtype=dtype)
         right_g = left_g.clone()
-        # Piper 顶抓：高位悬停越过垫台/料箱沿，再单独降 Z
-        approach_up = 0.08 if robot == "piper" else 0.06
+        # Piper 顶抓：悬停略低，短臂才能到盒顶上方
+        approach_up = 0.04 if robot == "piper" else 0.06
         left_a = left_g + torch.tensor([0.0, 0.0, clr + approach_up], device=device, dtype=dtype)
         right_a = right_g + torch.tensor([0.0, 0.0, clr + approach_up], device=device, dtype=dtype)
 

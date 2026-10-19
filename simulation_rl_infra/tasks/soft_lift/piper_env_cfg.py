@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from isaaclab.managers import EventTermCfg as EventTerm
 from isaaclab.managers import ObservationTermCfg as ObsTerm
 from isaaclab.managers import RewardTermCfg as RewTerm
@@ -17,7 +19,7 @@ from isaaclab_tasks.manager_based.manipulation.reach.config.openarm.bimanual.rea
 )
 import isaaclab.envs.mdp as base_mdp
 
-from simulation_rl_infra.assets.objects import make_soft_bag
+from simulation_rl_infra.assets.objects import SOFT_BAG_SPEC, make_soft_bag
 from simulation_rl_infra.robots.piper_cfg import PIPER_BI_HIGH_PD_CFG
 from simulation_rl_infra.tasks import mdp as l_mdp
 from simulation_rl_infra.tasks.common.bimanual import apply_piper_bi_actions, disable_command_debug_vis
@@ -48,7 +50,9 @@ class PiperSoftLiftEnvCfg(OpenArmReachEnvCfg):
         apply_piper_bi_actions(self)
         disable_command_debug_vis(self)
 
-        self.scene.object = make_soft_bag()
+        # 短臂可达：软袋直接摆在中线近端，不再依赖 scripted 特权拉近
+        iz = float(SOFT_BAG_SPEC.init_pos[2])
+        self.scene.object = make_soft_bag(spec=replace(SOFT_BAG_SPEC, init_pos=(0.32, 0.0, iz)))
         self.observations.policy.object_position = ObsTerm(func=l_mdp.object_position_in_robot_root_frame)
         self.rewards.dual_grasp = RewTerm(
             func=l_mdp.dual_grasp_proxy,
@@ -57,7 +61,7 @@ class PiperSoftLiftEnvCfg(OpenArmReachEnvCfg):
         )
         self.rewards.bag_lift = RewTerm(func=l_mdp.object_is_lifted, params={"minimal_height": 0.28}, weight=14.0)
         self.terminations.success = DoneTerm(func=l_mdp.object_lifted, params={"minimal_height": 0.30})
-        # 短臂：复位抖动收窄，演示靠 scripted pull 精确摆到可达中线
+        # 短臂：复位抖动收窄，避免物体漂出舒适区
         self.events.reset_object_position = EventTerm(
             func=base_mdp.reset_nodal_state_uniform,
             mode="reset",

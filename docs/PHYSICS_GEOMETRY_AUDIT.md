@@ -78,4 +78,4 @@ python simulation_rl_infra/scripts/record_one_video.py \
 | 八路视频 | `outputs/videos/{task}_{robot}.mp4` |
 | 门禁脚本 | `smoke_check` / `eval --mode physics` 故意违规红灯；录制 `os._exit(1)` |
 
-Piper 短臂在 reset 时将物体水平拉至可达盒（`_pull_object_into_reach`），**不**用远距吸物换假成功。
+Piper 短臂物体初始位姿直接落在可达盒（场景 cfg / `PICK_*_PIPER`），**不**用远距吸物或 reset 特权拉近换假成功。

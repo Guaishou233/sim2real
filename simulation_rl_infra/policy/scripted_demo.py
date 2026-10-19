@@ -116,7 +116,8 @@ class ScriptedBimanualDemo:
             self.left_arm = [f"left_joint{i}" for i in range(1, 7)]
             self.right_arm = [f"right_joint{i}" for i in range(1, 7)]
             self.n_arm = 6
-            self._hand_z_offset = 0.025
+            # pick 顶抓：手掌略高于指尖即可，过大则 IK 目标悬空
+            self._hand_z_offset = 0.018 if task == "pick_place" else 0.025
             # Piper 指面更薄：更小开口才能贴六角（过大像「指缝悬空」）
             self._nut_grip_width = 0.008
             self.left_grip_joints = ["left_joint7", "left_joint8"]
@@ -143,6 +144,8 @@ class ScriptedBimanualDemo:
                 self.spec,
                 init_pos=(PICK_SUGAR_XY_PIPER[0], PICK_SUGAR_XY_PIPER[1], iz),
                 place_pos=(PICK_BIN_XY_PIPER[0], PICK_BIN_XY_PIPER[1], pz),
+                # 短臂顶抓：略收 clearance，接近高度落在可达盒内
+                approach_clearance=0.055,
             )
         elif robot == "piper" and task == "bimanual_box":
             z = float(self.spec.place_pos[2])
@@ -269,9 +272,6 @@ class ScriptedBimanualDemo:
         r0 = self.env.scene["robot"]
         self._q_left = r0.data.joint_pos[0, self.left_ids].clone()
         self._q_right = r0.data.joint_pos[0, self.right_ids].clone()
-        # Piper 短臂：将业务物体拉进可达盒（不改 OpenArm 默认摆放）
-        if self.robot == "piper" and self.task != "nut_thread":
-            self._pull_object_into_reach()
         if self.task == "nut_thread":
             # 对齐 Factory 开局：螺栓钉死 → 持螺母臂先 IK 到尖端 → 螺母装入指缝
             self._pin_bolt_fixture()
@@ -289,55 +289,6 @@ class ScriptedBimanualDemo:
                 self._max_obj_step = 0.0
                 self._precontact_moves = 0
                 self._airborne_frames = 0
-
-    def _pull_object_into_reach(self) -> None:
-        """把物体水平位置前拉到 Piper 舒适区（相对 env origin）。"""
-        obj = self._get_object()
-        op = self._object_pos()
-        if obj is None or op is None:
-            return
-        origin = self.env.scene.env_origins[0]
-        local = op - origin
-        # pick 更近；双臂/软体略远以免被肘部扫落
-        # juyue 双臂垫台近距对捏；pick 偏右臂舒适区
-        if self.task == "pick_place":
-            target_x, target_y = 0.32, 0.06
-        elif self.task == "soft_lift":
-            target_x, target_y = 0.32, 0.0
-        else:
-            target_x, target_y = 0.32, 0.0
-        if float(local[0]) <= target_x + 0.005 and abs(float(local[1]) - target_y) < 0.01:
-            return
-        new_pos = op.detach().clone()
-        new_pos[0] = origin[0] + target_x
-        new_pos[1] = origin[1] + target_y
-        try:
-            # 软体：只能平移 nodal 网格；刚体走 root pose
-            if hasattr(obj, "write_nodal_pos_to_sim") and hasattr(obj.data, "nodal_pos_w"):
-                nodes = obj.data.nodal_pos_w[0]
-                delta = new_pos - nodes.mean(dim=0)
-                delta = delta.clone()
-                delta[2] = 0.0  # 只水平拉近，保留垫台高度
-                obj.write_nodal_pos_to_sim((nodes + delta).unsqueeze(0))
-                try:
-                    self.env.scene.write_data_to_sim()
-                except Exception:
-                    pass
-            else:
-                quat = (
-                    obj.data.root_quat_w[0]
-                    if hasattr(obj.data, "root_quat_w")
-                    else torch.tensor([1.0, 0.0, 0.0, 0.0], device=op.device, dtype=op.dtype)
-                )
-                self._write_object_pose(obj, new_pos, quat)
-        except Exception:
-            pass
-        # 拉近后刷新审计基准，避免把平移记成 precontact
-        op2 = self._object_pos()
-        if op2 is not None:
-            self._init_obj_pos = op2.detach().clone()
-            self._prev_obj_pos = op2.detach().clone()
-            self._frozen_obj = op2.detach().clone()
 
     def _advance(self) -> None:
         if self.t - self._phase_t0 >= self.schedule[self._sched_i][1] and self._sched_i + 1 < len(self.schedule):
@@ -378,64 +329,6 @@ class ScriptedBimanualDemo:
         if hasattr(obj.data, "nodal_pos_w"):
             return obj.data.nodal_pos_w[0].mean(dim=0)
         return None
-
-    def _resist_precontact_drift(self) -> None:
-        """接触前抑制扫箱：仅在 approach/descend 且未双侧/单侧真正靠近时回正。"""
-        if self._grasp_latched or self.phase not in ("approach_xy", "descend", "grasp"):
-            return
-        obj = self._get_object()
-        op = self._object_pos()
-        if obj is None or op is None or self._init_obj_pos is None:
-            return
-        robot = self.env.scene["robot"]
-        if self.task == "pick_place":
-            near = self._side_in_contact(robot, self._pick_side)
-        elif self.task in ("bimanual_box", "soft_lift"):
-            # 双侧都近才停回正，避免单臂擦过时放开被另一臂打飞
-            near = self._side_in_contact(robot, "left") and self._side_in_contact(robot, "right")
-        else:
-            return
-        if near:
-            return
-        # 软体：合爪前强钉 XY，防止被单臂扫到另一侧导致对侧够不着
-        soft = self.task == "soft_lift"
-        thr = 0.004 if soft else 0.008
-        dz = float(op[2] - self._init_obj_pos[2])
-        xy = float(torch.norm((op - self._init_obj_pos)[:2]))
-        # 低于初始高度是落到台面上。把这段也拉回去会和重力对打，糖盒就在垫台上一直弹。
-        if xy < thr and (soft or dz < 0.02):
-            return
-        alpha = 0.85 if soft else 0.60
-        nxt = (1.0 - alpha) * op + alpha * self._init_obj_pos
-        if soft or dz < 0.0:
-            nxt = nxt.clone()
-            nxt[2] = float(op[2])  # 软体只钉水平；刚体下沉不往上拽
-        step = nxt - op
-        sn = float(torch.norm(step))
-        max_s = 0.025 if soft else 0.012
-        if sn > max_s:
-            nxt = op + step * (max_s / sn)
-        # 软体：水平回正 nodal；刚体写 root
-        if hasattr(obj, "write_nodal_pos_to_sim") and hasattr(obj.data, "nodal_pos_w"):
-            nodes = obj.data.nodal_pos_w[0]
-            delta = nxt - nodes.mean(dim=0)
-            delta = delta.clone()
-            delta[2] = 0.0
-            dn = float(torch.norm(delta))
-            if dn > 0.012:
-                delta = delta * (0.012 / dn)
-            obj.write_nodal_pos_to_sim((nodes + delta).unsqueeze(0))
-            try:
-                self.env.scene.write_data_to_sim()
-            except Exception:
-                pass
-            return
-        quat = (
-            obj.data.root_quat_w[0].clone()
-            if hasattr(obj.data, "root_quat_w")
-            else torch.tensor([1.0, 0, 0, 0], device=op.device)
-        )
-        self._write_object_pose(obj, nxt, quat)
 
     def _refresh_waypoints(self) -> None:
         op = self._object_pos()
@@ -569,11 +462,15 @@ class ScriptedBimanualDemo:
             bias[2] = -1.45
             bias[4] = 0.95
         elif self.task == "pick_place":
-            # Piper 顶抓：高位前伸到垫台，肘高于台面
-            bias[0] = 0.12 if side == "left" else -0.12
-            bias[1] = 0.85
-            bias[2] = -1.10
-            bias[4] = 0.70
+            # Piper 顶抓：肩肘前伸；joint4 保爪朝下，勿强锁 joint6（易与位置 IK 对打）
+            bias[0] = -0.10 if side == "left" else 0.10
+            bias[1] = 1.05
+            bias[2] = -1.20
+            bias[3] = 1.40
+            bias[4] = 0.35
+            if self.phase in ("descend", "grasp"):
+                bias[1] = 1.12
+                bias[2] = -1.30
         else:
             # Piper 侧夹：接近外侧就绪；descend/grasp 改为内收贴面
             if self.phase in ("descend", "grasp", "lift", "hold"):
@@ -641,11 +538,20 @@ class ScriptedBimanualDemo:
                 dq_lim, damp, null_w, p_gain = (0.32, 0.035, 0.12, 1.05) if piper else (0.26, 0.04, 0.08, 0.95)
                 max_cart = 0.065 if piper else 0.055
         elif xy_phase:
-            dq_lim, damp, null_w, p_gain = (0.28, 0.04, 0.10, 0.95) if piper else (0.24, 0.05, 0.08, 0.88)
-            max_cart = 0.045 if piper else 0.035
+            # pick 高位接近：限速以免肘扫盒；null 只轻保顶抓姿态
+            if piper and self.task == "pick_place":
+                dq_lim, damp, null_w, p_gain = (0.30, 0.035, 0.08, 1.05)
+                max_cart = 0.050
+            else:
+                dq_lim, damp, null_w, p_gain = (0.28, 0.04, 0.10, 0.95) if piper else (0.24, 0.05, 0.08, 0.88)
+                max_cart = 0.045 if piper else 0.035
         elif z_phase:
-            dq_lim, damp, null_w, p_gain = (0.22, 0.045, 0.08, 0.90) if piper else (0.18, 0.05, 0.05, 0.82)
-            max_cart = 0.035 if piper else 0.028
+            if piper and self.task == "pick_place":
+                dq_lim, damp, null_w, p_gain = (0.28, 0.035, 0.08, 1.05)
+                max_cart = 0.050
+            else:
+                dq_lim, damp, null_w, p_gain = (0.22, 0.045, 0.08, 0.90) if piper else (0.18, 0.05, 0.05, 0.82)
+                max_cart = 0.035 if piper else 0.028
         elif carry:
             dq_lim, damp, null_w, p_gain = 0.09, 0.09, 0.03, 0.55
             max_cart = 0.018
@@ -736,7 +642,15 @@ class ScriptedBimanualDemo:
             "hold": 0.14, "align": 0.14, "press": 0.12,
         }.get(self.phase, 0.14)
         if self.robot == "piper" and self.phase in ("descend", "grasp"):
-            phase_alpha = min(max(phase_alpha, 0.22 if self.task == "soft_lift" else 0.18), 0.28 if self.task == "soft_lift" else 0.22)
+            if self.task == "soft_lift":
+                phase_alpha = min(max(phase_alpha, 0.22), 0.28)
+            elif self.task == "pick_place":
+                # 顶抓下降：中等跟踪，过大易把盒扫飞
+                phase_alpha = min(max(phase_alpha, 0.20), 0.28)
+            else:
+                phase_alpha = min(max(phase_alpha, 0.18), 0.22)
+        if self.robot == "piper" and self.task == "pick_place" and self.phase == "approach_xy":
+            phase_alpha = min(max(phase_alpha, 0.16), 0.22)
         if self.robot == "piper" and self.phase in ("lift", "place_xy"):
             phase_alpha = min(max(phase_alpha, 0.26), 0.32)
         if self.task == "nut_thread" and self.phase in ("approach_xy", "align", "press"):
@@ -1478,7 +1392,9 @@ class ScriptedBimanualDemo:
             park = wp.right_approach if self._pick_side == "left" else wp.left_approach
             # juyue：高位水平对准；待命臂抬高并侧移，避免扫撞物体
             pick = pick.clone()
-            pick[2] = max(float(pick[2]), float(self.spec.init_pos[2]) + 0.12)
+            # Piper：高位对准避免扫盒；过低会蹭到糖盒触发 max_obj_step 门禁
+            z_floor = 0.10 if self.robot == "piper" else 0.12
+            pick[2] = max(float(pick[2]), float(self.spec.init_pos[2]) + z_floor)
             park = park.clone()
             # 待命臂往外侧停，不与抓取臂/物体抢空间
             park[1] = float(park[1]) + (y_out if self._pick_side == "right" else -y_out)
@@ -1891,9 +1807,6 @@ class ScriptedBimanualDemo:
         self._grasp_active = True
 
     def post_step(self) -> None:
-        # 接触前抑制扫箱（对齐 juyue：物体静止直至夹持）
-        if self.task in ("pick_place", "bimanual_box", "soft_lift"):
-            self._resist_precontact_drift()
         if self.task == "nut_thread":
             # 官方 fixed_asset 由夹具约束；此处每步钉死螺栓防倾倒
             self._pin_bolt_fixture()
