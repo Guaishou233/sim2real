@@ -30,6 +30,8 @@ _YCB = f"{ISAAC_NUCLEUS_DIR}/Props/YCB/Axis_Aligned_Physics"
 
 # 垫台顶面 ≈0.18m（见 apply_table_workspace）
 _STAND_TOP = 0.18
+# 004_sugar_box.usd 原点在几何中心，平放。实测半高 0.0226 m（全高 0.045 m），不是 0.17 m 立盒。
+_SUGAR_HALF_Z = 0.023
 
 
 @dataclass(frozen=True)
@@ -66,15 +68,17 @@ LOGISTICS_BOX_SPEC = ObjectSpec(
 # juyue pick：黄糖盒顶抓 → 放入放置盒；place ≡ place_bin ≡ termination
 SUGAR_BOX_SPEC = ObjectSpec(
     name="ycb_sugar_box",
-    size_xyz=(0.05, 0.09, 0.17),
+    size_xyz=(0.093, 0.176, 0.045),
     mass=0.15,
-    # 默认对齐 OpenArm / juyue pick：糖盒与放置箱分离
-    init_pos=(0.26, 0.04, _STAND_TOP + 0.09),
+    # 默认对齐 OpenArm / juyue pick：糖盒在垫台上，放置箱在垫台远端桌面
+    # 中心 = 垫台顶 + 半高 + 4 mm，底面贴台，避免悬空下落后再被回正拽起
+    init_pos=(0.26, 0.04, _STAND_TOP + _SUGAR_HALF_Z + 0.004),
     left_grasp_offset=(0.0, 0.0, 0.015),
     right_grasp_offset=(0.0, 0.0, 0.015),
     approach_clearance=0.08,
     lift_height=0.12,
-    place_pos=(0.40, 0.12, _STAND_TOP + 0.06),
+    # 与 make_place_bin 中心对齐；z 为落入箱内后的糖盒中心（箱底约 0.09）
+    place_pos=(0.62, 0.0, 0.18),
     grasp_radius=0.09,
 )
 
@@ -199,8 +203,10 @@ def make_place_bin(
     return RigidObjectCfg(
         prim_path=prim_path,
         init_state=RigidObjectCfg.InitialStateCfg(
-            # 与 SUGAR_BOX_SPEC.place_pos XY 对齐；须远离拾取点（juyue：糖盒与箱分离）
-            pos=(0.40, 0.12, _STAND_TOP + 0.05),
+            # 桌面顶 0.08；KLT 原点在中心，碰撞底约 -0.073。
+            # 白垫台远端：OpenArm x=0.47 / Piper x=0.49。中心 0.62 时
+            # 半宽约 0.12，与垫台留约 1 cm，且不超出 Piper 桌沿 x=0.75。
+            pos=(0.62, 0.0, 0.158),
             rot=[1, 0, 0, 0],
         ),
         spawn=UsdFileCfg(

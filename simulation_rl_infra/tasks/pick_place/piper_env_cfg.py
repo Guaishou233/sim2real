@@ -40,6 +40,20 @@ class PiperPickPlaceEnvCfg(OpenArmReachEnvCfg):
     def __post_init__(self):
         super().__post_init__()
         self.scene.robot = PIPER_BI_HIGH_PD_CFG.replace(prim_path="{ENV_REGEX_NS}/Robot")
+        # 左臂开局即为顶抓：夹爪在糖盒后上方朝下，开口沿贴台面的 5 cm 短边。
+        # 复制 dict，避免写回共享的 PIPER_BI 默认姿态。
+        jp = dict(self.scene.robot.init_state.joint_pos)
+        jp.update(
+            {
+                "left_joint1": -0.25,
+                "left_joint2": 1.15,
+                "left_joint3": -1.15,
+                "left_joint4": 1.45,
+                "left_joint5": 0.0,
+                "left_joint6": 1.57,
+            }
+        )
+        self.scene.robot.init_state.joint_pos = jp
         self.scene.num_envs = 32
         self.scene.env_spacing = 2.5
         self.episode_length_s = 20.0
@@ -49,10 +63,10 @@ class PiperPickPlaceEnvCfg(OpenArmReachEnvCfg):
         self.scene.object = make_pick_object()
         self.scene.place_bin = make_place_bin()
         self.observations.policy.object_position = ObsTerm(func=l_mdp.object_position_in_robot_root_frame)
-        self.rewards.box_lift = RewTerm(func=l_mdp.object_is_lifted, params={"minimal_height": 0.24}, weight=10.0)
+        self.rewards.box_lift = RewTerm(func=l_mdp.object_is_lifted, params={"minimal_height": 0.28}, weight=10.0)
         self.terminations.success = DoneTerm(
             func=l_mdp.object_placed_absolute,
-            params={"target_x": 0.44, "target_y": 0.12, "xy_threshold": 0.16, "height_max": 0.45},
+            params={"target_x": 0.62, "target_y": 0.0, "xy_threshold": 0.16, "height_max": 0.45},
         )
         self.events.reset_object_position = EventTerm(
             func=l_mdp.reset_root_state_uniform,

@@ -21,6 +21,18 @@ parser.add_argument("--policy", type=str, default="scripted", choices=["scripted
 parser.add_argument("--pose_guide", action="store_true", default=True)
 parser.add_argument("--no_pose_guide", action="store_true", default=False)
 parser.add_argument(
+    "--workspace_guide",
+    action=argparse.BooleanOptionalAction,
+    default=False,
+    help="测试用：绘制 _WS_* 裁剪盒线框 + 橙色脚本路点球；不传则默认录制（关）",
+)
+parser.add_argument(
+    "--workspace_guide_fill",
+    action=argparse.BooleanOptionalAction,
+    default=True,
+    help="配合 --workspace_guide：是否绘制半透明填充（默认开；--no-workspace_guide_fill 仅线框）",
+)
+parser.add_argument(
     "--require_physics",
     action=argparse.BooleanOptionalAction,
     default=True,
@@ -53,7 +65,13 @@ simulation_rl_infra.register_tasks()
 from isaaclab.sensors import CameraCfg
 from simulation_rl_infra.policy import DummyPolicy, build_scripted_demo
 from simulation_rl_infra.tasks.registry import resolve_env_id
-from simulation_rl_infra.vis import PoseGuide, collect_pose_guide_from_demo
+from simulation_rl_infra.planning.waypoints import workspace_bounds
+from simulation_rl_infra.vis import (
+    PoseGuide,
+    WorkspaceGuide,
+    collect_pose_guide_from_demo,
+    collect_workspace_waypoints_from_demo,
+)
 from isaaclab_tasks.utils import load_cfg_from_registry
 
 _CAMERA_VIEWS: dict[str, dict[str, tuple[float, float, float]]] = {
@@ -185,18 +203,6 @@ def main() -> None:
             attach_camera(cfg, args.task, use_cam, robot=args.robot)
         except Exception as e:
             print(f"[warn] camera attach skipped: {e}")
-        # Piper pick：放置箱跟可达放置点（远离拾取，对齐 juyue）
-        if args.robot == "piper" and args.task == "pick_place" and getattr(cfg.scene, "place_bin", None) is not None:
-            try:
-                cfg.scene.place_bin.init_state.pos = (0.44, 0.12, cfg.scene.place_bin.init_state.pos[2])
-            except Exception:
-                pass
-        elif args.robot == "openarm" and args.task == "pick_place" and getattr(cfg.scene, "place_bin", None) is not None:
-            try:
-                cfg.scene.place_bin.init_state.pos = (0.40, 0.12, cfg.scene.place_bin.init_state.pos[2])
-            except Exception:
-                pass
-
     # 录制关闭成功终止，避免抬升途中打断脚本相位
     if hasattr(cfg, "terminations") and hasattr(cfg.terminations, "success"):
         cfg.terminations.success = None
@@ -228,6 +234,22 @@ def main() -> None:
         except Exception as e:
             print(f"[warn] pose guide unavailable: {e}")
 
+    workspace_guide = None
+    if bool(getattr(args, "workspace_guide", False)):
+        try:
+            workspace_guide = WorkspaceGuide(
+                device=env.device,
+                robot=args.robot,
+                show_fill=bool(getattr(args, "workspace_guide_fill", True)),
+            )
+            print(
+                f"[workspace_guide] robot={args.robot} "
+                f"fill={bool(getattr(args, 'workspace_guide_fill', True))} "
+                f"bounds={workspace_bounds(args.robot)}"
+            )
+        except Exception as e:
+            print(f"[warn] workspace guide unavailable: {e}")
+
     frames: list[np.ndarray] = []
     success = False
     for step_i in range(args.steps):
@@ -251,6 +273,19 @@ def main() -> None:
                     pose_guide.update(**collect_pose_guide_from_demo(env, demo))
                 except Exception:
                     pass
+            if workspace_guide is not None:
+                try:
+                    workspace_guide.update(
+                        env.scene.env_origins[0],
+                        collect_workspace_waypoints_from_demo(demo),
+                    )
+                except Exception:
+                    pass
+        elif workspace_guide is not None:
+            try:
+                workspace_guide.update(env.scene.env_origins[0], None)
+            except Exception:
+                pass
         frame = grab(env)
         if frame is not None:
             frames.append(frame.copy())

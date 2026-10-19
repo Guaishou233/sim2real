@@ -56,7 +56,7 @@ class OpenArmPickPlaceEnvCfg(OpenArmReachEnvCfg):
         )
         self.terminations.success = DoneTerm(
             func=l_mdp.object_placed_absolute,
-            params={"target_x": 0.40, "target_y": 0.12, "xy_threshold": 0.16, "height_max": 0.45},
+            params={"target_x": 0.62, "target_y": 0.0, "xy_threshold": 0.16, "height_max": 0.45},
         )
         self.events.reset_object_position = EventTerm(
             func=l_mdp.reset_root_state_uniform,

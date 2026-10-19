@@ -27,9 +27,14 @@ _WS_PIPER = {
 }
 
 
+def workspace_bounds(robot: str = "openarm") -> dict[str, tuple[float, float]]:
+    """相对 env origin 的可达盒上下界（与 `_clamp_workspace` 一致）。"""
+    return _WS_PIPER if robot == "piper" else _WS_DEFAULT
+
+
 def _clamp_workspace(p: torch.Tensor, origin: torch.Tensor, *, robot: str = "openarm") -> torch.Tensor:
     """将世界坐标点裁剪到相对 env origin 的可达盒。"""
-    ws = _WS_PIPER if robot == "piper" else _WS_DEFAULT
+    ws = workspace_bounds(robot)
     local = p - origin
     local[0] = torch.clamp(local[0], ws["x"][0], ws["x"][1])
     local[1] = torch.clamp(local[1], ws["y"][0], ws["y"][1])

@@ -136,12 +136,10 @@ class ScriptedBimanualDemo:
         # Piper 短臂：放置点收到可达盒内，避免 layout 不可达 + waypoint clamp 失真
         # Piper：垫台中心≈0.36、基座≈-0.05、臂±0.14
         if robot == "piper" and task == "pick_place":
-            z = float(self.spec.place_pos[2])
             iz = float(self.spec.init_pos[2])
-            # 顶抓偏左臂；放置箱远离拾取点（juyue：糖盒与箱分离）
+            # 顶抓偏左臂；放置点沿用垫台远端桌面上的箱子
             self.spec = replace(
                 self.spec,
-                place_pos=(0.42, 0.12, z),
                 init_pos=(0.32, 0.06, iz),
             )
         elif robot == "piper" and task == "bimanual_box":
@@ -400,15 +398,16 @@ class ScriptedBimanualDemo:
         # 软体：合爪前强钉 XY，防止被单臂扫到另一侧导致对侧够不着
         soft = self.task == "soft_lift"
         thr = 0.004 if soft else 0.008
-        if float(torch.norm((op - self._init_obj_pos)[:2])) < thr and (
-            soft or float(abs(float(op[2]) - float(self._init_obj_pos[2]))) < 0.02
-        ):
+        dz = float(op[2] - self._init_obj_pos[2])
+        xy = float(torch.norm((op - self._init_obj_pos)[:2]))
+        # 低于初始高度是落到台面上。把这段也拉回去会和重力对打，糖盒就在垫台上一直弹。
+        if xy < thr and (soft or dz < 0.02):
             return
         alpha = 0.85 if soft else 0.60
         nxt = (1.0 - alpha) * op + alpha * self._init_obj_pos
-        if soft:
+        if soft or dz < 0.0:
             nxt = nxt.clone()
-            nxt[2] = float(op[2])  # 软体只钉水平，高度随变形
+            nxt[2] = float(op[2])  # 软体只钉水平；刚体下沉不往上拽
         step = nxt - op
         sn = float(torch.norm(step))
         max_s = 0.025 if soft else 0.012
@@ -499,7 +498,7 @@ class ScriptedBimanualDemo:
         if self.task == "soft_lift":
             return half + (0.070 if self.robot == "piper" else 0.050)
         if self.task == "pick_place":
-            # 高盒顶抓：半高 + 指尖/手掌厚度（实测 EE≈0.13 需略大于半高）
+            # 平放糖盒顶抓：半高 + 指尖/手掌厚度
             return 0.5 * float(self.spec.size_xyz[2]) + (0.055 if self.robot == "piper" else 0.050)
         if self.task == "bimanual_box":
             return half + (0.050 if self.robot == "piper" else 0.045)
