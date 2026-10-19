@@ -17,7 +17,7 @@ from isaaclab_tasks.manager_based.manipulation.reach.config.openarm.bimanual.rea
     ActionsCfg as ReachActionsCfg,
 )
 
-from simulation_rl_infra.assets.objects import make_pick_object, make_place_bin
+from simulation_rl_infra.assets.objects import PICK_BIN_XY, make_pick_object, make_place_bin
 from simulation_rl_infra.tasks import mdp as l_mdp
 from simulation_rl_infra.tasks.common.bimanual import apply_openarm_bi_actions, disable_command_debug_vis
 
@@ -50,13 +50,19 @@ class OpenArmPickPlaceEnvCfg(OpenArmReachEnvCfg):
         self.scene.object = make_pick_object()
         self.scene.place_bin = make_place_bin()
         self.observations.policy.object_position = ObsTerm(func=l_mdp.object_position_in_robot_root_frame)
-        self.rewards.box_lift = RewTerm(func=l_mdp.object_is_lifted, params={"minimal_height": 0.24}, weight=10.0)
+        # 竖放糖盒中心≈0.23；抬升判定略高于静置高度
+        self.rewards.box_lift = RewTerm(func=l_mdp.object_is_lifted, params={"minimal_height": 0.30}, weight=10.0)
         self.rewards.place_bonus = RewTerm(
-            func=l_mdp.object_is_lifted, params={"minimal_height": 0.20}, weight=1.0
+            func=l_mdp.object_is_lifted, params={"minimal_height": 0.26}, weight=1.0
         )
         self.terminations.success = DoneTerm(
             func=l_mdp.object_placed_absolute,
-            params={"target_x": 0.62, "target_y": 0.0, "xy_threshold": 0.16, "height_max": 0.45},
+            params={
+                "target_x": PICK_BIN_XY[0],
+                "target_y": PICK_BIN_XY[1],
+                "xy_threshold": 0.16,
+                "height_max": 0.45,
+            },
         )
         self.events.reset_object_position = EventTerm(
             func=l_mdp.reset_root_state_uniform,

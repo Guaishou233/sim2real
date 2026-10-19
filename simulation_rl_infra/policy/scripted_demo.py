@@ -21,7 +21,9 @@ from simulation_rl_infra.assets.objects import (
     NUT_SPEC,
     NUT_THREAD_SUCCESS_PITCHES,
     NUT_THREAD_SUCCESS_XY,
+    PICK_BIN_XY_PIPER,
     PICK_OBJECT_SPEC,
+    PICK_SUGAR_XY_PIPER,
     SOFT_BAG_SPEC,
     ObjectSpec,
 )
@@ -133,14 +135,14 @@ class ScriptedBimanualDemo:
             "soft_lift": SOFT_BAG_SPEC,
             "nut_thread": NUT_SPEC,
         }[task]
-        # Piper 短臂：放置点收到可达盒内，避免 layout 不可达 + waypoint clamp 失真
-        # Piper：垫台中心≈0.36、基座≈-0.05、臂±0.14
+        # Piper 短臂：糖盒/置物盒落在垫台中线，远端收到可达盒内
         if robot == "piper" and task == "pick_place":
             iz = float(self.spec.init_pos[2])
-            # 顶抓偏左臂；放置点沿用垫台远端桌面上的箱子
+            pz = float(self.spec.place_pos[2])
             self.spec = replace(
                 self.spec,
-                init_pos=(0.32, 0.06, iz),
+                init_pos=(PICK_SUGAR_XY_PIPER[0], PICK_SUGAR_XY_PIPER[1], iz),
+                place_pos=(PICK_BIN_XY_PIPER[0], PICK_BIN_XY_PIPER[1], pz),
             )
         elif robot == "piper" and task == "bimanual_box":
             z = float(self.spec.place_pos[2])
@@ -498,7 +500,7 @@ class ScriptedBimanualDemo:
         if self.task == "soft_lift":
             return half + (0.070 if self.robot == "piper" else 0.050)
         if self.task == "pick_place":
-            # 平放糖盒顶抓：半高 + 指尖/手掌厚度
+            # 竖放糖盒顶抓：半高 + 指尖/手掌厚度
             return 0.5 * float(self.spec.size_xyz[2]) + (0.055 if self.robot == "piper" else 0.050)
         if self.task == "bimanual_box":
             return half + (0.050 if self.robot == "piper" else 0.045)

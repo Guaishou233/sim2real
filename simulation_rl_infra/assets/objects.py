@@ -30,8 +30,20 @@ _YCB = f"{ISAAC_NUCLEUS_DIR}/Props/YCB/Axis_Aligned_Physics"
 
 # 垫台顶面 ≈0.18m（见 apply_table_workspace）
 _STAND_TOP = 0.18
-# 004_sugar_box.usd 原点在几何中心，平放。实测半高 0.0226 m（全高 0.045 m），不是 0.17 m 立盒。
-_SUGAR_HALF_Z = 0.023
+# 004_sugar_box.usd 本地尺寸约 (0.093, 0.176, 0.045)。
+# 绕 Y +90° 后：17×5 cm 面贴台（世界 AABB ≈ 0.045×0.176×0.093），竖放。
+_SUGAR_STAND_ROT = (0.70710678, 0.0, 0.70710678, 0.0)  # wxyz
+_SUGAR_HALF_Z = 0.0465  # 竖放半高
+# small_KLT 原点在几何中心，底面约 -0.073（scale z=1）；坐在垫台顶上避免穿模
+_KLT_BOTTOM_OFFSET = 0.073
+# pick_place：垫台中线 y=0，由近（糖盒）到远（置物盒）
+PICK_SUGAR_XY = (0.30, 0.0)
+PICK_BIN_XY = (0.58, 0.0)
+PICK_BIN_Z = _STAND_TOP + _KLT_BOTTOM_OFFSET  # ≈0.253，底面贴垫台顶
+PICK_PLACE_Z = _STAND_TOP + 0.015 + _SUGAR_HALF_Z  # 箱内竖放中心
+# Piper 短臂：远端置物盒略收，保证左爪可达
+PICK_SUGAR_XY_PIPER = (0.30, 0.0)
+PICK_BIN_XY_PIPER = (0.52, 0.0)
 
 
 @dataclass(frozen=True)
@@ -55,30 +67,31 @@ LOGISTICS_BOX_SPEC = ObjectSpec(
     # juyue/bimanual_box_piper：浅米色块，双侧对捏（抓取点贴侧面中线）
     size_xyz=(0.14, 0.14, 0.12),
     mass=0.22,
-    # 垫台中心附近（Piper stand_x≈0.34 / OpenArm≈0.26）
-    init_pos=(0.28, 0.0, _STAND_TOP + 0.065),
+    # 垫台中线近端（扩大垫台后仍落在台面上）
+    init_pos=(0.32, 0.0, _STAND_TOP + 0.065),
     left_grasp_offset=(0.0, 0.072, 0.0),
     right_grasp_offset=(0.0, -0.072, 0.0),
     approach_clearance=0.055,
     lift_height=0.10,
-    place_pos=(0.34, 0.0, _STAND_TOP + 0.065),
+    place_pos=(0.40, 0.0, _STAND_TOP + 0.065),
     grasp_radius=0.08,
 )
 
 # juyue pick：黄糖盒顶抓 → 放入放置盒；place ≡ place_bin ≡ termination
 SUGAR_BOX_SPEC = ObjectSpec(
     name="ycb_sugar_box",
-    size_xyz=(0.093, 0.176, 0.045),
+    # 竖放后世界 AABB：深×宽×高（17×5 面贴台，高约 9.3 cm）
+    size_xyz=(0.045, 0.176, 0.093),
     mass=0.15,
-    # 默认对齐 OpenArm / juyue pick：糖盒在垫台上，放置箱在垫台远端桌面
-    # 中心 = 垫台顶 + 半高 + 4 mm，底面贴台，避免悬空下落后再被回正拽起
-    init_pos=(0.26, 0.04, _STAND_TOP + _SUGAR_HALF_Z + 0.004),
-    left_grasp_offset=(0.0, 0.0, 0.015),
-    right_grasp_offset=(0.0, 0.0, 0.015),
+    # 垫台中线：近端糖盒 → 远端置物盒（OpenArm 默认）
+    # 中心 = 垫台顶 + 半高 + 2 mm，底面贴台
+    init_pos=(PICK_SUGAR_XY[0], PICK_SUGAR_XY[1], _STAND_TOP + _SUGAR_HALF_Z + 0.002),
+    left_grasp_offset=(0.0, 0.0, 0.035),
+    right_grasp_offset=(0.0, 0.0, 0.035),
     approach_clearance=0.08,
-    lift_height=0.12,
-    # 与 make_place_bin 中心对齐；z 为落入箱内后的糖盒中心（箱底约 0.09）
-    place_pos=(0.62, 0.0, 0.18),
+    lift_height=0.14,
+    # 与 make_place_bin 中心对齐；z 为落入箱内后的糖盒中心
+    place_pos=(PICK_BIN_XY[0], PICK_BIN_XY[1], PICK_PLACE_Z),
     grasp_radius=0.09,
 )
 
@@ -182,10 +195,13 @@ def make_sugar_box(
     prim_path: str = "{ENV_REGEX_NS}/Object",
     spec: ObjectSpec = SUGAR_BOX_SPEC,
 ) -> RigidObjectCfg:
-    """YCB 官方方糖盒（与 bin_packing OBJECT_A 同源）。"""
+    """YCB 官方方糖盒：17×5 cm 面贴垫台竖放（与 bin_packing OBJECT_A 同源）。"""
     return RigidObjectCfg(
         prim_path=prim_path,
-        init_state=RigidObjectCfg.InitialStateCfg(pos=list(spec.init_pos), rot=[1, 0, 0, 0]),
+        init_state=RigidObjectCfg.InitialStateCfg(
+            pos=list(spec.init_pos),
+            rot=list(_SUGAR_STAND_ROT),
+        ),
         spawn=UsdFileCfg(
             usd_path=f"{_YCB}/004_sugar_box.usd",
             scale=(1.0, 1.0, 1.0),
@@ -198,17 +214,15 @@ def make_sugar_box(
 
 def make_place_bin(
     prim_path: str = "{ENV_REGEX_NS}/PlaceBin",
+    *,
+    pos: tuple[float, float, float] | None = None,
 ) -> RigidObjectCfg:
-    """放置目标：官方小料箱（KLT）。"""
+    """放置目标：官方小料箱（KLT），底面坐在垫台顶上（不穿模）。"""
+    # KLT 原点在中心，底≈-0.073；半宽约 0.12，整箱落在垫台中线远端。
+    bin_pos = pos if pos is not None else (PICK_BIN_XY[0], PICK_BIN_XY[1], PICK_BIN_Z)
     return RigidObjectCfg(
         prim_path=prim_path,
-        init_state=RigidObjectCfg.InitialStateCfg(
-            # 桌面顶 0.08；KLT 原点在中心，碰撞底约 -0.073。
-            # 白垫台远端：OpenArm x=0.47 / Piper x=0.49。中心 0.62 时
-            # 半宽约 0.12，与垫台留约 1 cm，且不超出 Piper 桌沿 x=0.75。
-            pos=(0.62, 0.0, 0.158),
-            rot=[1, 0, 0, 0],
-        ),
+        init_state=RigidObjectCfg.InitialStateCfg(pos=list(bin_pos), rot=[1, 0, 0, 0]),
         spawn=UsdFileCfg(
             usd_path=f"{ISAAC_NUCLEUS_DIR}/Props/KLT_Bin/small_KLT.usd",
             scale=(1.2, 1.2, 1.0),

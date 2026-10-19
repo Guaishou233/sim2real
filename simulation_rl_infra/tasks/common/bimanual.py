@@ -15,27 +15,38 @@ from simulation_rl_infra.tasks import mdp as l_mdp
 # 桌面之上再加垫台，使物体中心落在双臂舒适工作高度（≈0.20–0.28m）
 # 视觉对齐 juyue：浅木色台面 + 网格地面 + 柔和顶光
 _STAND_TOP_Z = 0.18
-# Piper（对齐 juyue/bimanual_box_piper + pick&place）：
-# 基座在后、垫台在前，二者 XY 不得重叠，否则基座穿进垫台、肘部扫台
-# stand 半深 0.15 → 后沿 stand_x-0.15；基座 x≈0 时需 stand_x≳0.30 才有间隙
-# 垫台在前方；半深 0.13 → 后沿 0.23；基座 x=-0.05 → 间隙≈0.28
-# 半宽 0.14 < 臂距 0.16 → 双臂从台外侧探入，肘不压台面
-_PIPER_STAND_X = 0.36
+_TABLE_SIZE_XY = (0.90, 0.70)
+_TABLE_EDGE = 0.03  # 垫台相对桌沿留白
+# 白垫台铺满桌面「除机械臂基座」区域：后沿留给基座，前沿/侧沿贴桌边留白
+# OpenArm：基座≈原点；Piper：基座 x≈-0.05，后沿再前移以免穿模
+_OPENARM_TABLE_X = 0.40
+_OPENARM_STAND_REAR = 0.10
 _PIPER_TABLE_X = 0.30
-_PIPER_STAND_XY = (0.26, 0.28)
+_PIPER_STAND_REAR = 0.14
+
+
+def _stand_pose(robot: str) -> tuple[float, tuple[float, float]]:
+    """返回 (stand_center_x, (size_x, size_y))。"""
+    piper = robot == "piper"
+    table_x = _PIPER_TABLE_X if piper else _OPENARM_TABLE_X
+    rear = _PIPER_STAND_REAR if piper else _OPENARM_STAND_REAR
+    half_x, half_y = 0.5 * _TABLE_SIZE_XY[0], 0.5 * _TABLE_SIZE_XY[1]
+    front = table_x + half_x - _TABLE_EDGE
+    size_x = max(0.20, front - rear)
+    size_y = _TABLE_SIZE_XY[1] - 2.0 * _TABLE_EDGE
+    return 0.5 * (rear + front), (size_x, size_y)
 
 
 def apply_table_workspace(cfg, *, robot: str = "openarm") -> None:
     """juyue 风格桌面作业台：浅木色大桌 + 白垫台，柔和照明。
 
-    Piper：基座后方、垫台前方分离布置（参考 juyue 双臂搬箱），消除基座/垫台穿模。
+    垫台覆盖桌面除基座后沿以外的区域；Piper 后沿更靠前，避免基座穿模。
     """
     import isaaclab.sim as sim_utils
 
     piper = robot == "piper"
-    table_x = _PIPER_TABLE_X if piper else 0.40
-    stand_x = _PIPER_STAND_X if piper else 0.26
-    stand_xy = _PIPER_STAND_XY if piper else (0.42, 0.44)
+    table_x = _PIPER_TABLE_X if piper else _OPENARM_TABLE_X
+    stand_x, stand_xy = _stand_pose(robot)
 
     cfg.scene.ground = AssetBaseCfg(
         prim_path="/World/ground",
@@ -47,7 +58,7 @@ def apply_table_workspace(cfg, *, robot: str = "openarm") -> None:
         prim_path="{ENV_REGEX_NS}/Table",
         init_state=AssetBaseCfg.InitialStateCfg(pos=(table_x, 0.0, 0.04)),
         spawn=sim_utils.CuboidCfg(
-            size=(0.90, 0.70, 0.08),
+            size=(_TABLE_SIZE_XY[0], _TABLE_SIZE_XY[1], 0.08),
             collision_props=sim_utils.CollisionPropertiesCfg(),
             visual_material=sim_utils.PreviewSurfaceCfg(diffuse_color=(0.76, 0.62, 0.45), roughness=0.55),
         ),
