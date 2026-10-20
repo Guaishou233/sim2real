@@ -1,6 +1,11 @@
-"""基于 PhysX Jacobian 的阻尼最小二乘位置 IK。"""
+"""基于 PhysX 6×n 几何雅可比的阻尼最小二乘位姿 IK。
+
+任务误差为世界系 6 维：位置差 + 旋转向量（轴角）。不再使用仅 3 行的位置雅可比。
+"""
 
 from __future__ import annotations
+
+import math
 
 import torch
 
@@ -34,59 +39,339 @@ def _jacobi_body_idx(robot, body_idx: int) -> int:
     return body_idx
 
 
-def drive_ee_position(
+def quat_normalize(q: torch.Tensor) -> torch.Tensor:
+    return q / torch.clamp(torch.norm(q, dim=-1, keepdim=True), min=1e-8)
+
+
+def quat_conjugate(q: torch.Tensor) -> torch.Tensor:
+    return torch.stack([q[..., 0], -q[..., 1], -q[..., 2], -q[..., 3]], dim=-1)
+
+
+def quat_mul(q1: torch.Tensor, q2: torch.Tensor) -> torch.Tensor:
+    """Hamilton product, wxyz。"""
+    w1, x1, y1, z1 = q1.unbind(-1)
+    w2, x2, y2, z2 = q2.unbind(-1)
+    return torch.stack(
+        [
+            w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2,
+            w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2,
+            w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2,
+            w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2,
+        ],
+        dim=-1,
+    )
+
+
+def axis_angle_to_quat(aa: torch.Tensor) -> torch.Tensor:
+    """旋转向量 → wxyz 四元数。"""
+    angle = torch.norm(aa, dim=-1, keepdim=True)
+    half = 0.5 * angle
+    axis = aa / torch.clamp(angle, min=1e-8)
+    return quat_normalize(
+        torch.cat([torch.cos(half), axis * torch.sin(half)], dim=-1)
+    )
+
+
+def quat_to_axis_angle(q: torch.Tensor) -> torch.Tensor:
+    q = quat_normalize(q)
+    # 最短路径
+    q = torch.where(q[..., 0:1] < 0, -q, q)
+    w = torch.clamp(q[..., 0], -1.0, 1.0)
+    xyz = q[..., 1:]
+    angle = 2.0 * torch.acos(w)
+    sin_half = torch.sqrt(torch.clamp(1.0 - w * w, min=0.0))
+    axis = xyz / torch.clamp(sin_half[..., None], min=1e-8)
+    return axis * angle[..., None]
+
+
+def quat_error_axis_angle(q_curr: torch.Tensor, q_des: torch.Tensor) -> torch.Tensor:
+    """世界系旋转向量：把当前姿态转到目标姿态（q_des ⊗ q_curr⁻¹）。"""
+    q_err = quat_mul(quat_normalize(q_des), quat_conjugate(quat_normalize(q_curr)))
+    return quat_to_axis_angle(q_err)
+
+
+def quat_slerp(q0: torch.Tensor, q1: torch.Tensor, t: float) -> torch.Tensor:
+    """球面线性插值，t∈[0,1]。"""
+    q0 = quat_normalize(q0)
+    q1 = quat_normalize(q1)
+    dot = torch.sum(q0 * q1, dim=-1, keepdim=True)
+    q1 = torch.where(dot < 0, -q1, q1)
+    dot = torch.abs(dot).clamp(max=1.0)
+    # 近共线时退化为 lerp
+    if float(dot.reshape(-1)[0]) > 0.9995:
+        return quat_normalize((1.0 - t) * q0 + t * q1)
+    theta = torch.acos(dot)
+    s0 = torch.sin((1.0 - t) * theta) / torch.sin(theta)
+    s1 = torch.sin(t * theta) / torch.sin(theta)
+    return quat_normalize(s0 * q0 + s1 * q1)
+
+
+def quat_integrate_world(q: torch.Tensor, omega_w: torch.Tensor) -> torch.Tensor:
+    """用世界系角速度（一步 Δθ≈ω）左乘更新四元数。"""
+    return quat_normalize(quat_mul(axis_angle_to_quat(omega_w), quat_normalize(q)))
+
+
+def quat_apply(q: torch.Tensor, v: torch.Tensor) -> torch.Tensor:
+    """用 wxyz 四元数旋转向量。"""
+    q = quat_normalize(q)
+    zeros = torch.zeros(*v.shape[:-1], 1, device=v.device, dtype=v.dtype)
+    vq = torch.cat([zeros, v], dim=-1)
+    return quat_mul(quat_mul(q, vq), quat_conjugate(q))[..., 1:]
+
+
+def clamp_norm(v: torch.Tensor, max_norm: float) -> torch.Tensor:
+    n = torch.norm(v)
+    if float(n) > max_norm > 0.0:
+        return v * (max_norm / n)
+    return v
+
+
+def dls_dq(jac: torch.Tensor, err: torch.Tensor, damping: float) -> torch.Tensor:
+    """阻尼最小二乘：jac (m, n)、err (m,) → Δq (n,)。"""
+    jjt = jac @ jac.transpose(0, 1)
+    eye = torch.eye(jjt.shape[0], device=jac.device, dtype=jac.dtype)
+    return jac.transpose(0, 1) @ torch.linalg.solve(jjt + (damping**2) * eye, err)
+
+
+def damped_nullspace(jac: torch.Tensor, damping: float) -> torch.Tensor:
+    """N = I - J⁺J。位置任务的零空间里改姿态时，指缝速度保持接近 0。"""
+    m, n = jac.shape
+    jjt = jac @ jac.transpose(0, 1)
+    eye_m = torch.eye(m, device=jac.device, dtype=jac.dtype)
+    # (JJᵀ + λ²I)⁻¹ J ，形状 m×n
+    x = torch.linalg.solve(jjt + (damping**2) * eye_m, jac)
+    eye_n = torch.eye(n, device=jac.device, dtype=jac.dtype)
+    return eye_n - jac.transpose(0, 1) @ x
+
+
+def prioritized_pose_dq(
+    jac6: torch.Tensor,
+    pos_err: torch.Tensor,
+    rot_err: torch.Tensor,
+    *,
+    primary: str = "pos",
+    damping: float = 0.05,
+    null_damping: float = 0.02,
+    max_dq: float = 0.16,
+) -> torch.Tensor:
+    """主任务先满足，次任务只走主任务雅可比的零空间。
+
+    primary=\"pos\"：指缝先到位，再转姿态。
+    primary=\"rot\"：尖轴先转到抓取方向，再在不破坏该姿态的方向上移动指缝。
+    """
+    j_pos = jac6[:3, :]
+    j_rot = jac6[3:, :]
+    if primary == "rot":
+        j_main, e_main = j_rot, rot_err
+        j_rest, e_rest = j_pos, pos_err
+    else:
+        j_main, e_main = j_pos, pos_err
+        j_rest, e_rest = j_rot, rot_err
+    dq_main = dls_dq(j_main, e_main, damping)
+    dq_rest = damped_nullspace(j_main, null_damping) @ dls_dq(j_rest, e_rest, damping)
+    return torch.clamp(dq_main + dq_rest, -max_dq, max_dq)
+
+
+def pose_task_error(
+    pos_w: torch.Tensor,
+    quat_w: torch.Tensor,
+    target_pos_w: torch.Tensor,
+    target_quat_w: torch.Tensor,
+    *,
+    pos_weight: float = 1.0,
+    rot_weight: float = 1.0,
+    max_pos_step: float = 0.03,
+    max_rot_step: float = 0.20,
+) -> torch.Tensor:
+    """世界系 6 维任务误差 [Δp; Δθ]，各段限幅后再进 DLS。"""
+    dp = clamp_norm((target_pos_w - pos_w) * pos_weight, max_pos_step)
+    dr = clamp_norm(quat_error_axis_angle(quat_w, target_quat_w) * rot_weight, max_rot_step)
+    return torch.cat([dp, dr], dim=-1)
+
+
+def rotation_matrix_to_quat(r: torch.Tensor) -> torch.Tensor:
+    """3×3 旋转矩阵 → wxyz（Shepperd）。"""
+    m00, m01, m02 = r[0, 0], r[0, 1], r[0, 2]
+    m10, m11, m12 = r[1, 0], r[1, 1], r[1, 2]
+    m20, m21, m22 = r[2, 0], r[2, 1], r[2, 2]
+    trace = m00 + m11 + m22
+    if float(trace) > 0.0:
+        s = torch.sqrt(trace + 1.0) * 2.0
+        w = 0.25 * s
+        x = (m21 - m12) / s
+        y = (m02 - m20) / s
+        z = (m10 - m01) / s
+    elif float(m00) > float(m11) and float(m00) > float(m22):
+        s = torch.sqrt(1.0 + m00 - m11 - m22) * 2.0
+        w = (m21 - m12) / s
+        x = 0.25 * s
+        y = (m01 + m10) / s
+        z = (m02 + m20) / s
+    elif float(m11) > float(m22):
+        s = torch.sqrt(1.0 + m11 - m00 - m22) * 2.0
+        w = (m02 - m20) / s
+        x = (m01 + m10) / s
+        y = 0.25 * s
+        z = (m12 + m21) / s
+    else:
+        s = torch.sqrt(1.0 + m22 - m00 - m11) * 2.0
+        w = (m10 - m01) / s
+        x = (m02 + m20) / s
+        y = (m12 + m21) / s
+        z = 0.25 * s
+    return quat_normalize(torch.stack([w, x, y, z]))
+
+
+def top_down_grasp_quat(
+    device: torch.device | str,
+    dtype: torch.dtype = torch.float32,
+    *,
+    yaw: float = 0.0,
+) -> torch.Tensor:
+    """顶抓姿态：EE 局部 +Z 对齐世界 −Z，再绕世界 Z 转 yaw。
+
+    约定：夹爪接近轴为 EE 的 +Z（指尖伸出方向）。若某机型轴向不同，
+    请在调用处传入自定义四元数覆盖。
+    """
+    # 列向量为局部轴在世界系：R = [x | y | z]
+    z = torch.tensor([0.0, 0.0, -1.0], device=device, dtype=dtype)
+    c, s = math.cos(yaw), math.sin(yaw)
+    x = torch.tensor([c, s, 0.0], device=device, dtype=dtype)
+    y = torch.linalg.cross(z, x)
+    # 若 yaw 使 x∥z（不应发生），兜底
+    if float(torch.norm(y)) < 1e-8:
+        x = torch.tensor([1.0, 0.0, 0.0], device=device, dtype=dtype)
+        y = torch.linalg.cross(z, x)
+    y = y / torch.clamp(torch.norm(y), min=1e-8)
+    x = torch.linalg.cross(y, z)
+    x = x / torch.clamp(torch.norm(x), min=1e-8)
+    r = torch.stack([x, y, z], dim=1)
+    return rotation_matrix_to_quat(r)
+
+
+def side_grasp_quat(
+    device: torch.device | str,
+    dtype: torch.dtype = torch.float32,
+    *,
+    side: str = "left",
+    yaw: float = 0.0,
+) -> torch.Tensor:
+    """侧夹姿态：指尖（EE +Z）从外侧指向物体。
+
+    左抓点在物体 +Y，指尖朝世界 −Y；右抓点在 −Y，指尖朝世界 +Y。
+    开口轴默认世界 +X（水平开合），yaw 绕接近轴转动开口。
+    """
+    z = torch.tensor(
+        [0.0, -1.0 if side == "left" else 1.0, 0.0],
+        device=device,
+        dtype=dtype,
+    )
+    # 默认开口方向沿世界 +X，再绕接近轴转 yaw
+    x0 = torch.tensor([1.0, 0.0, 0.0], device=device, dtype=dtype)
+    y0 = torch.linalg.cross(z, x0)
+    if float(torch.norm(y0)) < 1e-8:
+        x0 = torch.tensor([0.0, 0.0, 1.0], device=device, dtype=dtype)
+        y0 = torch.linalg.cross(z, x0)
+    y0 = y0 / torch.clamp(torch.norm(y0), min=1e-8)
+    x0 = torch.linalg.cross(y0, z)
+    x0 = x0 / torch.clamp(torch.norm(x0), min=1e-8)
+    # 绕 z 转 yaw
+    c, s = math.cos(yaw), math.sin(yaw)
+    x = c * x0 + s * y0
+    y = -s * x0 + c * y0
+    r = torch.stack([x, y, z], dim=1)
+    return rotation_matrix_to_quat(r)
+
+
+def point_jacobian_6d(jac_ee: torch.Tensor, r_w: torch.Tensor) -> torch.Tensor:
+    """把 EE 几何雅可比换成相对 EE 偏移 r_w 的点的 6×n 雅可比。
+
+    线速度 v = v_ee + ω × r，角速度仍取 EE。指缝目标用这个雅可比，
+    腕部姿态没到位时位置任务仍然把指缝拉到目标点上。
+    """
+    jv = jac_ee[:3, :]
+    jw = jac_ee[3:, :]
+    rx, ry, rz = r_w.reshape(3)
+    z = r_w.new_zeros(())
+    skew = torch.stack(
+        [
+            torch.stack([z, -rz, ry]),
+            torch.stack([rz, z, -rx]),
+            torch.stack([-ry, rx, z]),
+        ]
+    )
+    out = jac_ee.clone()
+    out[:3, :] = jv - skew @ jw
+    return out
+
+
+def extract_ee_jacobian_6d(robot, ee_idx: int, j_ids: list[int], jac_idx: int | None = None) -> torch.Tensor:
+    """取出 6×n 几何雅可比（线速度 + 角速度，世界系）。"""
+    jac_all = robot.root_physx_view.get_jacobians()
+    if jac_idx is None:
+        jac_idx = _jacobi_body_idx(robot, ee_idx)
+    if getattr(robot, "is_fixed_base", True):
+        jac = jac_all[0, jac_idx, 0:6, :][:, j_ids]
+    else:
+        cols = [i + 6 for i in j_ids]
+        jac = jac_all[0, jac_idx, 0:6, :][:, cols]
+    if float(jac.norm()) < 1e-4:
+        for bi in range(jac_all.shape[1]):
+            cand = jac_all[0, bi, 0:6, :][:, j_ids]
+            if float(cand.norm()) > 0.2:
+                return cand
+    return jac
+
+
+def drive_ee_pose(
     robot,
     ee_body_substr: str,
     arm_joint_names: list[str],
     target_pos_w: torch.Tensor,
+    target_quat_w: torch.Tensor,
     *,
-    gain: float = 0.6,
-    damping: float = 0.05,
+    damping: float = 0.06,
     max_dq: float = 0.20,
-) -> float:
-    """驱动单臂末端靠近目标世界坐标，返回位置误差范数。
+    pos_weight: float = 1.0,
+    rot_weight: float = 1.0,
+    max_pos_step: float = 0.03,
+    max_rot_step: float = 0.25,
+) -> tuple[float, float]:
+    """用 6 维雅可比驱动末端到目标位姿，返回 (位置误差 m, 姿态误差 rad)。
 
-    注意：会直接 set_joint_position_target；若环境有 ActionManager，
-    应改为把目标编码进 action（见 ScriptedBimanualDemo）。
+    会直接 set_joint_position_target。环境若有 ActionManager，
+    应把同一 DLS 步编码进 action（见 ScriptedBimanualDemo）。
     """
     ee_idx = _body_index(robot, ee_body_substr)
     j_ids = _joint_ids(robot, arm_joint_names)
     device = robot.device
-
     ee_pos = robot.data.body_pos_w[0, ee_idx]
-    err = target_pos_w.to(device) - ee_pos
-    err_norm = float(torch.norm(err))
-    if err_norm < 1e-4:
-        return err_norm
-
+    ee_quat = robot.data.body_quat_w[0, ee_idx]
+    pos_err = float(torch.norm(target_pos_w.to(device) - ee_pos))
+    rot_err = float(torch.norm(quat_error_axis_angle(ee_quat, target_quat_w.to(device))))
+    if pos_err < 1e-4 and rot_err < 1e-3:
+        return pos_err, rot_err
     try:
-        jac_all = robot.root_physx_view.get_jacobians()
-        jac_bi = _jacobi_body_idx(robot, ee_idx)
-        if getattr(robot, "is_fixed_base", True):
-            jac = jac_all[0, jac_bi, 0:3, :][:, j_ids]
-        else:
-            cols = [i + 6 for i in j_ids]
-            jac = jac_all[0, jac_bi, 0:3, :][:, cols]
-        if float(jac.norm()) < 1e-4:
-            for bi in range(jac_all.shape[1]):
-                cand = jac_all[0, bi, 0:3, :][:, j_ids]
-                if float(cand.norm()) > 0.2:
-                    jac = cand
-                    break
+        jac = extract_ee_jacobian_6d(robot, ee_idx, j_ids)
+        err6 = pose_task_error(
+            ee_pos,
+            ee_quat,
+            target_pos_w.to(device),
+            target_quat_w.to(device),
+            pos_weight=pos_weight,
+            rot_weight=rot_weight,
+            max_pos_step=max_pos_step,
+            max_rot_step=max_rot_step,
+        )
+        dq = torch.clamp(dls_dq(jac, err6, damping), -max_dq, max_dq)
     except Exception:
         q = robot.data.joint_pos[0, j_ids]
         robot.set_joint_position_target(q.unsqueeze(0), joint_ids=j_ids)
-        return err_norm
-
-    jt = jac.transpose(0, 1)
-    eye = torch.eye(3, device=device, dtype=jac.dtype)
-    dq = jt @ torch.linalg.solve(jac @ jt + (damping**2) * eye, err)
-    dq = torch.clamp(gain * dq, -max_dq, max_dq)
-
+        return pos_err, rot_err
     q = robot.data.joint_pos[0, j_ids] + dq
     if hasattr(robot.data, "soft_joint_pos_limits"):
         lo = robot.data.soft_joint_pos_limits[0, j_ids, 0]
         hi = robot.data.soft_joint_pos_limits[0, j_ids, 1]
         q = torch.clamp(q, lo, hi)
     robot.set_joint_position_target(q.unsqueeze(0), joint_ids=j_ids)
-    return err_norm
+    return pos_err, rot_err

@@ -1,4 +1,4 @@
-"""可达工作空间：半透明盒 + 线框边 + 路点球（对齐 waypoints.workspace_bounds）。"""
+"""可达工作空间：半透明盒 + 线框边 + 各步骤实际指缝目标球。"""
 
 from __future__ import annotations
 
@@ -174,28 +174,8 @@ class WorkspaceGuide:
 
 
 def collect_workspace_waypoints_from_demo(demo: Any) -> list[torch.Tensor]:
-    """从 scripted demo 的 TaskWaypoints 收集关键点（已 clamp 后的路点）。"""
-    wp = getattr(demo, "_wp", None)
-    if wp is None:
+    """收集脚本各步骤实际跟踪的指缝目标，而不是 TaskWaypoints 全字段。"""
+    step_points = getattr(demo, "step_points", None)
+    if not callable(step_points):
         return []
-    names = (
-        "left_approach",
-        "left_grasp",
-        "left_hover",
-        "left_lift",
-        "left_place",
-        "left_place_high",
-        "right_approach",
-        "right_grasp",
-        "right_hover",
-        "right_lift",
-        "right_place",
-        "right_place_high",
-        "place_object",
-    )
-    out: list[torch.Tensor] = []
-    for name in names:
-        p = getattr(wp, name, None)
-        if p is not None:
-            out.append(p)
-    return out
+    return list(step_points())
