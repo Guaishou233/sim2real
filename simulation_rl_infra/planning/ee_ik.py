@@ -172,6 +172,46 @@ def prioritized_pose_dq(
     return torch.clamp(dq_main + dq_rest, -max_dq, max_dq)
 
 
+def split_arm_wrist_dq(
+    jac6: torch.Tensor,
+    pos_err: torch.Tensor,
+    rot_err: torch.Tensor,
+    *,
+    arm_cols: tuple[int, ...] = (0, 1, 2),
+    wrist_cols: tuple[int, ...] = (4, 5),
+    damping: float = 0.05,
+    wrist_damping: float = 0.08,
+    max_arm_dq: float = 0.08,
+    max_wrist_dq: float = 0.06,
+) -> torch.Tensor:
+    """大臂只追指缝位置，腕只追姿态。
+
+    腕转动带来的指缝位移先从位置误差里扣掉，大臂再补到抓取点。
+    未列入 arm_cols / wrist_cols 的关节增量保持 0（Piper 的 joint4 由调用方锁住）。
+    """
+    n = jac6.shape[1]
+    dq = torch.zeros(n, device=jac6.device, dtype=jac6.dtype)
+    j_pos = jac6[:3, :]
+    j_rot = jac6[3:, :]
+    w_idx = list(wrist_cols)
+    a_idx = list(arm_cols)
+    dp = pos_err
+    if w_idx:
+        dq_w = torch.clamp(
+            dls_dq(j_rot[:, w_idx], rot_err, wrist_damping),
+            -max_wrist_dq,
+            max_wrist_dq,
+        )
+        for i, col in enumerate(w_idx):
+            dq[col] = dq_w[i]
+        dp = pos_err - j_pos[:, w_idx] @ dq_w
+    if a_idx:
+        dq_a = torch.clamp(dls_dq(j_pos[:, a_idx], dp, damping), -max_arm_dq, max_arm_dq)
+        for i, col in enumerate(a_idx):
+            dq[col] = dq_a[i]
+    return dq
+
+
 def pose_task_error(
     pos_w: torch.Tensor,
     quat_w: torch.Tensor,

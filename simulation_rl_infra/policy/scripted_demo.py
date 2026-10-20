@@ -5,6 +5,7 @@
 关节增量编码为 JointPositionAction（processed = action * scale + default）。
 
 approach 阶段就把夹爪转到抓取姿态（顶抓或侧夹），下降/内收时保持该姿态。
+Piper 顶抓把大臂和腕拆开：joint1–3 只送指缝，joint4 锁在开局角，joint5–6 只转姿态。
 物体只有在夹爪进入抓取半径且已合爪后才允许跟随，禁止未接触远距吸附。
 """
 
@@ -34,6 +35,7 @@ from simulation_rl_infra.planning.ee_ik import (
     point_jacobian_6d,
     pose_task_error,
     prioritized_pose_dq,
+    split_arm_wrist_dq,
     quat_apply,
     quat_conjugate,
     quat_error_axis_angle,
@@ -111,8 +113,11 @@ class ScriptedBimanualDemo:
             "nut_thread": NUT_SPEC,
         }[task]
         if robot == "piper" and task == "pick_place":
+            # 指缝对准盒身中部，下降后夹在侧面，而不是在盒顶上方合爪
             self.spec = replace(
                 self.spec,
+                left_grasp_offset=(0.0, 0.0, 0.0),
+                right_grasp_offset=(0.0, 0.0, 0.0),
                 place_pos=(PICK_BIN_XY_PIPER[0], PICK_BIN_XY_PIPER[1], float(self.spec.place_pos[2])),
             )
         # 单臂：OpenArm 用右爪，Piper 短臂用左爪。双臂侧夹两只手一起动。
@@ -129,8 +134,8 @@ class ScriptedBimanualDemo:
             "pick_place": [
                 ("plan", 4),
                 ("approach_xy", 60 if piper else 45),
-                ("descend", 70 if piper else 52),
-                ("grasp", 65 if piper else 48),
+                ("descend", 80 if piper else 52),
+                ("grasp", 80 if piper else 48),
                 ("lift", 65),
                 ("place_xy", 48),
                 ("lower", 42),
@@ -181,6 +186,7 @@ class ScriptedBimanualDemo:
         self._latch_obj_quat: torch.Tensor | None = None
         self._close_left = False
         self._close_right = False
+        self._close_dwell = 0
         self._precontact_moves = 0
         self._airborne_frames = 0
         self._max_obj_step = 0.0
@@ -416,6 +422,7 @@ class ScriptedBimanualDemo:
         if (
             phase == self.phase
             and phase == "approach_xy"
+            and not self._split_wrist()
             and any(self._tip_err[s] > 0.20 for s in self._active())
         ):
             # 尖轴还没朝下时多悬停一截，避免转腕时扫到物体
@@ -477,6 +484,10 @@ class ScriptedBimanualDemo:
             return 1.05, 1.55, 0.42
         return 1.15, 1.0, 0.55
 
+    def _split_wrist(self) -> bool:
+        """Piper 顶抓：大臂与腕分开伺服，避免尖轴校正把肘带走。"""
+        return self.robot == "piper" and self.task == "pick_place" and not self.dual_side
+
     def _servo_side(self, robot, side: str, jaw_w: torch.Tensor, quat_des: torch.Tensor) -> None:
         pos_w, rot_w, alpha = self._weights()
         ee_pos, ee_quat = self._ee_pose(robot, side)
@@ -486,8 +497,10 @@ class ScriptedBimanualDemo:
         z_w = quat_apply(ee_quat, torch.tensor([0.0, 0.0, 1.0], device=ee_quat.device, dtype=ee_quat.dtype))
         tip_err = math.acos(float(torch.clamp(-z_w[2], -1.0, 1.0)))
         self._tip_err[side] = tip_err
+        split = self._split_wrist()
         # 顶抓：尖轴偏离竖直时先转姿态。到位后锁住，只在零空间里保持。
-        if not self.dual_side and self.phase in ("approach_xy", "descend", "grasp"):
+        # Piper 顶抓不走这条切换，改由 _split_wrist 把转动留在腕上。
+        if not split and not self.dual_side and self.phase in ("approach_xy", "descend", "grasp"):
             if self._orient_lock[side]:
                 if tip_err > 0.28:
                     self._orient_lock[side] = False
@@ -496,11 +509,15 @@ class ScriptedBimanualDemo:
             primary = "pos" if self._orient_lock[side] else "rot"
         else:
             primary = "pos"
+        if split:
+            rot_w = min(rot_w, 0.8)
         if pos_err > 0.04:
             alpha = max(alpha, 0.65)
             max_pos_step, max_rot_step = 0.03, 0.22 if primary == "rot" else 0.16
         else:
             max_pos_step, max_rot_step = 0.015, 0.20 if primary == "rot" else 0.16
+        if split:
+            max_rot_step = min(max_rot_step, 0.10)
 
         prev_p, prev_q = self._filt[side]
         jaw_f = (1.0 - alpha) * prev_p + alpha * jaw_w
@@ -529,8 +546,16 @@ class ScriptedBimanualDemo:
                 max_pos_step=max_pos_step,
                 max_rot_step=max_rot_step,
             )
-            dq = prioritized_pose_dq(jac, err6[:3], err6[3:], primary=primary)
-            q = q + dq
+            if split:
+                # joint1–3 送指缝；joint5 保持尖轴朝下，joint6 把开口转到糖盒短边。
+                # 腕转完后的指缝偏移已在 split_arm_wrist_dq 里从位置误差扣除。
+                dq = split_arm_wrist_dq(jac, err6[:3], err6[3:])
+                q = q + dq
+                if side in self._q_home:
+                    q[3] = self._q_home[side][3]
+            else:
+                dq = prioritized_pose_dq(jac, err6[:3], err6[3:], primary=primary)
+                q = q + dq
         except Exception:
             pass
         if hasattr(robot.data, "soft_joint_pos_limits"):
@@ -623,6 +648,23 @@ class ScriptedBimanualDemo:
         self._phase_t0 = self.t
         self._on_enter(self.phase)
 
+    def _fingers_around_object(self, robot) -> bool:
+        """指缝已落到盒身里：XY 对准中心，高度低于盒顶。"""
+        pos = self._object_pos()
+        if pos is None:
+            return False
+        half_z = 0.5 * float(self.spec.size_xyz[2])
+        z_hi = half_z - 0.012
+        z_lo = -half_z + 0.008
+        for side in self._active():
+            delta = self._jaw_pos(robot, side) - pos
+            if float(torch.norm(delta[:2])) > 0.028:
+                return False
+            z = float(delta[2])
+            if z < z_lo or z > z_hi:
+                return False
+        return True
+
     def _jaw_near(self, robot, side: str) -> bool:
         pos = self._object_pos()
         if pos is None:
@@ -673,7 +715,9 @@ class ScriptedBimanualDemo:
         if self.phase not in ("grasp", "align", "press", "lift", "hold"):
             return False
         if self.task == "pick_place" and not self.dual_side and self.phase == "grasp":
-            # 尖轴朝下且指缝已到抓取点，再合爪
+            if self.robot == "piper":
+                # 指缝进入盒身再合爪，避免在盒顶上方空抓
+                return self._fingers_around_object(robot) and self._tips_down(0.35)
             return self._jaw_at_goal(robot, 0.04) and self._tips_down(0.25)
         return self._all_near(robot) and self._all_oriented(robot)
 
@@ -782,6 +826,15 @@ class ScriptedBimanualDemo:
             self._released_at_goal = True
         elif self._grasp_latched:
             self._follow(robot)
+        elif self.robot == "piper" and self.task == "pick_place" and not self.dual_side:
+            # 指缝进入盒身并合爪贴住后才跟随；抬起、平移、放入置物篮仍用闩锁
+            if self._holding_cmd() and self._fingers_around_object(robot):
+                self._close_dwell += 1
+                if self._close_dwell >= 10:
+                    self._latch(robot)
+                    self._follow(robot)
+            else:
+                self._close_dwell = 0
         elif self._holding_cmd() and (
             self._all_near(robot) or (self.phase == "grasp" and self._jaw_at_goal(robot, 0.045))
         ):
