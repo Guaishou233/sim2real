@@ -93,7 +93,8 @@ _CAMERA_VIEWS_PIPER: dict[str, dict[str, tuple[float, float, float]]] = {
 
 # 按 schedule 总和留余量，避免 Piper 长程任务被默认 220 截断
 _TASK_STEPS: dict[tuple[str, str], int] = {
-    ("pick_place", "openarm"): 360,
+    # 6 维联立：接近、下降各最多 3 倍时长，再留抓取到松开
+    ("pick_place", "openarm"): 1500,
     ("pick_place", "piper"): 420,
     ("bimanual_box", "openarm"): 360,
     ("bimanual_box", "piper"): 400,
@@ -206,6 +207,9 @@ def main() -> None:
     # 录制关闭成功终止，避免抬升途中打断脚本相位
     if hasattr(cfg, "terminations") and hasattr(cfg.terminations, "success"):
         cfg.terminations.success = None
+    # 脚本相位可能长于默认 20 s（约 30 Hz），避免录到一半被 episode 截断
+    if hasattr(cfg, "episode_length_s"):
+        cfg.episode_length_s = max(float(cfg.episode_length_s), args.steps / 30.0 + 5.0)
 
     env = gym.make(env_id, cfg=cfg, render_mode="rgb_array").unwrapped
     obs, _ = env.reset(seed=args.seed)

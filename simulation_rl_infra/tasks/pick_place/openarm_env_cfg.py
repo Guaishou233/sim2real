@@ -40,14 +40,37 @@ class OpenArmPickPlaceEnvCfg(OpenArmReachEnvCfg):
     def __post_init__(self):
         super().__post_init__()
         self.scene.robot = OPENARM_BI_HIGH_PD_CFG.replace(prim_path="{ENV_REGEX_NS}/Robot")
+        # 右臂开局接近顶抓：肘关节只能正向弯，零位雅可比会往负向顶到限位，指缝抬不起来。
+        # 复制 dict，避免写回共享的 OPENARM_BI 默认姿态。
+        jp = {
+            k: v
+            for k, v in self.scene.robot.init_state.joint_pos.items()
+            if k != "openarm_right_joint.*"
+        }
+        jp.update(
+            {
+                # 肘正向弯、腕留有余量；拆腕伺服再把尖轴和开口收到顶抓
+                "openarm_right_joint1": 0.6,
+                "openarm_right_joint2": 0.5,
+                "openarm_right_joint3": -1.2,
+                "openarm_right_joint4": 1.5,
+                "openarm_right_joint5": 0.2,
+                "openarm_right_joint6": -0.5,
+                "openarm_right_joint7": 0.0,
+            }
+        )
+        self.scene.robot.init_state.joint_pos = jp
+        # 脚本演示依赖这组开局角；继承的 reach 事件会把关节乘到 0.5–1.5 倍
+        if hasattr(self.events, "reset_robot_joints"):
+            self.events.reset_robot_joints.params["position_range"] = (1.0, 1.0)
         self.scene.num_envs = 64
         self.scene.env_spacing = 2.5
         self.episode_length_s = 20.0
         apply_openarm_bi_actions(self)
         disable_command_debug_vis(self)
 
-        # juyue 风格：黄糖盒 + 白色放置盒
-        self.scene.object = make_pick_object()
+        # juyue 风格：黄糖盒 + 白色放置盒。右臂抓取，糖盒在桌面中线右侧。
+        self.scene.object = make_pick_object(side="right")
         self.scene.place_bin = make_place_bin()
         self.observations.policy.object_position = ObsTerm(func=l_mdp.object_position_in_robot_root_frame)
         # 竖放糖盒中心≈0.23；抬升判定略高于静置高度

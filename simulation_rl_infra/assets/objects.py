@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import isaaclab.sim as sim_utils
 from isaaclab.assets import ArticulationCfg, DeformableObjectCfg, RigidObjectCfg
@@ -36,14 +36,13 @@ _SUGAR_STAND_ROT = (0.70710678, 0.0, 0.70710678, 0.0)  # wxyz
 _SUGAR_HALF_Z = 0.0465  # 竖放半高
 # small_KLT 原点在几何中心，底面约 -0.073（scale z=1）；坐在垫台顶上避免穿模
 _KLT_BOTTOM_OFFSET = 0.073
-# pick_place：垫台中线 y=0，由近（糖盒）到远（置物盒）
-PICK_SUGAR_XY = (0.30, 0.0)
-PICK_BIN_XY = (0.58, 0.0)
+# pick_place：置物篮在远端中线。糖盒按抓取臂分侧，相对桌面中线 y=0 对称。
+# +Y 靠左臂，-Y 靠右臂。
+PICK_SUGAR_XY_LEFT = (0.32, 0.06)
+PICK_SUGAR_XY_RIGHT = (0.32, -0.06)
+PICK_BIN_XY = (0.52, 0.0)
 PICK_BIN_Z = _STAND_TOP + _KLT_BOTTOM_OFFSET  # ≈0.253，底面贴垫台顶
 PICK_PLACE_Z = _STAND_TOP + 0.035 + _SUGAR_HALF_Z  # 箱内竖放中心
-# Piper 短臂：糖盒直接落在左爪舒适区（原 scripted 拉近目标），远端置物盒略收
-PICK_SUGAR_XY_PIPER = (0.32, 0.06)
-PICK_BIN_XY_PIPER = (0.52, 0.0)
 
 
 @dataclass(frozen=True)
@@ -83,9 +82,9 @@ SUGAR_BOX_SPEC = ObjectSpec(
     # 竖放后世界 AABB：深×宽×高（17×5 面贴台，高约 9.3 cm）
     size_xyz=(0.045, 0.176, 0.093),
     mass=0.15,
-    # 垫台中线：近端糖盒 → 远端置物盒（OpenArm 默认）
+    # 几何模板按左臂摆放；右臂用 sugar_box_spec_for_arm("right")
     # 中心 = 垫台顶 + 半高 + 2 mm，底面贴台
-    init_pos=(PICK_SUGAR_XY[0], PICK_SUGAR_XY[1], _STAND_TOP + _SUGAR_HALF_Z + 0.002),
+    init_pos=(PICK_SUGAR_XY_LEFT[0], PICK_SUGAR_XY_LEFT[1], _STAND_TOP + _SUGAR_HALF_Z + 0.002),
     left_grasp_offset=(0.0, 0.0, 0.035),
     right_grasp_offset=(0.0, 0.0, 0.035),
     approach_clearance=0.08,
@@ -108,6 +107,19 @@ BOTTLE_SPEC = ObjectSpec(
     place_pos=(0.38, 0.12, _STAND_TOP + 0.10),
     grasp_radius=0.08,
 )
+
+
+def sugar_box_spec_for_arm(side: str) -> ObjectSpec:
+    """按抓取臂选择糖盒初始位置。左臂 +Y，右臂镜像到 -Y。"""
+    if side == "left":
+        xy = PICK_SUGAR_XY_LEFT
+    elif side == "right":
+        xy = PICK_SUGAR_XY_RIGHT
+    else:
+        raise ValueError(f"pick arm must be 'left' or 'right', got {side!r}")
+    z = _STAND_TOP + _SUGAR_HALF_Z + 0.002
+    return replace(SUGAR_BOX_SPEC, init_pos=(xy[0], xy[1], z))
+
 
 PICK_OBJECT_SPEC = SUGAR_BOX_SPEC
 SNACK_PACKAGE_SPEC = SUGAR_BOX_SPEC
@@ -193,9 +205,18 @@ def make_logistics_box(
 
 def make_sugar_box(
     prim_path: str = "{ENV_REGEX_NS}/Object",
-    spec: ObjectSpec = SUGAR_BOX_SPEC,
+    spec: ObjectSpec | None = None,
+    *,
+    side: str | None = None,
 ) -> RigidObjectCfg:
-    """YCB 官方方糖盒：17×5 cm 面贴垫台竖放（与 bin_packing OBJECT_A 同源）。"""
+    """YCB 官方方糖盒：17×5 cm 面贴垫台竖放（与 bin_packing OBJECT_A 同源）。
+
+    side 为抓取臂 ``left`` / ``right`` 时，按该侧配置摆放糖盒。
+    """
+    if side is not None:
+        spec = sugar_box_spec_for_arm(side)
+    elif spec is None:
+        spec = SUGAR_BOX_SPEC
     return RigidObjectCfg(
         prim_path=prim_path,
         init_state=RigidObjectCfg.InitialStateCfg(

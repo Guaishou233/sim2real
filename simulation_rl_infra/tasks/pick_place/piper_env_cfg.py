@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
-
 from isaaclab.managers import EventTermCfg as EventTerm
 from isaaclab.managers import ObservationTermCfg as ObsTerm
 from isaaclab.managers import RewardTermCfg as RewTerm
@@ -18,14 +16,7 @@ from isaaclab_tasks.manager_based.manipulation.reach.config.openarm.bimanual.rea
     ActionsCfg as ReachActionsCfg,
 )
 
-from simulation_rl_infra.assets.objects import (
-    PICK_BIN_XY_PIPER,
-    PICK_BIN_Z,
-    PICK_SUGAR_XY_PIPER,
-    SUGAR_BOX_SPEC,
-    make_pick_object,
-    make_place_bin,
-)
+from simulation_rl_infra.assets.objects import PICK_BIN_XY, make_pick_object, make_place_bin
 from simulation_rl_infra.robots.piper_cfg import PIPER_BI_HIGH_PD_CFG
 from simulation_rl_infra.tasks import mdp as l_mdp
 from simulation_rl_infra.tasks.common.bimanual import apply_piper_bi_actions, disable_command_debug_vis
@@ -70,27 +61,17 @@ class PiperPickPlaceEnvCfg(OpenArmReachEnvCfg):
         apply_piper_bi_actions(self)
         disable_command_debug_vis(self)
 
-        # 短臂可达：糖盒直接摆在左爪舒适区，不再依赖 scripted 特权拉近
-        iz = float(SUGAR_BOX_SPEC.init_pos[2])
-        pz = float(SUGAR_BOX_SPEC.place_pos[2])
-        self.scene.object = make_pick_object(
-            spec=replace(
-                SUGAR_BOX_SPEC,
-                init_pos=(PICK_SUGAR_XY_PIPER[0], PICK_SUGAR_XY_PIPER[1], iz),
-                place_pos=(PICK_BIN_XY_PIPER[0], PICK_BIN_XY_PIPER[1], pz),
-            )
-        )
-        self.scene.place_bin = make_place_bin(
-            pos=(PICK_BIN_XY_PIPER[0], PICK_BIN_XY_PIPER[1], PICK_BIN_Z)
-        )
+        # 左臂抓取，糖盒在桌面中线左侧。
+        self.scene.object = make_pick_object(side="left")
+        self.scene.place_bin = make_place_bin()
         self.observations.policy.object_position = ObsTerm(func=l_mdp.object_position_in_robot_root_frame)
         # 竖放糖盒中心≈0.23；抬升判定略高于静置高度
         self.rewards.box_lift = RewTerm(func=l_mdp.object_is_lifted, params={"minimal_height": 0.30}, weight=10.0)
         self.terminations.success = DoneTerm(
             func=l_mdp.object_placed_absolute,
             params={
-                "target_x": PICK_BIN_XY_PIPER[0],
-                "target_y": PICK_BIN_XY_PIPER[1],
+                "target_x": PICK_BIN_XY[0],
+                "target_y": PICK_BIN_XY[1],
                 "xy_threshold": 0.18,
                 "height_max": 0.45,
             },

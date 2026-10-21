@@ -172,6 +172,33 @@ def prioritized_pose_dq(
     return torch.clamp(dq_main + dq_rest, -max_dq, max_dq)
 
 
+def weighted_pose_dq(
+    jac6: torch.Tensor,
+    err6: torch.Tensor,
+    joint_scale: torch.Tensor,
+    *,
+    damping: float = 0.05,
+    max_dq: float = 0.12,
+    null_q_err: torch.Tensor | None = None,
+    null_gain: float = 0.0,
+) -> torch.Tensor:
+    """一次求解 6 维位姿。joint_scale 小的关节更贵，转动优先留给腕。
+
+    Δq = W y，y = DLS(J W, e)。7 轴时，姿态任务之后剩下的 1 维可把
+    null_q_err 收进整张雅可比的零空间，指缝位姿保持不动。
+    """
+    w = joint_scale.reshape(-1).to(device=jac6.device, dtype=jac6.dtype)
+    if int(w.numel()) != int(jac6.shape[1]):
+        raise ValueError(f"joint_scale {int(w.numel())} != jac columns {int(jac6.shape[1])}")
+    jac_w = jac6 * w.unsqueeze(0)
+    y = dls_dq(jac_w, err6, damping)
+    if null_q_err is not None and null_gain > 0.0:
+        q_err = null_q_err.reshape(-1).to(device=jac6.device, dtype=jac6.dtype)
+        z = null_gain * q_err / w.clamp(min=1e-3)
+        y = y + damped_nullspace(jac_w, damping) @ z
+    return torch.clamp(w * y, -max_dq, max_dq)
+
+
 def split_arm_wrist_dq(
     jac6: torch.Tensor,
     pos_err: torch.Tensor,
@@ -183,11 +210,14 @@ def split_arm_wrist_dq(
     wrist_damping: float = 0.08,
     max_arm_dq: float = 0.08,
     max_wrist_dq: float = 0.06,
+    null_rot: bool = False,
 ) -> torch.Tensor:
     """大臂只追指缝位置，腕只追姿态。
 
     腕转动带来的指缝位移先从位置误差里扣掉，大臂再补到抓取点。
     未列入 arm_cols / wrist_cols 的关节增量保持 0（Piper 的 joint4 由调用方锁住）。
+    OpenArm 顶抓传入 arm_cols=(0,1,3)、wrist_cols=(4,5,6)，joint3 由调用方锁住。
+    null_rot 时，腕没吃掉的姿态残差再走大臂位置雅可比的零空间，指缝不离开路点。
     """
     n = jac6.shape[1]
     dq = torch.zeros(n, device=jac6.device, dtype=jac6.dtype)
@@ -196,6 +226,7 @@ def split_arm_wrist_dq(
     w_idx = list(wrist_cols)
     a_idx = list(arm_cols)
     dp = pos_err
+    rot_left = rot_err
     if w_idx:
         dq_w = torch.clamp(
             dls_dq(j_rot[:, w_idx], rot_err, wrist_damping),
@@ -205,8 +236,15 @@ def split_arm_wrist_dq(
         for i, col in enumerate(w_idx):
             dq[col] = dq_w[i]
         dp = pos_err - j_pos[:, w_idx] @ dq_w
+        rot_left = rot_err - j_rot[:, w_idx] @ dq_w
     if a_idx:
-        dq_a = torch.clamp(dls_dq(j_pos[:, a_idx], dp, damping), -max_arm_dq, max_arm_dq)
+        dq_a = dls_dq(j_pos[:, a_idx], dp, damping)
+        if null_rot:
+            # 只在不移动指缝的方向上补腕的姿态残差
+            dq_a = dq_a + damped_nullspace(j_pos[:, a_idx], damping) @ dls_dq(
+                j_rot[:, a_idx], rot_left, wrist_damping
+            )
+        dq_a = torch.clamp(dq_a, -max_arm_dq, max_arm_dq)
         for i, col in enumerate(a_idx):
             dq[col] = dq_a[i]
     return dq
