@@ -41,11 +41,12 @@ class PiperPickPlaceEnvCfg(OpenArmReachEnvCfg):
         super().__post_init__()
         self.scene.robot = PIPER_BI_HIGH_PD_CFG.replace(prim_path="{ENV_REGEX_NS}/Robot")
         # 左臂开局即为顶抓：夹爪在糖盒（偏 +Y）上方朝下，开口沿贴台面的 5 cm 短边。
+        # 求解过程中 joint4 可以动，这里只给开局姿态。
         # 复制 dict，避免写回共享的 PIPER_BI 默认姿态。
         jp = dict(self.scene.robot.init_state.joint_pos)
         jp.update(
             {
-                # 开局顶抓：爪在糖盒(+Y)上方，joint4/6 锁朝下+短边开口
+                # 开局顶抓：爪在糖盒(+Y)上方，尖轴朝下，开口沿短边
                 "left_joint1": -0.12,
                 "left_joint2": 1.00,
                 "left_joint3": -1.10,
@@ -55,6 +56,9 @@ class PiperPickPlaceEnvCfg(OpenArmReachEnvCfg):
             }
         )
         self.scene.robot.init_state.joint_pos = jp
+        # 脚本演示依赖这组开局角；继承的 reach 事件会把关节乘到 0.5–1.5 倍。
+        if hasattr(self.events, "reset_robot_joints"):
+            self.events.reset_robot_joints.params["position_range"] = (1.0, 1.0)
         self.scene.num_envs = 32
         self.scene.env_spacing = 2.5
         self.episode_length_s = 20.0

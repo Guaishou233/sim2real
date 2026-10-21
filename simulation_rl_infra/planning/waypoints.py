@@ -134,8 +134,14 @@ def build_waypoints(
 
     left_ph = left_p.clone()
     right_ph = right_p.clone()
-    left_ph[2] = max(float(left_p[2]) + 0.10, lift_z)
-    right_ph[2] = max(float(right_p[2]) + 0.10, lift_z)
+    if robot == "piper" and not dual_side_grasp:
+        # 小料箱上沿约 0.33 m。指缝在盒心，再抬 12 cm 就能让盒底越过箱沿。
+        # 不要再抬到 lift（约 0.58 m）：6 轴够不着，平移时会来回抖。
+        left_ph[2] = float(left_p[2]) + 0.12
+        right_ph[2] = float(right_p[2]) + 0.12
+    else:
+        left_ph[2] = max(float(left_p[2]) + 0.10, lift_z)
+        right_ph[2] = max(float(right_p[2]) + 0.10, lift_z)
 
     def clamp(p: torch.Tensor) -> torch.Tensor:
         return _clamp_workspace(p, origin_w, robot=robot)
