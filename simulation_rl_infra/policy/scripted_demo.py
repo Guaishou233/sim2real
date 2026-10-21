@@ -8,8 +8,8 @@ OpenArm 是 7 轴，满 6 维后剩下的 1 维把上臂滚转收回开局角。
 OpenArm 接近同时要求尖轴竖直和指缝贴上路点。Piper 接近只追指缝：6 轴再保持
 尖轴朝下会把高度让掉，悬停点够不着。下降先在悬停高度把尖轴和开口转到糖盒
 短边，转好后再降到抓取点。抓取阶段才合爪。
-抬起只追路点，并用抬起瞬间的关节角拽住剩余自由度。Piper 平移到放置高位点
-也只追指缝，不再要求尖轴朝下。降入料箱时才重新要求尖轴竖直向下。
+抬起只追路点，并用抬起瞬间的关节角拽住剩余自由度。平移到放置高位点也只追指缝，
+不再要求尖轴朝下。降入料箱时才重新要求尖轴竖直向下。
 物体只有在夹爪进入抓取半径且已合爪后才允许跟随，禁止未接触远距吸附。
 """
 
@@ -531,8 +531,8 @@ class ScriptedBimanualDemo:
         """tilt：尖轴竖直，不约束开口。box：尖轴朝下，开口沿糖盒短边。free：不追姿态。"""
         if self.phase == "lift":
             return "free"
-        if self.phase == "place_xy" and self.robot == "piper":
-            # 高位点平移只追指缝。再要求尖轴朝下会和够不着的高度对打，手臂一直抖。
+        if self.phase == "place_xy":
+            # 高位点平移只追指缝。再要求尖轴朝下会和高度对打，手臂一直抖。
             return "free"
         if self.phase == "approach_xy":
             # 6 轴同时保持尖轴朝下会把高度让掉，悬停点够不着。接近只追指缝。
@@ -850,7 +850,7 @@ class ScriptedBimanualDemo:
                 )
             if name == "lift":
                 return self._pos_ok(0.035)
-            if name == "place_xy" and self.robot == "piper":
+            if name == "place_xy":
                 return self._pos_ok(0.04)
             if name in ("place_xy", "lower"):
                 return self._tips_down(0.20) and self._pos_ok(0.04)
