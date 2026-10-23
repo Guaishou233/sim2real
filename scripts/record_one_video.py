@@ -86,7 +86,7 @@ _CAMERA_VIEWS: dict[str, dict[str, tuple[float, float, float]]] = {
 # Piper 螺栓抬高，相机跟尖端
 _CAMERA_VIEWS_PIPER: dict[str, dict[str, tuple[float, float, float]]] = {
     "pick_place": {"eye": (1.05, -0.55, 1.12), "lookat": (0.36, 0.06, 0.22)},
-    "bimanual_box": {"eye": (0.98, -0.72, 0.75), "lookat": (0.34, 0.0, 0.24)},
+    "bimanual_box": {"eye": (1.25, -1.10, 1.00), "lookat": (0.58, 0.04, 0.38)},
     "soft_lift": {"eye": (1.00, -0.62, 0.95), "lookat": (0.34, 0.0, 0.22)},
     "nut_thread": {"eye": (0.90, -0.48, 0.58), "lookat": (0.34, 0.06, 0.30)},
 }
@@ -97,7 +97,7 @@ _TASK_STEPS: dict[tuple[str, str], int] = {
     ("pick_place", "openarm"): 1500,
     ("pick_place", "piper"): 420,
     ("bimanual_box", "openarm"): 360,
-    ("bimanual_box", "piper"): 400,
+    ("bimanual_box", "piper"): 620,
     ("soft_lift", "openarm"): 300,
     ("soft_lift", "piper"): 380,
     ("nut_thread", "openarm"): 280,

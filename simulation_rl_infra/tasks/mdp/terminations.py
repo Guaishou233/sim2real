@@ -115,6 +115,8 @@ def bimanual_box_success(
     left_body: str = "openarm_left_hand",
     right_body: str = "openarm_right_hand",
     reach_threshold: float = 0.15,
+    target_x: float = 0.38,
+    target_y: float = 0.0,
 ) -> torch.Tensor:
     robot = env.scene["robot"]
     object: RigidObject = env.scene[object_cfg.name]
@@ -127,7 +129,7 @@ def bimanual_box_success(
     )
     height_ok = obj[:, 2] > target_height
     local = obj - origin
-    target_xy = torch.tensor([0.38, 0.0], device=obj.device)
+    target_xy = torch.tensor([target_x, target_y], device=obj.device)
     xy_ok = torch.norm(local[:, :2] - target_xy, dim=1) < xy_threshold
     quat = object.data.root_quat_w
     x, y = quat[:, 1], quat[:, 2]

@@ -22,6 +22,15 @@ _RIGID = RigidBodyPropertiesCfg(
     max_depenetration_velocity=1.0,
     disable_gravity=False,
 )
+# 纸箱被两侧夹住时，过大的分离速度会把一只手臂弹开，箱子跟着抖。
+_BOX_RIGID = RigidBodyPropertiesCfg(
+    solver_position_iteration_count=16,
+    solver_velocity_iteration_count=4,
+    max_depenetration_velocity=0.4,
+    disable_gravity=False,
+    linear_damping=1.2,
+    angular_damping=2.5,
+)
 # 略增 contact_offset，减轻穿透与接触抖动（对齐 USD/PhysX 调优习惯）
 _COLLISION = sim_utils.CollisionPropertiesCfg(contact_offset=0.002, rest_offset=0.0)
 
@@ -74,6 +83,21 @@ LOGISTICS_BOX_SPEC = ObjectSpec(
     lift_height=0.10,
     place_pos=(0.40, 0.0, _STAND_TOP + 0.065),
     grasp_radius=0.08,
+)
+
+# 对齐 juyue/bimanual_box_piper 的浅米色方箱，放在垫台中线。
+# 垫台中心 x≈0.43（后沿 0.14、前沿 0.72）。腕贴侧面中部，所以箱子中心取 x=0.42。
+PIPER_LOGISTICS_BOX_SPEC = ObjectSpec(
+    name="logistics_box",
+    size_xyz=(0.12, 0.12, 0.12),
+    mass=0.22,
+    init_pos=(0.42, 0.0, _STAND_TOP + 0.06 + 0.002),
+    left_grasp_offset=(0.0, 0.075, 0.0),
+    right_grasp_offset=(0.0, -0.075, 0.0),
+    approach_clearance=0.06,
+    lift_height=0.22,
+    place_pos=(0.55, 0.0, _STAND_TOP + 0.06 + 0.002),
+    grasp_radius=0.12,
 )
 
 # juyue pick：黄糖盒顶抓 → 放入放置盒；place ≡ place_bin ≡ termination
@@ -194,7 +218,7 @@ def make_logistics_box(
         init_state=RigidObjectCfg.InitialStateCfg(pos=list(spec.init_pos), rot=[1, 0, 0, 0]),
         spawn=sim_utils.CuboidCfg(
             size=(sx, sy, sz),
-            rigid_props=_RIGID,
+            rigid_props=_BOX_RIGID,
             mass_props=MassPropertiesCfg(mass=spec.mass),
             collision_props=_COLLISION,
             physics_material=_HIGH_FRICTION,

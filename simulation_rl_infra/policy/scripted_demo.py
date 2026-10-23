@@ -11,6 +11,8 @@ OpenArm 接近同时要求尖轴竖直和指缝贴上路点。Piper 接近只追
 抬起只追路点，并用抬起瞬间的关节角拽住剩余自由度。平移到放置高位点也只追指缝，
 不再要求尖轴朝下。降入料箱时才重新要求尖轴竖直向下。
 物体只有在夹爪进入抓取半径且已合爪后才允许跟随，禁止未接触远距吸附。
+Piper 搬箱不走这套折肘伺服：两臂共用一条插值，腕贴在方箱两侧并保持同高。
+关节 6 按计划中的箱心转向，不再跟着晃动的箱子来回拧。
 """
 
 from __future__ import annotations
@@ -26,6 +28,7 @@ from simulation_rl_infra.assets.objects import (
     BOLT_TIP_OFFSET_Z,
     LOGISTICS_BOX_SPEC,
     NUT_SPEC,
+    PIPER_LOGISTICS_BOX_SPEC,
     NUT_THREAD_SUCCESS_PITCHES,
     SOFT_BAG_SPEC,
     ObjectSpec,
@@ -46,6 +49,13 @@ from simulation_rl_infra.planning.ee_ik import (
     quat_slerp,
     side_grasp_quat,
     top_down_grasp_quat,
+)
+from simulation_rl_infra.planning.piper_box_arm import (
+    arm_joints,
+    fk_wrist,
+    phase_goals,
+    solve_joint6,
+    wrist_target,
 )
 from simulation_rl_infra.planning.waypoints import TaskWaypoints, build_waypoints
 
@@ -124,9 +134,10 @@ class ScriptedBimanualDemo:
         else:
             self._pick_side = "right"
 
+        self._wrist_track = robot == "piper" and task == "bimanual_box"
         self.spec: ObjectSpec = {
             "pick_place": sugar_box_spec_for_arm(self._pick_side),
-            "bimanual_box": LOGISTICS_BOX_SPEC,
+            "bimanual_box": PIPER_LOGISTICS_BOX_SPEC if self._wrist_track else LOGISTICS_BOX_SPEC,
             "soft_lift": SOFT_BAG_SPEC,
             "nut_thread": NUT_SPEC,
         }[task]
@@ -154,15 +165,16 @@ class ScriptedBimanualDemo:
                 ("done", 12),
             ],
             "bimanual_box": [
-                ("plan", 4),
-                ("approach_xy", 55 if piper else 48),
-                ("descend", 55 if piper else 48),
-                ("grasp", 60 if piper else 52),
-                ("lift", 60),
-                ("place_xy", 45),
-                ("lower", 35),
-                ("release", 28),
-                ("done", 12),
+                ("plan", 6),
+                # Piper：外侧就位、贴上侧面、两腕同高抬起再沿中线放下。
+                ("approach_xy", 110 if piper else 48),
+                ("descend", 70 if piper else 48),
+                ("grasp", 50 if piper else 52),
+                ("lift", 55 if piper else 60),
+                ("place_xy", 50 if piper else 45),
+                ("lower", 55 if piper else 35),
+                ("release", 36 if piper else 28),
+                ("done", 16 if piper else 12),
             ],
             "soft_lift": [
                 ("plan", 4),
@@ -224,6 +236,13 @@ class ScriptedBimanualDemo:
         self._filt: dict[str, tuple[torch.Tensor, torch.Tensor]] = {}
         self._lift_q: dict[str, torch.Tensor] = {}
         self._wrote = False
+        self._box_sub = 0
+        self._box_key = None
+        self._box_from: dict[str, torch.Tensor] = {}
+        self._box_hold: dict[str, torch.Tensor] = {}
+        self._box_q6: dict[str, float] = {}
+        self._box_alpha = 0.0
+        self._follow_prev: torch.Tensor | None = None
 
     def reset(self) -> None:
         self._reset_flags()
@@ -259,6 +278,9 @@ class ScriptedBimanualDemo:
         return robot.data.body_pos_w[0, idx], robot.data.body_quat_w[0, idx]
 
     def _jaw_pos(self, robot, side: str) -> torch.Tensor:
+        if self._wrist_track:
+            # 搬箱的接触点是腕（link6），不是指缝。
+            return self._ee_pose(robot, side)[0]
         pts = []
         for name in self._finger_names[side]:
             try:
@@ -348,11 +370,13 @@ class ScriptedBimanualDemo:
             robot=self.robot,
         )
 
-    def _write_root(self, asset, pos: torch.Tensor, quat: torch.Tensor) -> None:
+    def _write_root(self, asset, pos: torch.Tensor, quat: torch.Tensor, lin_vel: torch.Tensor | None = None) -> None:
         if asset is None:
             return
         pose = torch.cat([pos.reshape(3), quat.reshape(4)]).view(1, 7)
         vel = torch.zeros(1, 6, device=pos.device, dtype=pos.dtype)
+        if lin_vel is not None:
+            vel[0, :3] = lin_vel
         if hasattr(asset, "write_root_pose_to_sim"):
             asset.write_root_pose_to_sim(pose)
             if hasattr(asset, "write_root_velocity_to_sim"):
@@ -405,6 +429,12 @@ class ScriptedBimanualDemo:
         return top_down_grasp_quat(device, dtype, yaw=yaw)
 
     def _wp_jaw(self, side: str, phase: str | None = None) -> torch.Tensor | None:
+        if self._wrist_track:
+            phase = self.phase if phase is None else phase
+            if phase == "plan":
+                phase = "approach_xy"
+            origin = self.env.scene.env_origins[0]
+            return wrist_target(phase, side, origin)
         if self._wp is None:
             return None
         phase = self.phase if phase is None else phase
@@ -805,6 +835,16 @@ class ScriptedBimanualDemo:
     # ----------------------------------------------------------------- phases
 
     def _min_steps(self, name: str) -> int:
+        if self._wrist_track:
+            return {
+                "approach_xy": 80,
+                "descend": 28,
+                "grasp": 12,
+                "lift": 36,
+                "place_xy": 24,
+                "lower": 28,
+                "release": 16,
+            }.get(name, 10**9)
         return {
             "approach_xy": 12,
             "descend": 10,
@@ -828,6 +868,12 @@ class ScriptedBimanualDemo:
         return all(self._tip_err[s] < limit for s in self._active())
 
     def _phase_satisfied(self, name: str) -> bool:
+        if self._wrist_track:
+            if name == "grasp":
+                return self._grasp_latched
+            if name in ("approach_xy", "descend", "lift", "place_xy", "lower", "release"):
+                return self._piper_box_at_goal()
+            return False
         if name in ("grasp", "align"):
             return self._grasp_latched
         if name == "press":
@@ -865,6 +911,12 @@ class ScriptedBimanualDemo:
 
     def _hold_until_done(self, name: str) -> bool:
         """顶抓抓放：这些阶段没完成就不要靠超时切走。"""
+        if self._wrist_track:
+            if name == "grasp":
+                return not self._grasp_latched
+            if name in ("approach_xy", "descend", "lift", "place_xy", "lower"):
+                return not self._piper_box_at_goal()
+            return False
         if self.task != "pick_place" or self.dual_side:
             return False
         if self._coupled_pose():
@@ -885,6 +937,7 @@ class ScriptedBimanualDemo:
         if name == "approach_xy" and not self._frozen_locked:
             self._capture_frozen()
             self._frozen_locked = True
+        self._box_sub = 0
         if name == "descend":
             self._descend_aligned = False
         if name == "press":
@@ -928,6 +981,18 @@ class ScriptedBimanualDemo:
     def _all_near(self, robot) -> bool:
         return all(self._jaw_near(robot, side) for side in self._active())
 
+    def _hands_on_box(self, robot) -> bool:
+        """夹住之后：两腕还差不多同高，箱子还在两腕中间。"""
+        pos = self._object_pos()
+        if pos is None:
+            return False
+        left = self._jaw_pos(robot, "left")
+        right = self._jaw_pos(robot, "right")
+        if abs(float(left[2] - right[2])) > 0.08:
+            return False
+        mid = 0.5 * (left + right)
+        return float(torch.norm(mid - pos)) < 0.08
+
     def _all_oriented(self, robot) -> bool:
         yaw = self._nut_yaw_now()
         for side in self._active():
@@ -966,6 +1031,11 @@ class ScriptedBimanualDemo:
             return False
         if self._grasp_latched:
             return True
+        if self._wrist_track:
+            # 腕侧面贴上箱子再合爪，不要求指尖朝向。
+            if self.phase not in ("grasp", "lift", "place_xy", "lower"):
+                return False
+            return self._all_near(robot)
         if self.phase not in ("grasp", "align", "press", "lift", "hold"):
             return False
         if self.task == "pick_place" and not self.dual_side and self.phase == "grasp":
@@ -995,7 +1065,9 @@ class ScriptedBimanualDemo:
         for side in ("left", "right"):
             self._q_cmd[side] = self._q_home[side]
         # plan 只保持初始关节，让物体落稳后再锁抓取姿态
-        if self.phase != "plan":
+        if self.phase != "plan" and self._wrist_track:
+            self._servo_piper_box(robot)
+        elif self.phase != "plan":
             yaw = self._nut_yaw
             for side in self._active():
                 jaw = self._jaw_goal(side)
@@ -1004,6 +1076,107 @@ class ScriptedBimanualDemo:
                 self._servo_side(robot, side, jaw, self._grasp_quat(side, yaw))
         self.t += 1
         return self._build_action(robot)
+
+    def _piper_box_at_goal(self) -> bool:
+        goals = phase_goals(self.phase)
+        if self._box_sub < len(goals) - 1:
+            return False
+        # 关节 6 只转腕侧面。差半弧度以内就继续，避免转腕误差把整段卡住。
+        q6_ok = all(self._err_rot[s] < 0.8 for s in ("left", "right"))
+        return self._left_err < 0.08 and self._right_err < 0.08 and q6_ok
+
+    def _servo_piper_box(self, robot) -> None:
+        """两臂共用插值。一边没跟上时，另一边停在同一进度，避免单臂先落。"""
+        goals = phase_goals(self.phase)
+        self._box_sub = min(self._box_sub, len(goals) - 1)
+        goal = goals[self._box_sub]
+        origin = self.env.scene.env_origins[0]
+        key = (self.phase, self._box_sub)
+        if self._box_key != key:
+            self._box_from = {}
+            for side in ("left", "right"):
+                # 从上一次实际关节接着走。命令和手臂差一截时，不要卡在旧命令上。
+                self._box_from[side] = robot.data.joint_pos[0, self._arm_ids(side)].detach().clone()
+            self._box_alpha = 0.0
+            self._box_key = key
+            left_w = wrist_target(self.phase, "left", origin, which=self._box_sub)
+            right_w = wrist_target(self.phase, "right", origin, which=self._box_sub)
+            mid = 0.5 * (left_w + right_w)
+            self._box_q6 = {}
+            for side in ("left", "right"):
+                arm = arm_joints(goal, side).to(device=origin.device, dtype=origin.dtype)
+                self._box_q6[side] = solve_joint6(arm, side, mid, float(self._box_from[side][5]), origin)
+        targets = {}
+        for side in ("left", "right"):
+            arm = arm_joints(goal, side).to(device=origin.device, dtype=origin.dtype)
+            targets[side] = torch.cat([arm, arm.new_tensor([self._box_q6[side]])])
+
+        def _command(alpha: float) -> dict[str, torch.Tensor]:
+            out = {}
+            for side in ("left", "right"):
+                start = self._box_from[side].to(device=origin.device, dtype=origin.dtype)
+                q = start + alpha * (targets[side] - start)
+                ids = self._arm_ids(side)
+                if hasattr(robot.data, "soft_joint_pos_limits"):
+                    lo = robot.data.soft_joint_pos_limits[0, ids, 0]
+                    hi = robot.data.soft_joint_pos_limits[0, ids, 1]
+                    q = torch.clamp(q, lo, hi)
+                out[side] = q
+            return out
+
+        cmd = _command(self._box_alpha)
+        tracking = []
+        for side in ("left", "right"):
+            actual = robot.data.joint_pos[0, self._arm_ids(side)]
+            # 只看带动腕部的关节。关节 6 转腕，误差大也不该把整段搬运停住。
+            tracking.append(float(torch.max(torch.abs(cmd[side][:5] - actual[:5]))))
+        if max(tracking) < 0.30:
+            self._box_alpha = min(1.0, self._box_alpha + 0.035)
+            cmd = _command(self._box_alpha)
+        joint_err = {}
+        for side in ("left", "right"):
+            self._q_cmd[side] = cmd[side]
+            self._box_hold[side] = cmd[side].detach().clone()
+            actual = robot.data.joint_pos[0, self._arm_ids(side)]
+            err = float(torch.max(torch.abs(targets[side][:5] - actual[:5])))
+            joint_err[side] = err
+            wrist = self._ee_pose(robot, side)[0]
+            if side == "left":
+                self._left_err = err
+            else:
+                self._right_err = err
+            self._err_rot[side] = abs(float(actual[5]) - self._box_q6[side])
+            self._jaw_now[side] = wrist.detach().clone()
+        if (
+            self._box_alpha >= 1.0
+            and max(joint_err.values()) < 0.08
+            and self._box_sub < len(goals) - 1
+        ):
+            self._box_sub += 1
+            self._left_err = 1.0
+            self._right_err = 1.0
+        if self.t % 30 == 0:
+            ql = robot.data.joint_pos[0, self.left_ids]
+            qr = robot.data.joint_pos[0, self.right_ids]
+            wl = self._ee_pose(robot, "left")[0] - origin
+            wr = self._ee_pose(robot, "right")[0] - origin
+            box = self._object_pos()
+            if box is None:
+                box = origin
+            local = box - origin
+            print(
+                f"[piper-box] t={self.t} {self.phase}/{self._box_sub} "
+                f"qL=({float(ql[0]):+.2f},{float(ql[1]):+.2f},{float(ql[2]):+.2f},"
+                f"{float(ql[4]):+.2f},{float(ql[5]):+.2f}) "
+                f"qR=({float(qr[0]):+.2f},{float(qr[1]):+.2f},{float(qr[2]):+.2f},"
+                f"{float(qr[4]):+.2f},{float(qr[5]):+.2f}) "
+                f"errL={self._left_err:.3f} errR={self._right_err:.3f} a={self._box_alpha:.2f} "
+                f"wL=({float(wl[0]):+.3f},{float(wl[1]):+.3f},{float(wl[2]):+.3f}) "
+                f"wR=({float(wr[0]):+.3f},{float(wr[1]):+.3f},{float(wr[2]):+.3f}) "
+                f"box=({float(local[0]):+.3f},{float(local[1]):+.3f},{float(local[2]):+.3f}) "
+                f"close={self._close_left}",
+                flush=True,
+            )
 
     # ----------------------------------------------------------------- contact
 
@@ -1037,14 +1210,25 @@ class ScriptedBimanualDemo:
             self._wrote = True
             return
         if self.dual_side or self._latch_ee_quat is None:
-            pos = anchor + self._latch_offset
+            desired = anchor + self._latch_offset
             quat = self._frozen_quat if self._frozen_quat is not None else self._object_quat()
         else:
             quat_ee = self._ee_pose(robot, self._active()[0])[1]
             q_delta = quat_mul(quat_ee, quat_conjugate(self._latch_ee_quat))
-            pos = anchor + quat_apply(q_delta, self._latch_offset)
+            desired = anchor + quat_apply(q_delta, self._latch_offset)
             quat = quat_mul(q_delta, self._latch_obj_quat)
-        self._write_root(self._get_object(), pos, quat)
+        lin_vel = None
+        pos = desired
+        if self._wrist_track:
+            # 速度跟着腕中点走，避免每帧瞬移后再把速度清零，箱子和夹爪对打着抖。
+            cur = self._object_pos()
+            if cur is not None:
+                pos = cur + 0.65 * (desired - cur)
+            dt = float(getattr(self.env, "step_dt", 1.0 / 30.0))
+            if self._follow_prev is not None and dt > 0.0:
+                lin_vel = ((pos - self._follow_prev) / dt).clamp(-0.8, 0.8)
+            self._follow_prev = pos.detach().clone()
+        self._write_root(self._get_object(), pos, quat, lin_vel)
 
     def _track(self, pos: torch.Tensor) -> None:
         if self._prev is not None and self.phase != "plan":
@@ -1076,6 +1260,9 @@ class ScriptedBimanualDemo:
         if self._ready_to_let_go():
             self._grasp_latched = False
             self._released_at_goal = True
+        elif self._grasp_latched and self._wrist_track and not self._hands_on_box(robot):
+            # 两腕已经分开就松开跟随，否则箱子会被写到空中的中点上。
+            self._grasp_latched = False
         elif self._grasp_latched:
             self._follow(robot)
         elif self._holding_cmd() and (
@@ -1083,8 +1270,8 @@ class ScriptedBimanualDemo:
         ):
             self._latch(robot)
             self._follow(robot)
-        elif not self._ever_latched and not self._holding_cmd():
-            # 合爪前把物体拉回原位，避免转腕/靠近时把箱子扫走
+        elif not self._ever_latched:
+            # 真正夹住之前把物体拉回原位，避免合爪瞬间把箱子顶起来。
             if self._frozen_pos is not None and float(torch.norm(pos - self._frozen_pos)) > 0.012:
                 self._restore_frozen()
         final = self._object_pos()
@@ -1130,10 +1317,15 @@ class ScriptedBimanualDemo:
             lifted = self._peak_z >= self._init_z + 0.03
             return self._ever_latched and lifted and xy and float(pos[2]) < 0.45
         if self.task == "bimanual_box":
-            tgt = torch.tensor([0.38, 0.0], device=local.device, dtype=local.dtype)
-            xy = float(torch.norm(local[:2] - tgt)) < 0.10
-            high = float(pos[2]) > 0.34
-            both = all(float(torch.norm(self._jaw_pos(robot, s) - pos)) < 0.15 for s in ("left", "right"))
+            if self._wrist_track:
+                tgt = torch.tensor(self.spec.place_pos[:2], device=local.device, dtype=local.dtype)
+                xy_tol, z_min, reach = 0.10, 0.42, 0.16
+            else:
+                tgt = torch.tensor([0.38, 0.0], device=local.device, dtype=local.dtype)
+                xy_tol, z_min, reach = 0.10, 0.34, 0.15
+            xy = float(torch.norm(local[:2] - tgt)) < xy_tol
+            high = float(pos[2]) > z_min
+            both = all(float(torch.norm(self._jaw_pos(robot, s) - pos)) < reach for s in ("left", "right"))
             return self._grasp_latched and high and xy and both and self._upright(self._object_quat())
         if self.task == "soft_lift":
             return self._grasp_latched and float(pos[2]) > 0.30

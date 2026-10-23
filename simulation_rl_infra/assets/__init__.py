@@ -7,6 +7,7 @@ from .objects import (
     BOTTLE_SPEC,
     LOGISTICS_BOX_CFG,
     LOGISTICS_BOX_SPEC,
+    PIPER_LOGISTICS_BOX_SPEC,
     NUT_SPEC,
     NUT_TARGET_CFG,
     PICK_OBJECT_SPEC,
@@ -33,6 +34,7 @@ from .objects import (
 __all__ = [
     "ObjectSpec",
     "LOGISTICS_BOX_SPEC",
+    "PIPER_LOGISTICS_BOX_SPEC",
     "SUGAR_BOX_SPEC",
     "PICK_OBJECT_SPEC",
     "BOTTLE_SPEC",
