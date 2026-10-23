@@ -37,16 +37,18 @@ def _stand_pose(robot: str) -> tuple[float, tuple[float, float]]:
     return 0.5 * (rear + front), (size_x, size_y)
 
 
-def apply_table_workspace(cfg, *, robot: str = "openarm") -> None:
+def apply_table_workspace(cfg, *, robot: str = "openarm", stand_top_z: float | None = None) -> None:
     """juyue 风格桌面作业台：浅木色大桌 + 白垫台，柔和照明。
 
     垫台覆盖桌面除基座后沿以外的区域；Piper 后沿更靠前，避免基座穿模。
+    stand_top_z 只抬高这一处垫台（OpenArm 搬箱够不到 12 cm 方箱时用）。
     """
     import isaaclab.sim as sim_utils
 
     piper = robot == "piper"
     table_x = _PIPER_TABLE_X if piper else _OPENARM_TABLE_X
     stand_x, stand_xy = _stand_pose(robot)
+    stand_top = _STAND_TOP_Z if stand_top_z is None else float(stand_top_z)
 
     cfg.scene.ground = AssetBaseCfg(
         prim_path="/World/ground",
@@ -63,9 +65,9 @@ def apply_table_workspace(cfg, *, robot: str = "openarm") -> None:
             visual_material=sim_utils.PreviewSurfaceCfg(diffuse_color=(0.76, 0.62, 0.45), roughness=0.55),
         ),
     )
-    # 白垫台：坐在桌面顶（≈0.08）之上，顶面约 _STAND_TOP_Z
+    # 白垫台：坐在桌面顶（≈0.08）之上，顶面约 stand_top
     table_top_z = 0.08
-    stand_h = max(0.04, _STAND_TOP_Z - table_top_z)
+    stand_h = max(0.04, stand_top - table_top_z)
     stand_cz = table_top_z + stand_h * 0.5
     cfg.scene.stand = AssetBaseCfg(
         prim_path="{ENV_REGEX_NS}/Stand",
@@ -146,8 +148,14 @@ def _override_reach_obs(cfg, left_joints: list[str], right_joints: list[str]) ->
         )
 
 
-def apply_openarm_bi_actions(cfg, *, left_ee: str = "openarm_left_hand", right_ee: str = "openarm_right_hand") -> None:
-    apply_table_workspace(cfg)
+def apply_openarm_bi_actions(
+    cfg,
+    *,
+    left_ee: str = "openarm_left_hand",
+    right_ee: str = "openarm_right_hand",
+    stand_top_z: float | None = None,
+) -> None:
+    apply_table_workspace(cfg, stand_top_z=stand_top_z)
     left, right = openarm_bi_joint_lists()
     cfg.actions.left_arm_action = l_mdp.JointPositionActionCfg(
         asset_name="robot", joint_names=left, scale=0.5, use_default_offset=True

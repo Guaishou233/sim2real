@@ -96,7 +96,7 @@ _TASK_STEPS: dict[tuple[str, str], int] = {
     # 6 维联立：接近、下降各最多 3 倍时长，再留抓取到松开
     ("pick_place", "openarm"): 1500,
     ("pick_place", "piper"): 420,
-    ("bimanual_box", "openarm"): 360,
+    ("bimanual_box", "openarm"): 720,
     ("bimanual_box", "piper"): 620,
     ("soft_lift", "openarm"): 300,
     ("soft_lift", "piper"): 380,
@@ -121,6 +121,9 @@ def disable_debug_vis(cfg) -> None:
 
 
 def _camera_view(task: str, robot: str) -> dict[str, tuple[float, float, float]]:
+    if robot == "openarm" and task == "bimanual_box":
+        # 垫台抬高后，箱子和抬升都在更高的位置。
+        return {"eye": (1.15, -1.05, 1.05), "lookat": (0.42, 0.0, 0.45)}
     if robot == "piper" and task in _CAMERA_VIEWS_PIPER:
         return _CAMERA_VIEWS_PIPER[task]
     return _CAMERA_VIEWS.get(task, _CAMERA_VIEWS["pick_place"])

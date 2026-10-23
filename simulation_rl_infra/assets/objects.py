@@ -85,6 +85,10 @@ LOGISTICS_BOX_SPEC = ObjectSpec(
     grasp_radius=0.08,
 )
 
+# OpenArm 肩高约 0.70 m。12 cm 方箱若仍坐在 0.18 m 垫台上，掌根够不到侧面中线。
+# 只抬这个任务的垫台，顶面 0.298 m，箱心 z = 顶面 + 半高 + 2 mm。
+OPENARM_BOX_STAND_TOP = 0.298
+
 # 对齐 juyue/bimanual_box_piper 的浅米色方箱，放在垫台中线。
 # 垫台中心 x≈0.43（后沿 0.14、前沿 0.72）。腕贴侧面中部，所以箱子中心取 x=0.42。
 PIPER_LOGISTICS_BOX_SPEC = ObjectSpec(
@@ -97,6 +101,20 @@ PIPER_LOGISTICS_BOX_SPEC = ObjectSpec(
     approach_clearance=0.06,
     lift_height=0.22,
     place_pos=(0.55, 0.0, _STAND_TOP + 0.06 + 0.002),
+    grasp_radius=0.12,
+)
+
+# 与 Piper 搬箱同一尺寸的 12 cm 方箱。掌根贴侧面中线，所以箱心取 x=0.32。
+OPENARM_LOGISTICS_BOX_SPEC = ObjectSpec(
+    name="logistics_box",
+    size_xyz=(0.12, 0.12, 0.12),
+    mass=0.22,
+    init_pos=(0.32, 0.0, OPENARM_BOX_STAND_TOP + 0.06 + 0.002),
+    left_grasp_offset=(0.0, 0.080, 0.0),
+    right_grasp_offset=(0.0, -0.080, 0.0),
+    approach_clearance=0.06,
+    lift_height=0.14,
+    place_pos=(0.40, 0.0, OPENARM_BOX_STAND_TOP + 0.06 + 0.002),
     grasp_radius=0.12,
 )
 
