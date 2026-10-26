@@ -2,7 +2,7 @@
 
 | 任务 | OpenArm Gym ID | Piper Gym ID | 交互物体 | 流程 | 成功条件 |
 | --- | --- | --- | --- | --- | --- |
-| Pick & Place | `SimRL-Infra-PickPlace-OpenArm-v0` | `SimRL-Infra-PickPlace-Piper-v0` | YCB 方糖盒 + KLT 箱 | 指尖夹取→抬→放入；坐标轴引导 | `object_placed_absolute` |
+| Pick & Place | `SimRL-Infra-PickPlace-OpenArm-v0` | `SimRL-Infra-PickPlace-Piper-v0` | YCB 方糖盒 + KLT 箱 | 指尖夹取→抬→放入 | `object_placed_absolute` |
 | 双臂搬箱 | `SimRL-Infra-BimanualBox-OpenArm-v0` | `SimRL-Infra-BimanualBox-Piper-v0` | 浅米色纸箱（juyue） | 双手侧抓→抬升→放置；竖直闩锁 | `bimanual_box_success` |
 | 软体抬升 | `SimRL-Infra-SoftLift-OpenArm-v0` | `SimRL-Infra-SoftLift-Piper-v0` | 可变形橙红盒（饼干盒风格） | 双手捏取抬升（可见变形） | `object_lifted` |
 | 精密拧螺丝 | `SimRL-Infra-NutThread-OpenArm-v0` | `SimRL-Infra-NutThread-Piper-v0` | Factory M16 螺母+螺栓（与 Franka 同款 USD） | 对齐 `Isaac-Factory-NutThread-Direct-v0`：持螺母→对准→下压旋入约 1.5 牙（OA 右爪；Piper 左爪+立柱）；参考 `nut_thread_franka_factory.mp4` | `nut_align_success` |

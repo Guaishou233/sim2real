@@ -4,8 +4,8 @@
 
 | 任务 | 参考 | 当前实现 |
 | --- | --- | --- |
-| Pick & Place | juyue pick&place + bin_packing | YCB 方糖盒 + KLT 放置箱；物体/目标/EE 坐标轴引导 |
-| 双臂搬箱 | juyue/bimanual_box_piper | 浅米色纸箱；竖直姿态闩锁；坐标轴引导 |
+| Pick & Place | juyue pick&place + bin_packing | YCB 方糖盒 + KLT 放置箱；坐标轴仅 `--workspace_guide` |
+| 双臂搬箱 | juyue/bimanual_box_piper | 浅米色纸箱；竖直姿态闩锁；坐标轴仅 `--workspace_guide` |
 | 软体 | 官方 bin_packing 饼干盒 + deformable | MeshCuboid 可变形橙红盒，抓取可见压扁 |
 | 拧螺丝 | `Isaac-Factory-NutThread-Direct-v0`（Franka） | 官方 Factory M16 USD；OA 右爪 / Piper 左爪持螺母→对准→下压+单向旋拧；参考 `nut_thread_franka_factory.mp4`；Piper 短臂用抬高立柱保证尖端可达 |
 
@@ -67,7 +67,7 @@ python simulation_rl_infra/scripts/record_one_video.py \
 2. Piper 可达：基座前移、`_WS_PIPER`、reset 前拉；`pick_place` 用左臂。
 3. 碰撞：刚体 `contact_offset=0.002`；软体 `contact_offset=0.008`；高摩擦。
 4. Piper USD：instanceable + convex_hull。
-5. 录制 PoseGuide；相机高位俯视（对齐 juyue）；1440×840@30fps。
+5. 默认录制不画坐标轴（仅 `--workspace_guide` 打开 PoseGuide）；相机高位俯视（对齐 juyue）；1440×840@30fps。
 
 ## 验收快照（P0）
 

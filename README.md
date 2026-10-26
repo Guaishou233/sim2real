@@ -59,10 +59,11 @@ export PYTHONPATH=$SIMRL_ROOT:$ISAACLAB_PATH/source/isaaclab:$ISAACLAB_PATH/sour
   --task pick_place --robot piper --policy scripted \
   --headless --enable_cameras --require_physics --save_trajectory
 
-# 核对 _WS_* 裁剪盒（线框 + 可选半透明填充 + 橙色路点球）；不传 --workspace_guide 则默认录制
+# 核对 _WS_* 裁剪盒，并显示物体/目标/末端坐标轴；不传 --workspace_guide 则两者都不画
 "$ISAACLAB_PATH/isaaclab.sh" -p "$SIMRL_ROOT/scripts/record_one_video.py" \
   --task pick_place --robot piper --policy scripted \
-  --headless --enable_cameras --workspace_guide --no_pose_guide --steps 80
+  --headless --enable_cameras --workspace_guide --steps 80
+# 只要裁剪盒、不要坐标轴：再加 --no_pose_guide
 # 仅线框（无填充）：再加 --no-workspace_guide_fill
 
 # 八路全部
@@ -71,7 +72,7 @@ bash scripts/record_all_videos.sh
 
 可选 `--task`：`pick_place` / `bimanual_box` / `soft_lift` / `nut_thread`  
 可选 `--robot`：`openarm` / `piper`（**均为双臂**）  
-可选 `--workspace_guide` / `--no-workspace_guide`：可视化 `_WS_*` 裁剪盒与橙色脚本路点（默认关）
+可选 `--workspace_guide` / `--no-workspace_guide`：可视化 `_WS_*` 裁剪盒、橙色脚本路点，以及物体/目标/末端坐标轴（默认关；`--no_pose_guide` 只关坐标轴）
 
 成品演示（已纳入仓库）：`assets/demos/videos/*_{openarm,piper}.mp4`  
 对照参考：`assets/reference/juyue/`、`assets/demos/videos/nut_thread_franka_factory.mp4`

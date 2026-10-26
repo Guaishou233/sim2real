@@ -18,13 +18,23 @@ parser.add_argument("--fps", type=int, default=30)
 parser.add_argument("--width", type=int, default=1440)
 parser.add_argument("--height", type=int, default=840)
 parser.add_argument("--policy", type=str, default="scripted", choices=["scripted", "dummy"])
-parser.add_argument("--pose_guide", action="store_true", default=True)
-parser.add_argument("--no_pose_guide", action="store_true", default=False)
+parser.add_argument(
+    "--pose_guide",
+    action="store_true",
+    default=False,
+    help="兼容旧参数；坐标轴现在只随 --workspace_guide 出现，单独传此开关不会绘制",
+)
+parser.add_argument(
+    "--no_pose_guide",
+    action="store_true",
+    default=False,
+    help="配合 --workspace_guide：不绘制物体/目标/末端 RGB 坐标轴",
+)
 parser.add_argument(
     "--workspace_guide",
     action=argparse.BooleanOptionalAction,
     default=False,
-    help="测试用：绘制 _WS_* 裁剪盒线框 + 橙色脚本路点球；不传则默认录制（关）",
+    help="测试用：绘制 _WS_* 裁剪盒、橙色路点球，以及物体/目标/末端坐标轴；不传则默认录制（关）",
 )
 parser.add_argument(
     "--workspace_guide_fill",
@@ -88,7 +98,7 @@ _CAMERA_VIEWS_PIPER: dict[str, dict[str, tuple[float, float, float]]] = {
     "pick_place": {"eye": (1.05, -0.55, 1.12), "lookat": (0.36, 0.06, 0.22)},
     "bimanual_box": {"eye": (1.25, -1.10, 1.00), "lookat": (0.58, 0.04, 0.38)},
     "soft_lift": {"eye": (1.00, -0.62, 0.95), "lookat": (0.34, 0.0, 0.22)},
-    "nut_thread": {"eye": (0.90, -0.48, 0.58), "lookat": (0.34, 0.06, 0.30)},
+    "nut_thread": {"eye": (0.78, -0.42, 0.62), "lookat": (0.28, 0.11, 0.30)},
 }
 
 # 按 schedule 总和留余量，避免 Piper 长程任务被默认 220 截断
@@ -101,7 +111,7 @@ _TASK_STEPS: dict[tuple[str, str], int] = {
     ("soft_lift", "openarm"): 300,
     ("soft_lift", "piper"): 380,
     ("nut_thread", "openarm"): 280,
-    ("nut_thread", "piper"): 300,
+    ("nut_thread", "piper"): 1100,
 }
 
 
@@ -228,11 +238,9 @@ def main() -> None:
         dummy = DummyPolicy(chunk_size=1, noise=0.05, seed=args.seed)
 
     pose_guide = None
-    # nut_thread：对齐 Franka Factory 参考片，关闭坐标轴以免遮挡螺母旋拧
-    use_guide = (
-        bool(getattr(args, "pose_guide", True))
-        and not bool(getattr(args, "no_pose_guide", False))
-        and args.task != "nut_thread"
+    # 坐标轴只在核对工作空间时出现；--no_pose_guide 可只留裁剪盒
+    use_guide = bool(getattr(args, "workspace_guide", False)) and not bool(
+        getattr(args, "no_pose_guide", False)
     )
     if use_guide:
         try:
@@ -275,6 +283,16 @@ def main() -> None:
         obs, _, terminated, truncated, extras = env.step(act)
         if demo is not None:
             demo.post_step()
+            if use_cam and args.task == "nut_thread":
+                # 相机在物理步里取样，会拍到穿模弹开的那一帧。姿态写回之后再渲一次。
+                try:
+                    env.sim.render()
+                    env.scene["front_camera"].update(
+                        dt=float(getattr(env, "step_dt", 1.0 / 30.0)),
+                        force_recompute=True,
+                    )
+                except Exception:
+                    pass
             if pose_guide is not None:
                 try:
                     pose_guide.update(**collect_pose_guide_from_demo(env, demo))

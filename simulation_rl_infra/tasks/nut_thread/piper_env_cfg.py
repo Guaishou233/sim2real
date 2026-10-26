@@ -20,6 +20,8 @@ from isaaclab.assets import AssetBaseCfg
 from simulation_rl_infra.assets.objects import (
     BOLT_INIT_POS_PIPER,
     BOLT_PEDESTAL_PIPER,
+    NUT_INIT_POS_PIPER,
+    NUT_REST_SIZE_PIPER,
     make_bolt_fixture,
     make_nut_target,
 )
@@ -54,8 +56,9 @@ class PiperNutAlignEnvCfg(OpenArmReachEnvCfg):
         self.episode_length_s = 18.0
         apply_piper_bi_actions(self)
         disable_command_debug_vis(self)
-        # 与 scripted `_nut_grip_width` 一致
-        _nut_w = 0.008
+        # M16 对边 24 mm。指腹几乎在关节原点上，±12.5 mm 是 25 mm 间隙：
+        # 贴住对边，又不会嵌进螺母，避免移动时穿模把螺母弹出指缝。
+        _nut_w = 0.0125
         self.actions.left_gripper_action.close_command_expr = {
             "left_joint7": _nut_w,
             "left_joint8": -_nut_w,
@@ -70,7 +73,7 @@ class PiperNutAlignEnvCfg(OpenArmReachEnvCfg):
             self.scene.stand.spawn.visual_material = sim_utils.PreviewSurfaceCfg(
                 diffuse_color=(0.10, 0.10, 0.11), roughness=0.55
             )
-        # 与 Franka Factory NutThread 同款 M16；抬高立柱 + 左爪可达
+        # 螺栓、螺母分开摆。两者都落在左臂能竖直朝下够到的区域。
         px, py, pz = BOLT_INIT_POS_PIPER
         sx, sy, sz = BOLT_PEDESTAL_PIPER
         self.scene.bolt_pedestal = AssetBaseCfg(
@@ -82,11 +85,22 @@ class PiperNutAlignEnvCfg(OpenArmReachEnvCfg):
                 visual_material=sim_utils.PreviewSurfaceCfg(diffuse_color=(0.88, 0.88, 0.86), roughness=0.5),
             ),
         )
+        nx, ny, nz = NUT_INIT_POS_PIPER
+        rx, ry, rz = NUT_REST_SIZE_PIPER
+        self.scene.nut_rest = AssetBaseCfg(
+            prim_path="{ENV_REGEX_NS}/NutRest",
+            init_state=AssetBaseCfg.InitialStateCfg(pos=(nx, ny, nz - 0.5 * 0.01 - 0.5 * rz)),
+            spawn=sim_utils.CuboidCfg(
+                size=(rx, ry, rz),
+                collision_props=sim_utils.CollisionPropertiesCfg(contact_offset=0.001, rest_offset=0.0),
+                visual_material=sim_utils.PreviewSurfaceCfg(diffuse_color=(0.88, 0.88, 0.86), roughness=0.5),
+            ),
+        )
         self.scene.bolt = make_bolt_fixture()
         self.scene.bolt.init_state.pos = list(BOLT_INIT_POS_PIPER)
-        nut_init = (px, py, pz + 0.035 + 0.02)
         self.scene.object = make_nut_target()
-        self.scene.object.init_state.pos = list(nut_init)
+        self.scene.object.init_state.pos = list(NUT_INIT_POS_PIPER)
+        self.scene.object.init_state.rot = (1.0, 0.0, 0.0, 0.0)
         if hasattr(self.scene, "bolt_head"):
             self.scene.bolt_head = None  # type: ignore
         self.observations.policy.object_position = ObsTerm(func=l_mdp.object_position_in_robot_root_frame)

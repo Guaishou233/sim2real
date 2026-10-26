@@ -193,9 +193,14 @@ FACTORY_NUT_USD = f"{_FACTORY}/factory_nut_m16.usd"
 
 # OpenArm 右爪自然收敛约 (0.19,-0.05,0.26)；螺栓尖对齐该邻域
 BOLT_INIT_POS = (0.20, -0.04, _STAND_TOP + 0.005)
-# Piper：垫台 x≈0.36 / 基座≈-0.05 / 双臂 ±0.16 → 螺栓落左爪前伸区
-BOLT_INIT_POS_PIPER = (0.32, 0.06, 0.265)
-BOLT_PEDESTAL_PIPER = (0.06, 0.06, 0.265 - _STAND_TOP)  # 垫台顶→螺栓底的立柱
+# 这些点是左臂「指尖竖直朝下」那组关节角的正运动学结果。
+# 螺母在侧前方，螺栓在它右前方，两处指缝都能落到物体正上方。
+NUT_INIT_POS_PIPER = (0.249, 0.078, 0.270)
+BOLT_INIT_POS_PIPER = (0.320, 0.139, 0.245)  # 尖端 = root + BOLT_TIP_OFFSET_Z = 0.280
+# 立柱只托住螺栓，顶面收到螺栓根部，避免下降时指尖碰到台子
+BOLT_PEDESTAL_PIPER = (0.04, 0.04, 0.245 - _STAND_TOP)
+# 螺母托台比对边窄，指腹落在螺母中线时碰不到它
+NUT_REST_SIZE_PIPER = (0.010, 0.010, 0.270 - 0.5 * 0.01 - _STAND_TOP)
 BOLT_RADIUS = 0.012 * _BOLT_SCALE
 BOLT_HEIGHT = 0.025 * _BOLT_SCALE
 BOLT_BASE_HEIGHT = 0.01 * _BOLT_SCALE
@@ -367,18 +372,20 @@ def make_nut_target(
             activate_contact_sensors=True,
             rigid_props=RigidBodyPropertiesCfg(
                 disable_gravity=True,
-                max_depenetration_velocity=5.0,
-                linear_damping=0.0,
-                angular_damping=0.0,
+                # 分离速度 5 m/s 时，指腹和螺纹的穿模会在一帧里把螺母弹出指缝。
+                max_depenetration_velocity=0.05,
+                linear_damping=5.0,
+                angular_damping=5.0,
                 max_linear_velocity=1000.0,
                 max_angular_velocity=3666.0,
                 enable_gyroscopic_forces=True,
-                solver_position_iteration_count=192,
+                solver_position_iteration_count=32,
                 solver_velocity_iteration_count=1,
                 max_contact_impulse=1e32,
             ),
             mass_props=MassPropertiesCfg(mass=spec.mass),
-            collision_props=sim_utils.CollisionPropertiesCfg(contact_offset=0.005, rest_offset=0.0),
+            # 接触偏移太大时，指腹还没碰到对边就会被当成穿透。
+            collision_props=sim_utils.CollisionPropertiesCfg(contact_offset=0.0005, rest_offset=0.0),
         ),
         init_state=ArticulationCfg.InitialStateCfg(
             pos=list(spec.init_pos),
@@ -401,13 +408,13 @@ def make_bolt_fixture(
             activate_contact_sensors=True,
             rigid_props=RigidBodyPropertiesCfg(
                 disable_gravity=False,
-                max_depenetration_velocity=5.0,
-                linear_damping=0.0,
-                angular_damping=0.0,
+                max_depenetration_velocity=0.2,
+                linear_damping=1.0,
+                angular_damping=1.0,
                 max_linear_velocity=1000.0,
                 max_angular_velocity=3666.0,
                 enable_gyroscopic_forces=True,
-                solver_position_iteration_count=192,
+                solver_position_iteration_count=32,
                 solver_velocity_iteration_count=1,
                 max_contact_impulse=1e32,
             ),
