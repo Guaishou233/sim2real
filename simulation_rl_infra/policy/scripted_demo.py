@@ -31,6 +31,7 @@ from simulation_rl_infra.assets.objects import (
     BOLT_THREAD_PITCH,
     BOLT_TIP_OFFSET_Z,
     LOGISTICS_BOX_SPEC,
+    NUT_MESH_CENTER_Z,
     NUT_SPEC,
     OPENARM_LOGISTICS_BOX_SPEC,
     PIPER_LOGISTICS_BOX_SPEC,
@@ -93,11 +94,13 @@ _PIPER_NUT_ARM = {
     "grasp": (-0.269, 1.542, -1.486, 1.570, 0.000, 1.302),
     "lift": (-0.286, 1.503, -1.609, 1.570, -0.034, 1.288),
     "align": (-0.061, 1.634, -1.756, 1.570, -0.008, 1.511),
-    "seat": (-0.058, 1.694, -1.724, 1.570, -0.003, 1.513),
-    "press": (-0.058, 1.715, -1.716, 1.570, -0.001, 0.113),
-    "done": (-0.058, 1.715, -1.716, 1.570, -0.001, 0.113),
+    # 指缝停在螺栓顶端。q2 用 1.69 时终点比目标低约 20 mm，高度修正会把螺母抬回去。
+    "seat": (-0.058, 1.632, -1.755, 1.570, -0.003, 1.513),
+    "press": (-0.058, 1.632, -1.755, 1.570, -0.001, 0.113),
+    "done": (-0.058, 1.632, -1.755, 1.570, -0.001, 0.113),
 }
-# link7/link8 原点在指根。网格尖端再往下约 6 mm，螺母中心放在这里。
+# link7/link8 原点在指根。网格尖端再往下约 6 mm。
+# 可见螺母中心还要再高出 articulation 根 NUT_MESH_CENTER_Z，见 _piper_grasp_center。
 _PIPER_TIP_DROP = 0.006
 # press 前段只下降、不转腕，把螺母套到螺杆上；后段才转并沿螺距下降。
 _PIPER_ENGAGE_FRAC = 0.40
@@ -300,6 +303,7 @@ class ScriptedBimanualDemo:
         self._nut_arm_alpha = 0.0
         self._nut_q2_bias = 0.0
         self._nut_q3_bias = 0.0
+        self._seat_q2_hold: float | None = None
 
     def reset(self) -> None:
         self._reset_flags()
@@ -517,10 +521,11 @@ class ScriptedBimanualDemo:
             return False
         jaw = self._jaw_pos(robot, self._pick_side)
         goal = self._jaw_goal(self._pick_side)
-        # 指尖（不是指根）贴到螺母中心再闩，否则螺母会被写到指尖下方、扎进托台。
+        # 指尖（不是指根）贴到可见螺母中心再闩，否则螺母会被写到指尖下方、扎进托台。
         if goal is None or float(torch.norm(jaw - goal)) > 0.004:
             return False
-        if float(torch.norm((jaw - self._piper_tip_shift(jaw)) - pos)) > 0.012:
+        center = self._piper_grasp_center(pos)
+        if float(torch.norm((jaw - self._piper_tip_shift(jaw)) - center)) > 0.012:
             return False
         # 目标间隙 25 mm。收到 30 mm 以内再闩，避免手指还张着就把螺母粘走。
         return self._grip_span(robot) < 0.030
@@ -779,6 +784,14 @@ class ScriptedBimanualDemo:
             return like.new_zeros(3)
         return like.new_tensor([0.0, 0.0, _PIPER_TIP_DROP])
 
+    def _piper_grasp_center(self, root: torch.Tensor) -> torch.Tensor:
+        """指尖要贴住的点。螺母网格中心在 articulation 根的正上方，不是根本身。"""
+        if self.robot != "piper" or self.task != "nut_thread":
+            return root
+        center = root.clone()
+        center[2] = center[2] + NUT_MESH_CENTER_Z
+        return center
+
     def _nut_jaw(self, side: str, phase: str | None = None) -> torch.Tensor | None:
         phase = self.phase if phase is None else phase
         des = self._nut_root_des(phase)
@@ -790,12 +803,12 @@ class ScriptedBimanualDemo:
             des[2] = float(des[2]) + float(self.spec.approach_clearance)
             if self.robot == "piper" and self._tip_err.get(self._pick_side, 1.0) > 0.45:
                 des[2] = float(des[2]) + 0.06
-            return des + self._piper_tip_shift(des)
+            return self._piper_grasp_center(des) + self._piper_tip_shift(des)
         yaw = self._nut_yaw_now() if phase in ("press", "done") else 0.0
         if not self._grasp_latched:
-            return des + self._piper_tip_shift(des)
+            return self._piper_grasp_center(des) + self._piper_tip_shift(des)
         held = self._jaw_holding(side, des, yaw)
-        return held + self._piper_tip_shift(held)
+        return self._piper_grasp_center(held) + self._piper_tip_shift(held)
 
     def _jaw_goal(self, side: str, phase: str | None = None) -> torch.Tensor | None:
         if self.task == "nut_thread" and side == self._pick_side:
@@ -1283,6 +1296,11 @@ class ScriptedBimanualDemo:
         if name == "press":
             pos = self._object_pos()
             self._press_z0 = float(pos[2]) if pos is not None else self._init_z
+        if name == "seat" and self.task == "nut_thread" and self.robot == "piper":
+            # 抬起和对准留下的关节 2/3 积分会把落座终点压过螺栓尖端，修正时螺母再被抬回去。
+            self._nut_q2_bias = 0.0
+            self._nut_q3_bias = 0.0
+            self._seat_q2_hold = None
 
     def _maybe_advance(self) -> None:
         if self._sched_i >= len(self.schedule) - 1:
@@ -1469,6 +1487,19 @@ class ScriptedBimanualDemo:
         cmd_now = cmd_now.clone()
         cmd_now[1] = cmd_now[1] + self._nut_q2_bias
         cmd_now[2] = cmd_now[2] + self._nut_q3_bias
+        if (
+            self.phase == "seat"
+            and goal is not None
+            and float(jaw[2]) <= float(goal[2]) + 0.002
+            and self._seat_q2_hold is None
+        ):
+            # 指缝刚到螺栓顶端就锁住关节 2。路点还要再低一截，跟着走完会冲过目标，
+            # 高度修正再把螺母抬回去。
+            self._seat_q2_hold = float(actual[1])
+        if self.phase == "seat" and self._seat_q2_hold is not None:
+            base_q2 = self._nut_arm_from[1] + self._nut_arm_alpha * (nominal[1] - self._nut_arm_from[1])
+            self._nut_q2_bias = self._seat_q2_hold - float(base_q2)
+            cmd_now[1] = self._seat_q2_hold
         if pressing:
             cmd_now[5] = nominal[5]
         ids = self.left_ids
@@ -1736,7 +1767,10 @@ class ScriptedBimanualDemo:
         """螺母中心贴在指尖上，只绕竖直轴跟着开合方向转，轴始终朝上。"""
         side = self._pick_side
         jaw = self._jaw_pos(robot, side)
+        # 指尖对准可见中心；写回的是 articulation 根，所以再扣掉网格中心偏移。
         tip = jaw - self._piper_tip_shift(jaw)
+        tip = tip.clone()
+        tip[2] = tip[2] - NUT_MESH_CENTER_Z
         yaw = self._opening_yaw(robot, side) + self._nut_spin_bias
         quat = self._z_yaw_quat(yaw, jaw)
         cur = self._object_pos()

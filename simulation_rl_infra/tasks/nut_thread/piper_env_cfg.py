@@ -21,6 +21,7 @@ from simulation_rl_infra.assets.objects import (
     BOLT_INIT_POS_PIPER,
     BOLT_PEDESTAL_PIPER,
     NUT_INIT_POS_PIPER,
+    NUT_MESH_Z_MIN,
     NUT_REST_SIZE_PIPER,
     make_bolt_fixture,
     make_nut_target,
@@ -87,9 +88,11 @@ class PiperNutAlignEnvCfg(OpenArmReachEnvCfg):
         )
         nx, ny, nz = NUT_INIT_POS_PIPER
         rx, ry, rz = NUT_REST_SIZE_PIPER
+        # 顶面贴住网格底面（根 + NUT_MESH_Z_MIN），底面落在垫台上。
+        nut_bottom = nz + NUT_MESH_Z_MIN
         self.scene.nut_rest = AssetBaseCfg(
             prim_path="{ENV_REGEX_NS}/NutRest",
-            init_state=AssetBaseCfg.InitialStateCfg(pos=(nx, ny, nz - 0.5 * 0.01 - 0.5 * rz)),
+            init_state=AssetBaseCfg.InitialStateCfg(pos=(nx, ny, nut_bottom - 0.5 * rz)),
             spawn=sim_utils.CuboidCfg(
                 size=(rx, ry, rz),
                 collision_props=sim_utils.CollisionPropertiesCfg(contact_offset=0.001, rest_offset=0.0),

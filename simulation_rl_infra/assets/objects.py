@@ -199,8 +199,16 @@ NUT_INIT_POS_PIPER = (0.249, 0.078, 0.270)
 BOLT_INIT_POS_PIPER = (0.320, 0.139, 0.245)  # 尖端 = root + BOLT_TIP_OFFSET_Z = 0.280
 # 立柱只托住螺栓，顶面收到螺栓根部，避免下降时指尖碰到台子
 BOLT_PEDESTAL_PIPER = (0.04, 0.04, 0.245 - _STAND_TOP)
-# 螺母托台比对边窄，指腹落在螺母中线时碰不到它
-NUT_REST_SIZE_PIPER = (0.010, 0.010, 0.270 - 0.5 * 0.01 - _STAND_TOP)
+# factory_nut_m16.usd 的网格不在 articulation 根上：z ∈ [0.010, 0.023]。
+# 根在底面下方 10 mm，几何中心在根上方 16.5 mm。按「根即中心、半高 5 mm」摆托台，
+# 顶面和真实底面之间会空出 15 mm。
+NUT_MESH_Z_MIN = 0.010
+NUT_MESH_Z_MAX = 0.023
+NUT_MESH_CENTER_Z = 0.5 * (NUT_MESH_Z_MIN + NUT_MESH_Z_MAX)
+# 托台顶面贴住螺母底面。边长 20 mm：宽过内孔（半径约 8.1 mm）才能托住环面，
+# 又窄于合爪时间距 25 mm，指腹夹对边时碰不到台子。
+_NUT_REST_TOP = NUT_INIT_POS_PIPER[2] + NUT_MESH_Z_MIN
+NUT_REST_SIZE_PIPER = (0.020, 0.020, _NUT_REST_TOP - _STAND_TOP)
 BOLT_RADIUS = 0.012 * _BOLT_SCALE
 BOLT_HEIGHT = 0.025 * _BOLT_SCALE
 BOLT_BASE_HEIGHT = 0.01 * _BOLT_SCALE
