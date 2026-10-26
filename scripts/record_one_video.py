@@ -110,7 +110,7 @@ _TASK_STEPS: dict[tuple[str, str], int] = {
     ("bimanual_box", "piper"): 620,
     ("soft_lift", "openarm"): 300,
     ("soft_lift", "piper"): 380,
-    ("nut_thread", "openarm"): 280,
+    ("nut_thread", "openarm"): 1200,
     ("nut_thread", "piper"): 1100,
 }
 
@@ -131,6 +131,9 @@ def disable_debug_vis(cfg) -> None:
 
 
 def _camera_view(task: str, robot: str) -> dict[str, tuple[float, float, float]]:
+    if robot == "openarm" and task == "nut_thread":
+        # 螺母在右前方，螺栓再往右前。镜头从前方偏下看指缝。
+        return {"eye": (0.92, -0.78, 0.72), "lookat": (0.32, -0.20, 0.27)}
     if robot == "openarm" and task == "bimanual_box":
         # 垫台抬高后，箱子和抬升都在更高的位置。
         return {"eye": (1.15, -1.05, 1.05), "lookat": (0.42, 0.0, 0.45)}

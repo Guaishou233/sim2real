@@ -14,9 +14,9 @@ OpenArm 接近同时要求尖轴竖直和指缝贴上路点。Piper 接近只追
 Piper / OpenArm 搬箱不走这套折肘伺服：两臂共用一条插值，掌根或腕贴在方箱两侧并保持同高。
 Piper 的关节 6 按计划中的箱心转向。OpenArm 的朝向写在 7 个关节路点里，指尖朝前，掌侧贴箱。
 拧螺丝按 Factory NutBolt 的三段走：指尖竖直朝下夹住螺母对边、平移到螺栓正上方、落到螺栓顶端，再单向向下并绕螺栓轴旋转。
-每步的末端增量按 pos_action_scale / rot_action_scale 饱和后交给 6 维阻尼最小二乘。
-Piper 合爪间隙按 M16 对边留出，夹住之后关掉螺母碰撞。螺母中心放在指尖而不是 link7/link8 原点：
-seat 先把螺母底面落到螺栓顶端，press 再让指尖带着螺母绕螺栓轴转并一起下降。
+Piper 是 6 轴，从侧向姿态收不到竖直朝下，改走预先对齐指尖的关节路点。OpenArm 右爪同样用关节路点，
+指腹（不是两指连杆原点）对准螺母网格中心。两台都在夹住之后关掉螺母碰撞，再由指尖带着螺母走。
+seat 先把螺母套到螺栓顶端，press 再绕螺栓轴转。Piper 转的时候沿螺距下降；OpenArm 转腕时停在套入高度，避免肘关节顶到限位。
 """
 
 from __future__ import annotations
@@ -60,6 +60,14 @@ from simulation_rl_infra.planning.openarm_box_arm import (
     arm_joints as openarm_arm_joints,
     phase_goals as openarm_phase_goals,
     wrist_target as openarm_wrist_target,
+)
+from simulation_rl_infra.planning.openarm_nut_arm import (
+    ARM as OPENARM_NUT_ARM,
+    PRESS_CHAIN as _OPENARM_PRESS_CHAIN,
+    PRESS_DOWN_SEGMENTS as _OPENARM_PRESS_DOWN,
+    TCP_FROM_JAW as _OPENARM_TCP_FROM_JAW,
+    screw_yaw as openarm_screw_yaw,
+    topdown_yaw as openarm_topdown_yaw,
 )
 from simulation_rl_infra.planning.piper_box_arm import (
     arm_joints,
@@ -236,13 +244,13 @@ class ScriptedBimanualDemo:
             # 抓螺母 → 抬离台面 → 平移到螺栓正上方 → 落到尖端 → 单向旋入
             "nut_thread": [
                 ("plan", 4),
-                ("approach_xy", 120 if piper else 70),
-                ("descend", 80 if piper else 50),
-                ("grasp", 40),
-                ("lift", 55 if piper else 40),
-                ("align", 90 if piper else 55),
-                ("seat", 80 if piper else 50),
-                ("press", 180 if piper else 130),
+                ("approach_xy", 120 if piper else 80),
+                ("descend", 80 if piper else 70),
+                ("grasp", 40 if piper else 50),
+                ("lift", 55),
+                ("align", 90 if piper else 80),
+                ("seat", 80 if piper else 70),
+                ("press", 180 if piper else 160),
                 ("done", 24),
             ],
         }[task]
@@ -304,6 +312,10 @@ class ScriptedBimanualDemo:
         self._nut_q2_bias = 0.0
         self._nut_q3_bias = 0.0
         self._seat_q2_hold: float | None = None
+        self._oa_q2 = 0.0
+        self._oa_q4 = 0.0
+        self._oa_q7 = 0.0
+        self._oa_cmd: torch.Tensor | None = None
 
     def reset(self) -> None:
         self._reset_flags()
@@ -476,12 +488,16 @@ class ScriptedBimanualDemo:
         return 1
 
     def _nut_screw_yaw(self) -> float:
+        if self.robot == "openarm":
+            return openarm_screw_yaw()
         return _NUT_SCREW_YAW.get(self.robot, math.pi)
 
     def _nut_base_yaw(self) -> float:
         """顶抓时开口绕竖直轴的转角。Piper 用 π，让指缝沿世界 X 并且关节 6 留有旋入余量。"""
         if self.task == "nut_thread" and self.robot == "piper":
             return _PIPER_NUT_YAW
+        if self.task == "nut_thread" and self.robot == "openarm":
+            return openarm_topdown_yaw()
         return 0.0
 
     def _opening_yaw(self, robot, side: str) -> float:
@@ -509,9 +525,40 @@ class ScriptedBimanualDemo:
         q8 = float(robot.data.joint_pos[0, i8])
         return q7 - q8
 
+    def _openarm_finger_q(self, robot) -> float:
+        side = self._pick_side
+        prefix = f"openarm_{side}_finger_joint"
+        vals = [
+            float(robot.data.joint_pos[0, i])
+            for i, name in enumerate(robot.joint_names)
+            if name.startswith(prefix)
+        ]
+        if not vals:
+            return 1.0
+        return sum(vals) / len(vals)
+
+    def _nut_tcp(self, robot) -> torch.Tensor:
+        """OpenArm 指腹。两指连杆原点沿手的 +Z 再往前一截才夹到螺母。"""
+        side = self._pick_side
+        jaw = self._jaw_pos(robot, side)
+        quat = self._ee_pose(robot, side)[1]
+        axis = quat_apply(quat, quat.new_tensor([0.0, 0.0, 1.0]))
+        return jaw + axis * _OPENARM_TCP_FROM_JAW
+
     def _nut_ready_to_latch(self, robot) -> bool:
         if not self._holding_cmd():
             return False
+        if self.robot == "openarm":
+            if self.phase != "grasp" or not self._tips_down(0.30):
+                return False
+            goal = self._nut_contact_target("grasp")
+            if goal is None:
+                return False
+            tcp = self._nut_tcp(robot)
+            if float(torch.norm(tcp - goal)) > 0.012:
+                return False
+            # 目标 13 mm。收到 18 mm 以内再闩，避免手指还张着就把螺母粘走。
+            return self._openarm_finger_q(robot) < 0.018
         if self.robot != "piper":
             return self._all_near(robot) or (self.phase == "grasp" and self._jaw_at_goal(robot, 0.045))
         if self.phase != "grasp" or not self._tips_down(0.28):
@@ -566,7 +613,7 @@ class ScriptedBimanualDemo:
         """press 分成套入和旋入。返回两个 0–1 进度。套入完成前不转腕。"""
         if self.phase == "done":
             return 1.0, 1.0
-        if self.robot != "piper" or self.phase != "press":
+        if self.robot not in ("piper", "openarm") or self.phase != "press":
             return 0.0, 0.0
         u = min(1.0, max(0.0, (self.t - self._phase_t0) / float(max(1, self._dur("press")))))
         frac = _PIPER_ENGAGE_FRAC
@@ -579,6 +626,9 @@ class ScriptedBimanualDemo:
         half = 0.5 * float(self.spec.size_xyz[2])
         seat = tip_z + half
         engaged = tip_z - _PIPER_ENGAGE_BELOW_TIP
+        if self.robot == "openarm":
+            # 再往下压会把关节 4 顶到 0。套上之后只转腕，高度停在这里。
+            return seat, engaged, engaged
         final = engaged - _PIPER_SCREW_PITCHES * BOLT_THREAD_PITCH
         return seat, engaged, final
 
@@ -591,7 +641,7 @@ class ScriptedBimanualDemo:
             return yaw
         if self.phase != "press":
             return 0.0
-        if self.robot == "piper":
+        if self.robot in ("piper", "openarm"):
             _engage, screw = self._piper_press_split()
             return screw * yaw
         u = min(1.0, max(0.0, (self.t - self._phase_t0) / float(max(1, self._dur("press")))))
@@ -611,7 +661,12 @@ class ScriptedBimanualDemo:
         des = rest.clone()
         if phase in ("plan", "approach_xy", "descend", "grasp"):
             return des
-        lift = 0.04 if self.robot == "piper" else _NUT_LIFT
+        if self.robot == "openarm":
+            lift = 0.06
+        elif self.robot == "piper":
+            lift = 0.04
+        else:
+            lift = _NUT_LIFT
         lift_z = float(rest[2]) + lift
         if phase == "lift":
             des[2] = lift_z
@@ -624,7 +679,7 @@ class ScriptedBimanualDemo:
         # 底面贴在螺栓顶端：中心比尖端高出半个螺母。
         seat_z = float(tip[2]) + half
         final_z = float(tip[2]) - NUT_THREAD_SUCCESS_PITCHES * BOLT_THREAD_PITCH
-        if self.robot == "piper":
+        if self.robot in ("piper", "openarm"):
             seat_z, engaged_z, final_z = self._piper_thread_z(float(tip[2]))
         else:
             engaged_z = seat_z
@@ -638,7 +693,7 @@ class ScriptedBimanualDemo:
             return des
         if phase in ("press", "done"):
             des = tip.clone()
-            if self.robot == "piper":
+            if self.robot in ("piper", "openarm"):
                 if phase == "done" or phase != self.phase:
                     des[2] = final_z
                     return des
@@ -695,7 +750,8 @@ class ScriptedBimanualDemo:
             return False
         # 底面贴在螺栓顶端。容差收到 4 mm，避免还悬在尖端上方就进入旋入。
         seat = float(tip[2]) + 0.5 * float(self.spec.size_xyz[2])
-        return abs(float(pos[2]) - seat) < 0.004
+        tol = 0.008 if self.robot == "openarm" else 0.004
+        return abs(float(pos[2]) - seat) < tol
 
     def _nut_phase_ok(self, name: str) -> bool:
         piper = self.robot == "piper"
@@ -703,15 +759,20 @@ class ScriptedBimanualDemo:
         if name == "approach_xy":
             return self._pos_ok(0.035) and self._tips_down(0.32 if piper else 0.30)
         if name == "descend":
-            return self._pos_ok(0.02) and self._tips_down(0.22 if piper else 0.35)
+            # OpenArm 要停稳再合爪，避免边下降边夹、指尖插进托台。
+            tol = 0.01 if self.robot == "openarm" else 0.02
+            return self._pos_ok(tol) and self._tips_down(0.22 if piper else 0.25)
         if name == "grasp":
             return self._grasp_latched and self._tips_down(0.25 if piper else 0.40)
         if name == "lift":
             return self._grasp_latched and self._pos_ok(0.03)
         if name == "align":
-            return self._nut_xy_ok(0.012) and self._pos_ok(0.03)
+            # 水平对准之后才允许下降，避免螺母还在螺栓侧面就开始下压。
+            xy = 0.006 if self.robot == "openarm" else 0.012
+            return self._nut_xy_ok(xy) and self._pos_ok(0.015 if self.robot == "openarm" else 0.03)
         if name == "seat":
-            return self._nut_xy_ok(0.006) and self._nut_at_seat()
+            xy = 0.004 if self.robot == "openarm" else 0.006
+            return self._nut_xy_ok(xy) and self._nut_at_seat()
         if name == "press":
             # 旋入要走完预定的转角和下降，不要一进成功带就提前结束。
             return False
@@ -792,8 +853,29 @@ class ScriptedBimanualDemo:
         center[2] = center[2] + NUT_MESH_CENTER_Z
         return center
 
+    def _nut_contact_target(self, phase: str | None = None) -> torch.Tensor | None:
+        """该阶段指腹要贴住的点：螺母网格中心，接近时再抬一个间隙。"""
+        phase = self.phase if phase is None else phase
+        des = self._nut_root_des(phase)
+        if des is None:
+            return None
+        des = des.clone()
+        if phase in ("plan", "approach_xy"):
+            des[2] = float(des[2]) + float(self.spec.approach_clearance)
+        des[2] = float(des[2]) + NUT_MESH_CENTER_Z
+        # 指尖比指腹再低约 6 mm。停在网格中心会插进托台，抓取点抬 4 mm。
+        if self.robot == "openarm" and phase in ("descend", "grasp"):
+            des[2] = float(des[2]) + 0.004
+        return des
+
     def _nut_jaw(self, side: str, phase: str | None = None) -> torch.Tensor | None:
         phase = self.phase if phase is None else phase
+        if self.robot == "openarm":
+            contact = self._nut_contact_target(phase)
+            if contact is None:
+                return None
+            # 工具朝下时，两指连杆原点在指腹正上方。
+            return contact + contact.new_tensor([0.0, 0.0, _OPENARM_TCP_FROM_JAW])
         des = self._nut_root_des(phase)
         if des is None:
             return self._wp_jaw(side, phase)
@@ -1296,11 +1378,18 @@ class ScriptedBimanualDemo:
         if name == "press":
             pos = self._object_pos()
             self._press_z0 = float(pos[2]) if pos is not None else self._init_z
+        if name == "approach_xy" and self.task == "nut_thread" and self.robot == "openarm":
+            # 合爪之前先关掉螺母碰撞，指腹碰到对边时不会把螺母从托台上弹走。
+            self._silence_nut_contacts()
         if name == "seat" and self.task == "nut_thread" and self.robot == "piper":
             # 抬起和对准留下的关节 2/3 积分会把落座终点压过螺栓尖端，修正时螺母再被抬回去。
             self._nut_q2_bias = 0.0
             self._nut_q3_bias = 0.0
             self._seat_q2_hold = None
+        if name == "seat" and self.task == "nut_thread" and self.robot == "openarm":
+            self._oa_q2 = 0.0
+            self._oa_q4 = 0.0
+            self._oa_q7 = 0.0
 
     def _maybe_advance(self) -> None:
         if self._sched_i >= len(self.schedule) - 1:
@@ -1394,13 +1483,19 @@ class ScriptedBimanualDemo:
             # 指缝到螺母中心、尖轴朝下才合爪。对准和旋入在闩锁之后保持闭合。
             if self.phase != "grasp":
                 return False
-            tip_lim = 0.30 if self.robot == "piper" else 0.45
+            tip_lim = 0.30 if self.robot == "piper" else 0.35
             if self.robot == "piper":
                 goal = self._jaw_goal(self._pick_side)
                 if goal is None:
                     return False
                 jaw = self._jaw_pos(robot, self._pick_side)
                 return float(torch.norm(jaw - goal)) < 0.01 and self._tips_down(tip_lim)
+            if self.robot == "openarm":
+                goal = self._nut_contact_target("grasp")
+                if goal is None:
+                    return False
+                tcp = self._nut_tcp(robot)
+                return float(torch.norm(tcp - goal)) < 0.012 and self._tips_down(tip_lim)
             pos = self._object_pos()
             if pos is None:
                 return False
@@ -1516,6 +1611,97 @@ class ScriptedBimanualDemo:
         des = self._grasp_quat("left", self._nut_yaw)
         self._err_rot["left"] = float(torch.norm(quat_error_axis_angle(ee_quat, des)))
 
+    def _oa_along(self, knots: tuple, u: float, device, dtype) -> torch.Tensor:
+        u = min(1.0, max(0.0, u))
+        segments = max(1, len(knots) - 1)
+        x = u * segments
+        i = min(segments - 1, int(x))
+        span = knots[i + 1] if i + 1 < len(knots) else knots[-1]
+        a = torch.tensor(knots[i], device=device, dtype=dtype)
+        b = torch.tensor(span, device=device, dtype=dtype)
+        return a + (x - i) * (b - a)
+
+    def _servo_openarm_nut(self, robot) -> None:
+        """右臂沿关节路点走。到位后才慢慢修指腹，避免边走边积分把手臂晃起来。"""
+        dtype = robot.data.joint_pos.dtype
+        device = robot.device
+        side = "right"
+        pressing = self.phase in ("press", "done")
+        if pressing:
+            engage, screw = self._piper_press_split()
+            if screw <= 0.0 and self.phase != "done":
+                nominal = self._oa_along(_OPENARM_PRESS_CHAIN[: _OPENARM_PRESS_DOWN + 1], engage, device, dtype)
+                key = "engage"
+            else:
+                nominal = self._oa_along(_OPENARM_PRESS_CHAIN[_OPENARM_PRESS_DOWN :], screw, device, dtype)
+                key = "screw"
+        else:
+            name = self.phase if self.phase in OPENARM_NUT_ARM else "descend"
+            if self.phase == "grasp":
+                name = "descend"
+            nominal = torch.tensor(OPENARM_NUT_ARM[name], device=device, dtype=dtype)
+            key = name
+        ids = self.right_ids
+        actual = robot.data.joint_pos[0, ids]
+        if self._nut_arm_from is None or self._nut_arm_key != key:
+            self._nut_arm_from = actual.detach().clone()
+            self._oa_q2 = 0.0
+            self._oa_q4 = 0.0
+            self._oa_q7 = 0.0
+            self._nut_arm_key = key
+            self._nut_arm_alpha = 0.0
+        if pressing:
+            # 旋入目标本身随时间走，不再用一套追赶插值，避免追上去之后再抖。
+            cmd_now = nominal
+        else:
+            cmd_now = self._nut_arm_from + self._nut_arm_alpha * (nominal - self._nut_arm_from)
+            caught = (cmd_now - actual).abs()
+            caught[5] = 0.0
+            if float(torch.max(caught)) < 0.22:
+                self._nut_arm_alpha = min(1.0, self._nut_arm_alpha + 0.014)
+                cmd_now = self._nut_arm_from + self._nut_arm_alpha * (nominal - self._nut_arm_from)
+        tcp = self._nut_tcp(robot)
+        goal = self._nut_contact_target(self.phase)
+        # 路点还没走到就不要积分修正。旋入链本身就在轴上，再积分会把手腕带偏。
+        if goal is not None and not pressing and self._nut_arm_alpha > 0.92:
+            ex = float(tcp[0] - goal[0])
+            ey = float(tcp[1] - goal[1])
+            ez = float(tcp[2] - goal[2])
+            if abs(ez) > 0.005:
+                step = max(-0.003, min(0.003, -ez / 0.16))
+                self._oa_q4 = max(-0.18, min(0.18, self._oa_q4 + step))
+            if abs(ey) > 0.005:
+                step = max(-0.002, min(0.002, ey / 0.50))
+                self._oa_q2 = max(-0.08, min(0.08, self._oa_q2 + step))
+            if abs(ex) > 0.005:
+                step = max(-0.002, min(0.002, -ex / 0.17))
+                self._oa_q7 = max(-0.10, min(0.10, self._oa_q7 + step))
+        # 抓取只允许停在托台上方。指腹低于目标时把关节 4 抬回去。
+        if goal is not None and self.phase in ("descend", "grasp"):
+            ez = float(tcp[2] - goal[2])
+            if ez < -0.001:
+                self._oa_q4 = max(self._oa_q4, min(0.10, -ez / 0.16))
+        cmd_now = cmd_now.clone()
+        cmd_now[1] = cmd_now[1] + self._oa_q2
+        cmd_now[3] = cmd_now[3] + self._oa_q4
+        cmd_now[6] = cmd_now[6] + self._oa_q7
+        if self._oa_cmd is not None and self._oa_cmd.shape == cmd_now.shape:
+            delta = (cmd_now - self._oa_cmd).clamp(-0.02, 0.02)
+            cmd_now = self._oa_cmd + delta
+        if hasattr(robot.data, "soft_joint_pos_limits"):
+            lo = robot.data.soft_joint_pos_limits[0, ids, 0]
+            hi = robot.data.soft_joint_pos_limits[0, ids, 1]
+            cmd_now = torch.clamp(cmd_now, lo, hi)
+        self._oa_cmd = cmd_now.detach().clone()
+        self._q_cmd[side] = cmd_now
+        self._right_err = float(torch.norm(tcp - goal)) if goal is not None else 1.0
+        self._jaw_now[side] = tcp.detach().clone()
+        ee_quat = self._ee_pose(robot, side)[1]
+        z_w = quat_apply(ee_quat, ee_quat.new_tensor([0.0, 0.0, 1.0]))
+        self._tip_err[side] = math.acos(float(torch.clamp(-z_w[2], -1.0, 1.0)))
+        des = self._grasp_quat(side, self._nut_yaw)
+        self._err_rot[side] = float(torch.norm(quat_error_axis_angle(ee_quat, des)))
+
     def act(self) -> torch.Tensor:
         self._maybe_advance()
         robot = self.env.scene["robot"]
@@ -1532,6 +1718,8 @@ class ScriptedBimanualDemo:
         elif self.phase != "plan" and self.task == "nut_thread" and self.robot == "piper":
             # 6 轴从侧向姿态收不到竖直朝下，改走预先对齐指尖的关节路点。
             self._servo_piper_nut(robot)
+        elif self.phase != "plan" and self.task == "nut_thread" and self.robot == "openarm":
+            self._servo_openarm_nut(robot)
         elif self.phase != "plan":
             yaw = self._nut_yaw
             for side in self._active():
@@ -1756,7 +1944,7 @@ class ScriptedBimanualDemo:
         self._latch_obj_quat = self._object_quat().detach().clone()
         self._grasp_latched = True
         self._ever_latched = True
-        if self.task == "nut_thread" and self.robot == "piper":
+        if self.task == "nut_thread" and self.robot in ("piper", "openarm"):
             # 合爪瞬间的偏移里带着穿模。螺母改由指尖带着走，棱边朝向保持不动。
             self._latch_offset = torch.zeros(3, device=pos.device, dtype=pos.dtype)
             delta = self._body_yaw(self._latch_obj_quat) - self._opening_yaw(robot, side)
@@ -1768,9 +1956,24 @@ class ScriptedBimanualDemo:
         side = self._pick_side
         jaw = self._jaw_pos(robot, side)
         # 指尖对准可见中心；写回的是 articulation 根，所以再扣掉网格中心偏移。
-        tip = jaw - self._piper_tip_shift(jaw)
+        if self.robot == "openarm":
+            tip = self._nut_tcp(robot)
+        else:
+            tip = jaw - self._piper_tip_shift(jaw)
         tip = tip.clone()
         tip[2] = tip[2] - NUT_MESH_CENTER_Z
+        if self.robot == "openarm":
+            bolt = self._bolt_tip()
+            if bolt is not None and self.phase == "align":
+                # 平移到螺栓上方时，螺母不能先降进螺栓。
+                floor = float(bolt[2]) + 0.028 - NUT_MESH_CENTER_Z
+                if float(tip[2]) < floor:
+                    tip[2] = floor
+            if bolt is not None and self.phase in ("seat", "press", "done"):
+                # 手已经在螺栓轴附近时，螺母 XY 锁在轴上，只沿轴向下降和转动。
+                if float(torch.norm(tip[:2] - bolt[:2])) < 0.02:
+                    tip[0] = bolt[0]
+                    tip[1] = bolt[1]
         yaw = self._opening_yaw(robot, side) + self._nut_spin_bias
         quat = self._z_yaw_quat(yaw, jaw)
         cur = self._object_pos()
@@ -1788,7 +1991,7 @@ class ScriptedBimanualDemo:
         self._write_root(self._get_object(), pos, quat, lin)
 
     def _follow(self, robot) -> None:
-        if self.task == "nut_thread" and self.robot == "piper":
+        if self.task == "nut_thread" and self.robot in ("piper", "openarm"):
             self._follow_nut(robot)
             return
         if self._latch_offset is None:
@@ -1906,7 +2109,7 @@ class ScriptedBimanualDemo:
             return False
         xy = float(torch.norm(pos[:2] - tip[:2]))
         z = float(pos[2])
-        if self.robot == "piper":
+        if self.robot in ("piper", "openarm"):
             _seat, engaged, final = self._piper_thread_z(float(tip[2]))
             # 螺母已经套在螺杆上，并随着转动降到旋入终点附近。
             z_ok = (final - 0.004) < z < (engaged + 0.003)

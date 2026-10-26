@@ -199,6 +199,11 @@ NUT_INIT_POS_PIPER = (0.249, 0.078, 0.270)
 BOLT_INIT_POS_PIPER = (0.320, 0.139, 0.245)  # 尖端 = root + BOLT_TIP_OFFSET_Z = 0.280
 # 立柱只托住螺栓，顶面收到螺栓根部，避免下降时指尖碰到台子
 BOLT_PEDESTAL_PIPER = (0.04, 0.04, 0.245 - _STAND_TOP)
+# OpenArm 右爪竖直朝下能碰到的两点。与 planning/openarm_nut_arm.py 的 TCP 一致：
+# 螺母网格中心 z=0.250（根 = 中心 − NUT_MESH_CENTER_Z），螺栓根使尖端落座高度为 0.285。
+NUT_INIT_POS_OPENARM = (0.280, -0.240, 0.2335)
+BOLT_INIT_POS_OPENARM = (0.360, -0.160, 0.2285)  # 尖端 = 0.2635
+BOLT_PEDESTAL_OPENARM = (0.04, 0.04, 0.2285 - _STAND_TOP)
 # factory_nut_m16.usd 的网格不在 articulation 根上：z ∈ [0.010, 0.023]。
 # 根在底面下方 10 mm，几何中心在根上方 16.5 mm。按「根即中心、半高 5 mm」摆托台，
 # 顶面和真实底面之间会空出 15 mm。
@@ -209,6 +214,9 @@ NUT_MESH_CENTER_Z = 0.5 * (NUT_MESH_Z_MIN + NUT_MESH_Z_MAX)
 # 又窄于合爪时间距 25 mm，指腹夹对边时碰不到台子。
 _NUT_REST_TOP = NUT_INIT_POS_PIPER[2] + NUT_MESH_Z_MIN
 NUT_REST_SIZE_PIPER = (0.020, 0.020, _NUT_REST_TOP - _STAND_TOP)
+# 顶面贴住螺母底面。宽 18 mm：盖住内孔，又窄于合爪后指腹间距，指尖从两侧过去。
+_NUT_REST_TOP_OPENARM = NUT_INIT_POS_OPENARM[2] + NUT_MESH_Z_MIN
+NUT_REST_SIZE_OPENARM = (0.018, 0.018, _NUT_REST_TOP_OPENARM - _STAND_TOP)
 BOLT_RADIUS = 0.012 * _BOLT_SCALE
 BOLT_HEIGHT = 0.025 * _BOLT_SCALE
 BOLT_BASE_HEIGHT = 0.01 * _BOLT_SCALE
