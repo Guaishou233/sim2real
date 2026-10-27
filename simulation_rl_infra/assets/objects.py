@@ -357,7 +357,7 @@ def make_soft_bag(
             deformable_props=sim_utils.DeformableBodyPropertiesCfg(
                 rest_offset=0.0,
                 contact_offset=0.008,
-                simulation_hexahedral_resolution=10,
+                simulation_hexahedral_resolution=12,
                 solver_position_iteration_count=16,
             ),
             visual_material=sim_utils.PreviewSurfaceCfg(diffuse_color=(0.92, 0.35, 0.12), roughness=0.45),
