@@ -142,7 +142,21 @@ gym.register(
             "simulation_rl_infra.tasks.nut_thread.openarm_env_cfg:OpenArmNutThreadEnvCfg"
         ),
         "rsl_rl_cfg_entry_point": (
-            "simulation_rl_infra.tasks.agents.rsl_rl_ppo_cfg:PickPlacePPORunnerCfg"
+            "simulation_rl_infra.tasks.agents.rsl_rl_ppo_cfg:NutThreadPPORunnerCfg"
+        ),
+    },
+    disable_env_checker=True,
+)
+
+gym.register(
+    id="SimRL-Infra-NutThread-OpenArm-Play-v0",
+    entry_point="isaaclab.envs:ManagerBasedRLEnv",
+    kwargs={
+        "env_cfg_entry_point": (
+            "simulation_rl_infra.tasks.nut_thread.openarm_env_cfg:OpenArmNutThreadEnvCfg_PLAY"
+        ),
+        "rsl_rl_cfg_entry_point": (
+            "simulation_rl_infra.tasks.agents.rsl_rl_ppo_cfg:NutThreadPPORunnerCfg"
         ),
     },
     disable_env_checker=True,
@@ -197,6 +211,7 @@ gym.register(
         "env_cfg_entry_point": (
             "simulation_rl_infra.tasks.pick_place.piper_env_cfg:PiperPickPlaceEnvCfg_PLAY"
         ),
+        "rsl_rl_cfg_entry_point": "simulation_rl_infra.tasks.agents.rsl_rl_ppo_cfg:PickPlacePPORunnerCfg",
     },
     disable_env_checker=True,
 )
@@ -212,6 +227,17 @@ gym.register(
     disable_env_checker=True,
 )
 gym.register(
+    id="SimRL-Infra-BimanualBox-Piper-Play-v0",
+    entry_point="isaaclab.envs:ManagerBasedRLEnv",
+    kwargs={
+        "env_cfg_entry_point": (
+            "simulation_rl_infra.tasks.bimanual_box.piper_env_cfg:PiperBimanualBoxEnvCfg_PLAY"
+        ),
+        "rsl_rl_cfg_entry_point": "simulation_rl_infra.tasks.agents.rsl_rl_ppo_cfg:BimanualBoxPPORunnerCfg",
+    },
+    disable_env_checker=True,
+)
+gym.register(
     id="SimRL-Infra-SoftLift-Piper-v0",
     entry_point="isaaclab.envs:ManagerBasedRLEnv",
     kwargs={
@@ -221,10 +247,29 @@ gym.register(
     disable_env_checker=True,
 )
 gym.register(
+    id="SimRL-Infra-SoftLift-Piper-Play-v0",
+    entry_point="isaaclab.envs:ManagerBasedRLEnv",
+    kwargs={
+        "env_cfg_entry_point": "simulation_rl_infra.tasks.soft_lift.piper_env_cfg:PiperSoftLiftEnvCfg_PLAY",
+        "rsl_rl_cfg_entry_point": "simulation_rl_infra.tasks.agents.rsl_rl_ppo_cfg:SoftLiftPPORunnerCfg",
+    },
+    disable_env_checker=True,
+)
+gym.register(
     id="SimRL-Infra-NutThread-Piper-v0",
     entry_point="isaaclab.envs:ManagerBasedRLEnv",
     kwargs={
         "env_cfg_entry_point": "simulation_rl_infra.tasks.nut_thread.piper_env_cfg:PiperNutAlignEnvCfg",
+        "rsl_rl_cfg_entry_point": "simulation_rl_infra.tasks.agents.rsl_rl_ppo_cfg:NutThreadPPORunnerCfg",
+    },
+    disable_env_checker=True,
+)
+gym.register(
+    id="SimRL-Infra-NutThread-Piper-Play-v0",
+    entry_point="isaaclab.envs:ManagerBasedRLEnv",
+    kwargs={
+        "env_cfg_entry_point": "simulation_rl_infra.tasks.nut_thread.piper_env_cfg:PiperNutAlignEnvCfg_PLAY",
+        "rsl_rl_cfg_entry_point": "simulation_rl_infra.tasks.agents.rsl_rl_ppo_cfg:NutThreadPPORunnerCfg",
     },
     disable_env_checker=True,
 )

@@ -1,13 +1,15 @@
 from .rsl_rl_ppo_cfg import (
     BimanualBoxPPORunnerCfg,
-    SimRLInfraPPORunnerCfg,
+    NutThreadPPORunnerCfg,
     PickPlacePPORunnerCfg,
+    SimRLInfraPPORunnerCfg,
     SoftLiftPPORunnerCfg,
 )
 
 __all__ = [
     "BimanualBoxPPORunnerCfg",
-    "SimRLInfraPPORunnerCfg",
+    "NutThreadPPORunnerCfg",
     "PickPlacePPORunnerCfg",
+    "SimRLInfraPPORunnerCfg",
     "SoftLiftPPORunnerCfg",
 ]

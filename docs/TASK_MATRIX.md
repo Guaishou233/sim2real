@@ -26,7 +26,7 @@ bash simulation_rl_infra/scripts/record_all_videos.sh
 | 键盘遥操 | `scripts/teleop_demo.py --task pick_place --robot openarm` | 完整 joint / gripper / 7D chunk 轨迹 |
 | Action 桥 | `ActionChunkBridge`（7D ↔ 14D 双臂关节动作） | smoke / 单测覆盖往返 |
 | Offline RL | `rlinf/configs/train/offline_template.yaml` | `dataset_path: simulation_rl_infra/outputs/demos` |
-| Online RL | RSL-RL / RLinf env YAML（含 `*_piper.yaml` + front/wrist 相机） | 见 README |
+| Online RL | `./scripts/train_rsl_rl.sh <task> <robot>`，四任务均有 RSL-RL PPO 入口与 Play 环境 | `logs/rsl_rl/` |
 
 遥操 / Mimic / train-rl 的阶段划分借鉴 i4h-workflow skills，任务与资产仍用本仓 OpenArm/Piper。
 

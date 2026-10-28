@@ -1,22 +1,137 @@
 #!/usr/bin/env bash
-# 使用 Isaac Lab 官方 rsl_rl 训练脚本跑一期任务（Online RL）
+# 四任务 × 双机型的 RSL-RL PPO 训练 / 回放。
+# 训练:
+#   ./scripts/train_rsl_rl.sh pick_place openarm
+#   ./scripts/train_rsl_rl.sh nut_thread piper --max_iterations 100
+# 回放最近一次同名实验（或自己传 --checkpoint）:
+#   ./scripts/play_rsl_rl.sh pick_place openarm --checkpoint logs/rsl_rl/l_infra_pick_place/<run>/model_1499.pt
+#
+# 环境变量:
+#   NUM_ENVS   覆盖并行环境数。软体任务默认用配置里的 8/16，不要一下子开到 64。
+#   MAX_ITERS  覆盖 PPO 迭代次数。不设则用任务配置（pick 1500 / 搬箱与软体 2000 / 拧螺丝 3000）。
+#   HEADLESS=0 打开查看器。默认无头。
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-TASK="${1:-SimRL-Infra-PickPlace-OpenArm-v0}"
-NUM_ENVS="${NUM_ENVS:-64}"
-MAX_ITERS="${MAX_ITERS:-500}"
+SIMRL_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-export PYTHONPATH="$ROOT/simulation_rl_infra:${PYTHONPATH:-}"
+usage() {
+  cat <<EOF
+用法:
+  ./scripts/train_rsl_rl.sh [task] [robot] [额外参数]
+  ./scripts/train_rsl_rl.sh <Gym ID> [额外参数]
+  ./scripts/play_rsl_rl.sh  [task] [robot] [--checkpoint ...]
 
-# 确保任务注册
-python -c "import simulation_rl_infra; simulation_rl_infra.register_tasks(); print('tasks ready')"
+task:  pick_place | bimanual_box | soft_lift | nut_thread
+robot: openarm | piper
+EOF
+}
 
-cd "$ROOT"
-# 直接调用 conda 环境 Python，避免非交互终端下 isaaclab.sh 的 tabs 失败
-python scripts/reinforcement_learning/rsl_rl/train.py \
-  --task "$TASK" \
-  --num_envs "$NUM_ENVS" \
-  --max_iterations "$MAX_ITERS" \
-  --headless \
-  "${@:2}"
+MODE=train
+if [[ "${1:-}" == "--play" ]]; then
+  MODE=play
+  shift
+fi
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+  usage
+  exit 0
+fi
+
+if [[ -z "${ISAACLAB_PATH:-}" ]]; then
+  if [[ -x "$SIMRL_ROOT/../isaaclab.sh" ]]; then
+    ISAACLAB_PATH="$(cd "$SIMRL_ROOT/.." && pwd)"
+  elif [[ -x "$SIMRL_ROOT/../IsaacLab/isaaclab.sh" ]]; then
+    ISAACLAB_PATH="$(cd "$SIMRL_ROOT/../IsaacLab" && pwd)"
+  fi
+fi
+if [[ -z "${ISAACLAB_PATH:-}" || ! -x "$ISAACLAB_PATH/isaaclab.sh" ]]; then
+  echo "未找到 Isaac Lab。请设置 ISAACLAB_PATH。" >&2
+  exit 1
+fi
+# isaaclab.sh 在已激活的 conda/venv 里找 Python。未激活时，用能 import isaaclab 的 conda 环境。
+if [[ -z "${CONDA_PREFIX:-}" && -z "${VIRTUAL_ENV:-}" ]]; then
+  for _py in "${HOME}/miniconda3/envs/"*/bin/python "${HOME}/anaconda3/envs/"*/bin/python; do
+    if [[ -x "${_py}" ]] && "${_py}" -c "import isaaclab" >/dev/null 2>&1; then
+      export CONDA_PREFIX="$(cd "$(dirname "${_py}")/.." && pwd)"
+      export PATH="${CONDA_PREFIX}/bin:${PATH}"
+      echo "[rsl] 使用 ${CONDA_PREFIX}"
+      break
+    fi
+  done
+fi
+export SIMRL_ROOT ISAACLAB_PATH
+
+PY_PATH="$SIMRL_ROOT:$ISAACLAB_PATH/source/isaaclab:$ISAACLAB_PATH/source/isaaclab_tasks:$ISAACLAB_PATH/source/isaaclab_assets:$ISAACLAB_PATH/source/isaaclab_rl"
+export PYTHONPATH="$PY_PATH${PYTHONPATH:+:$PYTHONPATH}"
+
+if [[ $# -eq 0 ]]; then
+  set -- pick_place openarm
+fi
+
+lookup() {
+  case "$1:$2" in
+    pick_place:openarm) echo "SimRL-Infra-PickPlace-OpenArm-v0" ;;
+    pick_place:piper) echo "SimRL-Infra-PickPlace-Piper-v0" ;;
+    bimanual_box:openarm) echo "SimRL-Infra-BimanualBox-OpenArm-v0" ;;
+    bimanual_box:piper) echo "SimRL-Infra-BimanualBox-Piper-v0" ;;
+    soft_lift:openarm) echo "SimRL-Infra-SoftLift-OpenArm-v0" ;;
+    soft_lift:piper) echo "SimRL-Infra-SoftLift-Piper-v0" ;;
+    nut_thread:openarm) echo "SimRL-Infra-NutThread-OpenArm-v0" ;;
+    nut_thread:piper) echo "SimRL-Infra-NutThread-Piper-v0" ;;
+    *)
+      echo "未知任务/机型: $1 $2" >&2
+      usage >&2
+      exit 2
+      ;;
+  esac
+}
+
+if [[ "$1" == SimRL-* ]]; then
+  GYM_ID="$1"
+  shift
+else
+  TASK="$1"
+  if [[ $# -ge 2 && "$2" != -* ]]; then
+    ROBOT="$2"
+    shift 2
+  else
+    ROBOT=openarm
+    shift
+  fi
+  GYM_ID="$(lookup "$TASK" "$ROBOT")"
+fi
+
+if [[ "$MODE" == "play" && "$GYM_ID" != *Play* ]]; then
+  GYM_ID="${GYM_ID%-v0}-Play-v0"
+fi
+if [[ "$GYM_ID" == *Piper* ]]; then
+  ROBOT_TAG=piper
+else
+  ROBOT_TAG=openarm
+fi
+
+cd "$SIMRL_ROOT"
+# isaaclab.sh 开头会执行 tabs；非交互终端的 TERM=dumb 会让它直接退出。
+if [[ -z "${TERM:-}" || "$TERM" == "dumb" ]]; then
+  export TERM=xterm
+fi
+cmd=("$ISAACLAB_PATH/isaaclab.sh" -p "$SIMRL_ROOT/scripts/launch_rsl_rl.py" "$MODE" --task "$GYM_ID")
+if [[ "${HEADLESS:-1}" == "1" ]]; then
+  cmd+=(--headless)
+fi
+if [[ -n "${NUM_ENVS:-}" ]]; then
+  cmd+=(--num_envs "$NUM_ENVS")
+fi
+if [[ -n "${MAX_ITERS:-}" && "$MODE" == "train" ]]; then
+  cmd+=(--max_iterations "$MAX_ITERS")
+fi
+if [[ "$MODE" == "train" && " $* " != *" --run_name "* ]]; then
+  cmd+=(--run_name "$ROBOT_TAG")
+fi
+cmd+=("$@")
+
+echo "[rsl] $MODE $GYM_ID"
+echo "[rsl] 日志目录: $SIMRL_ROOT/logs/rsl_rl/"
+if [[ "$GYM_ID" == *SoftLift* && -z "${NUM_ENVS:-}" ]]; then
+  echo "[rsl] 软体任务使用配置里的环境数（OpenArm 16 / Piper 8）。可变形体不要默认开 64 个环境。"
+fi
+exec "${cmd[@]}"

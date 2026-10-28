@@ -18,6 +18,8 @@
 | `../scripts/record_one_video.py` | 单任务录制（物理门禁 + 轨迹落盘） |
 | `../scripts/record_all_videos.sh` | 八路批量录制（支持 `ISAACLAB_PATH`） |
 | `../scripts/teleop_demo.py` | 键盘遥操采集 |
+| `../scripts/train_rsl_rl.sh` | 四任务 RSL-RL PPO 训练 |
+| `../scripts/play_rsl_rl.sh` | RSL-RL checkpoint 回放 |
 | `../scripts/convert_piper_usd.py` | Piper dual URDF→USD 重导 |
 
 参考视觉：`assets/reference/juyue/pick and place.mp4`、`assets/reference/juyue/bimanual_box_piper.mp4`、`assets/demos/videos/nut_thread_franka_factory.mp4`。

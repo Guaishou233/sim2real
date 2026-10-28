@@ -2,17 +2,7 @@
 
 from __future__ import annotations
 
-from isaaclab.managers import ObservationTermCfg as ObsTerm
-from isaaclab.managers import RewardTermCfg as RewTerm
-from isaaclab.managers import TerminationTermCfg as DoneTerm
-from isaaclab.managers import ActionTermCfg as ActionTerm
 from isaaclab.utils import configclass
-from isaaclab_tasks.manager_based.manipulation.reach.config.openarm.bimanual.joint_pos_env_cfg import (
-    OpenArmReachEnvCfg,
-)
-from isaaclab_tasks.manager_based.manipulation.reach.config.openarm.bimanual.reach_openarm_bi_env_cfg import (
-    ActionsCfg as ReachActionsCfg,
-)
 
 import isaaclab.sim as sim_utils
 from isaaclab.assets import AssetBaseCfg
@@ -27,27 +17,19 @@ from simulation_rl_infra.assets.objects import (
     make_nut_target,
 )
 from simulation_rl_infra.robots.piper_cfg import PIPER_BI_HIGH_PD_CFG
-from simulation_rl_infra.tasks import mdp as l_mdp
-from simulation_rl_infra.tasks.common.bimanual import apply_piper_bi_actions, disable_command_debug_vis
+from simulation_rl_infra.tasks.common.bimanual import apply_piper_bi_actions
+from simulation_rl_infra.tasks.common.tabletop_env_cfg import BimanualTabletopEnvCfg
+from simulation_rl_infra.tasks.rl_setup import apply_task_rl
 
 
 @configclass
-class PiperNutActionsCfg(ReachActionsCfg):
-    left_arm_action: ActionTerm = None  # type: ignore
-    right_arm_action: ActionTerm = None  # type: ignore
-    left_gripper_action: ActionTerm = None  # type: ignore
-    right_gripper_action: ActionTerm = None  # type: ignore
-
-
-@configclass
-class PiperNutAlignEnvCfg(OpenArmReachEnvCfg):
+class PiperNutAlignEnvCfg(BimanualTabletopEnvCfg):
     task_name: str = "nut_thread"
     robot_asset_id: str = "piper_bi"
     default_instruction: str = (
         "Factory-style nut thread: hold the M16 nut in the left gripper (Piper reach), align to the bolt tip, "
         "then press and rotate to engage the first threads."
     )
-    actions: PiperNutActionsCfg = PiperNutActionsCfg()
 
     def __post_init__(self):
         super().__post_init__()
@@ -56,7 +38,6 @@ class PiperNutAlignEnvCfg(OpenArmReachEnvCfg):
         self.scene.env_spacing = 2.5
         self.episode_length_s = 18.0
         apply_piper_bi_actions(self)
-        disable_command_debug_vis(self)
         # M16 对边 24 mm。指腹几乎在关节原点上，±12.5 mm 是 25 mm 间隙：
         # 贴住对边，又不会嵌进螺母，避免移动时穿模把螺母弹出指缝。
         _nut_w = 0.0125
@@ -106,18 +87,9 @@ class PiperNutAlignEnvCfg(OpenArmReachEnvCfg):
         self.scene.object.init_state.rot = (1.0, 0.0, 0.0, 0.0)
         if hasattr(self.scene, "bolt_head"):
             self.scene.bolt_head = None  # type: ignore
-        self.observations.policy.object_position = ObsTerm(func=l_mdp.object_position_in_robot_root_frame)
-        self.rewards.align = RewTerm(
-            func=l_mdp.ee_object_distance_reward,
-            params={"std": 0.08, "ee_body": "left_link6"},
-            weight=6.0,
-        )
-        self.terminations.success = DoneTerm(
-            func=l_mdp.nut_align_success,
-            params={"right_body": "left_link6", "distance_threshold": 0.08, "nut_to_bolt_threshold": 0.05},
-        )
         if hasattr(self.events, "reset_object_position"):
             self.events.reset_object_position = None  # type: ignore
+        apply_task_rl(self, task="nut_thread", robot="piper")
 
 
 @configclass

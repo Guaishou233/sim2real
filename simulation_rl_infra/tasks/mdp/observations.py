@@ -57,3 +57,68 @@ def language_instruction(env: ManagerBasedRLEnv, default: str = "pick the cube a
 def image_rgb(env: ManagerBasedRLEnv, sensor_cfg: SceneEntityCfg = SceneEntityCfg("front_camera")) -> torch.Tensor:
     sensor = env.scene[sensor_cfg.name]
     return sensor.data.output["rgb"][..., :3]
+
+
+def _body_world(robot, name_substr: str) -> torch.Tensor:
+    ids = [i for i, name in enumerate(robot.body_names) if name_substr in name]
+    if not ids:
+        raise ValueError(f"Body containing {name_substr!r} not found in {robot.body_names}")
+    return robot.data.body_pos_w[:, ids[0], :]
+
+
+def body_position_in_robot_root(env: ManagerBasedRLEnv, body_name: str) -> torch.Tensor:
+    """末端在机器人根坐标系下的位置。"""
+    robot = env.scene["robot"]
+    pos_b, _ = subtract_frame_transforms(robot.data.root_pos_w, robot.data.root_quat_w, _body_world(robot, body_name))
+    return pos_b
+
+
+def gripper_joint_pos(env: ManagerBasedRLEnv, joint_names: list[str]) -> torch.Tensor:
+    from simulation_rl_infra.tasks.mdp.joints import match_joint_ids
+
+    robot = env.scene["robot"]
+    ids = match_joint_ids(list(robot.joint_names), list(joint_names))
+    return robot.data.joint_pos[:, ids]
+
+
+def goal_position_in_robot_root(
+    env: ManagerBasedRLEnv, goal_x: float, goal_y: float, goal_z: float
+) -> torch.Tensor:
+    """环境坐标系下的固定目标点，转到机器人根坐标系。"""
+    robot = env.scene["robot"]
+    goal_w = env.scene.env_origins.clone()
+    goal_w[:, 0] = goal_w[:, 0] + goal_x
+    goal_w[:, 1] = goal_w[:, 1] + goal_y
+    goal_w[:, 2] = goal_w[:, 2] + goal_z
+    pos_b, _ = subtract_frame_transforms(robot.data.root_pos_w, robot.data.root_quat_w, goal_w)
+    return pos_b
+
+
+def object_quat_w(
+    env: ManagerBasedRLEnv, object_cfg: SceneEntityCfg = SceneEntityCfg("object")
+) -> torch.Tensor:
+    return env.scene[object_cfg.name].data.root_quat_w
+
+
+def bolt_tip_in_robot_root(env: ManagerBasedRLEnv, bolt_name: str = "bolt") -> torch.Tensor:
+    from simulation_rl_infra.assets.objects import BOLT_TIP_OFFSET_Z
+
+    robot = env.scene["robot"]
+    tip = env.scene[bolt_name].data.root_pos_w[:, :3].clone()
+    tip[:, 2] = tip[:, 2] + BOLT_TIP_OFFSET_Z
+    pos_b, _ = subtract_frame_transforms(robot.data.root_pos_w, robot.data.root_quat_w, tip)
+    return pos_b
+
+
+def nut_insertion_goal_in_robot_root(env: ManagerBasedRLEnv, bolt_name: str = "bolt") -> torch.Tensor:
+    from simulation_rl_infra.assets.objects import (
+        BOLT_THREAD_PITCH,
+        BOLT_TIP_OFFSET_Z,
+        NUT_THREAD_SUCCESS_PITCHES,
+    )
+
+    robot = env.scene["robot"]
+    goal = env.scene[bolt_name].data.root_pos_w[:, :3].clone()
+    goal[:, 2] = goal[:, 2] + BOLT_TIP_OFFSET_Z - NUT_THREAD_SUCCESS_PITCHES * BOLT_THREAD_PITCH
+    pos_b, _ = subtract_frame_transforms(robot.data.root_pos_w, robot.data.root_quat_w, goal)
+    return pos_b

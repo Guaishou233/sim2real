@@ -3,42 +3,24 @@
 from __future__ import annotations
 
 from isaaclab.managers import EventTermCfg as EventTerm
-from isaaclab.managers import ObservationTermCfg as ObsTerm
-from isaaclab.managers import RewardTermCfg as RewTerm
 from isaaclab.managers import SceneEntityCfg
-from isaaclab.managers import TerminationTermCfg as DoneTerm
-from isaaclab.managers import ActionTermCfg as ActionTerm
 from isaaclab.utils import configclass
 from isaaclab_assets.robots.openarm import OPENARM_BI_HIGH_PD_CFG
-from isaaclab_tasks.manager_based.manipulation.reach.config.openarm.bimanual.joint_pos_env_cfg import (
-    OpenArmReachEnvCfg,
-)
-from isaaclab_tasks.manager_based.manipulation.reach.config.openarm.bimanual.reach_openarm_bi_env_cfg import (
-    ActionsCfg as ReachActionsCfg,
-)
 import isaaclab.envs.mdp as base_mdp
 
 from simulation_rl_infra.assets.objects import make_soft_bag
-from simulation_rl_infra.tasks import mdp as l_mdp
-from simulation_rl_infra.tasks.common.bimanual import apply_openarm_bi_actions, disable_command_debug_vis
+from simulation_rl_infra.tasks.common.bimanual import apply_openarm_bi_actions
+from simulation_rl_infra.tasks.common.tabletop_env_cfg import BimanualTabletopEnvCfg
+from simulation_rl_infra.tasks.rl_setup import apply_task_rl
 
 
 @configclass
-class SoftLiftActionsCfg(ReachActionsCfg):
-    left_arm_action: ActionTerm = None  # type: ignore
-    right_arm_action: ActionTerm = None  # type: ignore
-    left_gripper_action: ActionTerm = None  # type: ignore
-    right_gripper_action: ActionTerm = None  # type: ignore
-
-
-@configclass
-class OpenArmSoftLiftEnvCfg(OpenArmReachEnvCfg):
+class OpenArmSoftLiftEnvCfg(BimanualTabletopEnvCfg):
     """双臂协同抓取可变形软包装袋并抬升。"""
 
     task_name: str = "soft_lift"
     robot_asset_id: str = "openarm_bi"
     default_instruction: str = "Use both arms to grasp the soft packaging bag and lift it carefully."
-    actions: SoftLiftActionsCfg = SoftLiftActionsCfg()
 
     def __post_init__(self):
         super().__post_init__()
@@ -49,17 +31,8 @@ class OpenArmSoftLiftEnvCfg(OpenArmReachEnvCfg):
         # deformable 不支持 replicate physics
         self.scene.replicate_physics = False
         apply_openarm_bi_actions(self)
-        disable_command_debug_vis(self)
 
         self.scene.object = make_soft_bag()
-        self.observations.policy.object_position = ObsTerm(func=l_mdp.object_position_in_robot_root_frame)
-        self.rewards.dual_grasp = RewTerm(
-            func=l_mdp.dual_grasp_proxy,
-            params={"left_body": "openarm_left_hand", "right_body": "openarm_right_hand", "reach_threshold": 0.18},
-            weight=6.0,
-        )
-        self.rewards.bag_lift = RewTerm(func=l_mdp.object_is_lifted, params={"minimal_height": 0.28}, weight=14.0)
-        self.terminations.success = DoneTerm(func=l_mdp.object_lifted, params={"minimal_height": 0.30})
         self.events.reset_object_position = EventTerm(
             func=base_mdp.reset_nodal_state_uniform,
             mode="reset",
@@ -69,6 +42,7 @@ class OpenArmSoftLiftEnvCfg(OpenArmReachEnvCfg):
                 "asset_cfg": SceneEntityCfg("object"),
             },
         )
+        apply_task_rl(self, task="soft_lift", robot="openarm")
 
 
 @configclass

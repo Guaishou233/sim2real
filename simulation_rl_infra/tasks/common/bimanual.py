@@ -7,7 +7,6 @@ from isaaclab.managers import ObservationTermCfg as ObsTerm
 from isaaclab.managers import RewardTermCfg as RewTerm
 from isaaclab.managers import SceneEntityCfg
 from isaaclab.sim.spawners.from_files.from_files_cfg import GroundPlaneCfg
-import isaaclab_tasks.manager_based.manipulation.reach.mdp as reach_mdp
 
 from simulation_rl_infra.tasks import mdp as l_mdp
 
@@ -117,32 +116,36 @@ def disable_command_debug_vis(cfg) -> None:
                 pass
 
 
-def _override_reach_obs(cfg, left_joints: list[str], right_joints: list[str]) -> None:
+def _bind_arm_observations(cfg, left_joints: list[str], right_joints: list[str]) -> None:
     cfg.observations.policy.left_joint_pos = ObsTerm(
-        func=reach_mdp.joint_pos_rel,
+        func=l_mdp.joint_pos_rel,
         params={"asset_cfg": SceneEntityCfg("robot", joint_names=left_joints)},
+        noise=cfg.observations.policy.left_joint_pos.noise,
     )
     cfg.observations.policy.right_joint_pos = ObsTerm(
-        func=reach_mdp.joint_pos_rel,
+        func=l_mdp.joint_pos_rel,
         params={"asset_cfg": SceneEntityCfg("robot", joint_names=right_joints)},
+        noise=cfg.observations.policy.right_joint_pos.noise,
     )
     cfg.observations.policy.left_joint_vel = ObsTerm(
-        func=reach_mdp.joint_vel_rel,
+        func=l_mdp.joint_vel_rel,
         params={"asset_cfg": SceneEntityCfg("robot", joint_names=left_joints)},
+        noise=cfg.observations.policy.left_joint_vel.noise,
     )
     cfg.observations.policy.right_joint_vel = ObsTerm(
-        func=reach_mdp.joint_vel_rel,
+        func=l_mdp.joint_vel_rel,
         params={"asset_cfg": SceneEntityCfg("robot", joint_names=right_joints)},
+        noise=cfg.observations.policy.right_joint_vel.noise,
     )
     if hasattr(cfg.rewards, "left_joint_vel"):
         cfg.rewards.left_joint_vel = RewTerm(
-            func=reach_mdp.joint_vel_l2,
+            func=l_mdp.joint_vel_l2,
             weight=-0.0001,
             params={"asset_cfg": SceneEntityCfg("robot", joint_names=left_joints)},
         )
     if hasattr(cfg.rewards, "right_joint_vel"):
         cfg.rewards.right_joint_vel = RewTerm(
-            func=reach_mdp.joint_vel_l2,
+            func=l_mdp.joint_vel_l2,
             weight=-0.0001,
             params={"asset_cfg": SceneEntityCfg("robot", joint_names=right_joints)},
         )
@@ -182,19 +185,7 @@ def apply_openarm_bi_actions(
         if hasattr(cfg.commands, "right_ee_pose"):
             cfg.commands.right_ee_pose.body_name = right_ee
             cfg.commands.right_ee_pose.debug_vis = False
-    _override_reach_obs(cfg, left, right)
-    for attr in (
-        "left_end_effector_position_tracking",
-        "left_end_effector_position_tracking_fine_grained",
-        "left_end_effector_orientation_tracking",
-        "right_end_effector_position_tracking",
-        "right_end_effector_position_tracking_fine_grained",
-        "right_end_effector_orientation_tracking",
-    ):
-        term = getattr(cfg.rewards, attr, None)
-        if term is not None and "asset_cfg" in getattr(term, "params", {}):
-            side = left_ee if "left" in attr else right_ee
-            term.params["asset_cfg"] = SceneEntityCfg("robot", body_names=[side])
+    _bind_arm_observations(cfg, left, right)
 
 
 def apply_piper_bi_actions(cfg, *, left_ee: str = "left_link6", right_ee: str = "right_link6") -> None:
@@ -225,16 +216,4 @@ def apply_piper_bi_actions(cfg, *, left_ee: str = "left_link6", right_ee: str = 
         if hasattr(cfg.commands, "right_ee_pose"):
             cfg.commands.right_ee_pose.body_name = right_ee
             cfg.commands.right_ee_pose.debug_vis = False
-    _override_reach_obs(cfg, left, right)
-    for attr in (
-        "left_end_effector_position_tracking",
-        "left_end_effector_position_tracking_fine_grained",
-        "left_end_effector_orientation_tracking",
-        "right_end_effector_position_tracking",
-        "right_end_effector_position_tracking_fine_grained",
-        "right_end_effector_orientation_tracking",
-    ):
-        term = getattr(cfg.rewards, attr, None)
-        if term is not None and "asset_cfg" in getattr(term, "params", {}):
-            side = left_ee if "left" in attr else right_ee
-            term.params["asset_cfg"] = SceneEntityCfg("robot", body_names=[side])
+    _bind_arm_observations(cfg, left, right)

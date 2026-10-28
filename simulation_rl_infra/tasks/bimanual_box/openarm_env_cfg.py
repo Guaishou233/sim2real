@@ -3,19 +3,9 @@
 from __future__ import annotations
 
 from isaaclab.managers import EventTermCfg as EventTerm
-from isaaclab.managers import ObservationTermCfg as ObsTerm
-from isaaclab.managers import RewardTermCfg as RewTerm
 from isaaclab.managers import SceneEntityCfg
-from isaaclab.managers import TerminationTermCfg as DoneTerm
-from isaaclab.managers import ActionTermCfg as ActionTerm
 from isaaclab.utils import configclass
 from isaaclab_assets.robots.openarm import OPENARM_BI_HIGH_PD_CFG
-from isaaclab_tasks.manager_based.manipulation.reach.config.openarm.bimanual.joint_pos_env_cfg import (
-    OpenArmReachEnvCfg,
-)
-from isaaclab_tasks.manager_based.manipulation.reach.config.openarm.bimanual.reach_openarm_bi_env_cfg import (
-    ActionsCfg as ReachActionsCfg,
-)
 
 from simulation_rl_infra.assets.objects import (
     OPENARM_BOX_STAND_TOP,
@@ -24,23 +14,16 @@ from simulation_rl_infra.assets.objects import (
 )
 from simulation_rl_infra.planning.openarm_box_arm import home_joint_pos
 from simulation_rl_infra.tasks import mdp as l_mdp
-from simulation_rl_infra.tasks.common.bimanual import apply_openarm_bi_actions, disable_command_debug_vis
+from simulation_rl_infra.tasks.common.bimanual import apply_openarm_bi_actions
+from simulation_rl_infra.tasks.common.tabletop_env_cfg import BimanualTabletopEnvCfg
+from simulation_rl_infra.tasks.rl_setup import apply_task_rl
 
 
 @configclass
-class BimanualBoxActionsCfg(ReachActionsCfg):
-    left_arm_action: ActionTerm = None  # type: ignore
-    right_arm_action: ActionTerm = None  # type: ignore
-    left_gripper_action: ActionTerm = None  # type: ignore
-    right_gripper_action: ActionTerm = None  # type: ignore
-
-
-@configclass
-class OpenArmBimanualBoxEnvCfg(OpenArmReachEnvCfg):
+class OpenArmBimanualBoxEnvCfg(BimanualTabletopEnvCfg):
     task_name: str = "bimanual_box"
     robot_asset_id: str = "openarm_bi"
     default_instruction: str = "Use both OpenArm arms to lift the logistics box and place it at the target."
-    actions: BimanualBoxActionsCfg = BimanualBoxActionsCfg()
 
     def __post_init__(self):
         super().__post_init__()
@@ -61,34 +44,8 @@ class OpenArmBimanualBoxEnvCfg(OpenArmReachEnvCfg):
         self.scene.env_spacing = 3.0
         self.episode_length_s = 28.0
         apply_openarm_bi_actions(self, stand_top_z=OPENARM_BOX_STAND_TOP)
-        disable_command_debug_vis(self)
 
         self.scene.object = make_logistics_box(spec=OPENARM_LOGISTICS_BOX_SPEC)
-        self.observations.policy.object_position = ObsTerm(func=l_mdp.object_position_in_robot_root_frame)
-        self.rewards.dual_grasp = RewTerm(
-            func=l_mdp.dual_grasp_proxy,
-            params={"left_body": "openarm_left_hand", "right_body": "openarm_right_hand"},
-            weight=8.0,
-        )
-        self.rewards.height_align = RewTerm(
-            func=l_mdp.bimanual_height_alignment,
-            params={"left_body": "openarm_left_hand", "right_body": "openarm_right_hand"},
-            weight=2.0,
-        )
-        self.rewards.box_lift = RewTerm(func=l_mdp.object_is_lifted, params={"minimal_height": 0.46}, weight=12.0)
-        self.rewards.tilt_penalty = RewTerm(func=l_mdp.box_tilt_penalty, weight=-2.0)
-        self.terminations.success = DoneTerm(
-            func=l_mdp.bimanual_box_success,
-            params={
-                "left_body": "openarm_left_hand",
-                "right_body": "openarm_right_hand",
-                "target_height": 0.46,
-                "target_x": OPENARM_LOGISTICS_BOX_SPEC.place_pos[0],
-                "target_y": OPENARM_LOGISTICS_BOX_SPEC.place_pos[1],
-                "xy_threshold": 0.10,
-                "reach_threshold": 0.16,
-            },
-        )
         self.events.reset_object_position = EventTerm(
             func=l_mdp.reset_root_state_uniform,
             mode="reset",
@@ -99,6 +56,7 @@ class OpenArmBimanualBoxEnvCfg(OpenArmReachEnvCfg):
                 "asset_cfg": SceneEntityCfg("object"),
             },
         )
+        apply_task_rl(self, task="bimanual_box", robot="openarm")
 
 
 @configclass

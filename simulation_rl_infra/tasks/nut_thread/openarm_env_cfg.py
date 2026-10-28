@@ -2,20 +2,8 @@
 
 from __future__ import annotations
 
-from isaaclab.managers import EventTermCfg as EventTerm
-from isaaclab.managers import ObservationTermCfg as ObsTerm
-from isaaclab.managers import RewardTermCfg as RewTerm
-from isaaclab.managers import SceneEntityCfg
-from isaaclab.managers import TerminationTermCfg as DoneTerm
-from isaaclab.managers import ActionTermCfg as ActionTerm
 from isaaclab.utils import configclass
 from isaaclab_assets.robots.openarm import OPENARM_BI_HIGH_PD_CFG
-from isaaclab_tasks.manager_based.manipulation.reach.config.openarm.bimanual.joint_pos_env_cfg import (
-    OpenArmReachEnvCfg,
-)
-from isaaclab_tasks.manager_based.manipulation.reach.config.openarm.bimanual.reach_openarm_bi_env_cfg import (
-    ActionsCfg as ReachActionsCfg,
-)
 
 import isaaclab.sim as sim_utils
 from isaaclab.assets import AssetBaseCfg
@@ -30,27 +18,19 @@ from simulation_rl_infra.assets.objects import (
     make_nut_target,
 )
 from simulation_rl_infra.planning.openarm_nut_arm import home_joint_pos
-from simulation_rl_infra.tasks import mdp as l_mdp
-from simulation_rl_infra.tasks.common.bimanual import apply_openarm_bi_actions, disable_command_debug_vis
+from simulation_rl_infra.tasks.common.bimanual import apply_openarm_bi_actions
+from simulation_rl_infra.tasks.common.tabletop_env_cfg import BimanualTabletopEnvCfg
+from simulation_rl_infra.tasks.rl_setup import apply_task_rl
 
 
 @configclass
-class NutThreadActionsCfg(ReachActionsCfg):
-    left_arm_action: ActionTerm = None  # type: ignore
-    right_arm_action: ActionTerm = None  # type: ignore
-    left_gripper_action: ActionTerm = None  # type: ignore
-    right_gripper_action: ActionTerm = None  # type: ignore
-
-
-@configclass
-class OpenArmNutThreadEnvCfg(OpenArmReachEnvCfg):
+class OpenArmNutThreadEnvCfg(BimanualTabletopEnvCfg):
     task_name: str = "nut_thread"
     robot_asset_id: str = "openarm_bi"
     default_instruction: str = (
         "Factory-style nut thread: hold the M16 nut in the right gripper, align to the bolt tip, "
         "then press and rotate to engage the first threads."
     )
-    actions: NutThreadActionsCfg = NutThreadActionsCfg()
 
     def __post_init__(self):
         super().__post_init__()
@@ -69,7 +49,6 @@ class OpenArmNutThreadEnvCfg(OpenArmReachEnvCfg):
         self.scene.env_spacing = 2.5
         self.episode_length_s = 18.0
         apply_openarm_bi_actions(self)
-        disable_command_debug_vis(self)
         # M16 对边 24 mm。指关节 13 mm 时两指腹间距约 24 mm。
         _nut_w = 0.013
         self.actions.left_gripper_action.close_command_expr = {"openarm_left_finger_joint.*": _nut_w}
@@ -111,19 +90,10 @@ class OpenArmNutThreadEnvCfg(OpenArmReachEnvCfg):
         self.scene.object.init_state.rot = (1.0, 0.0, 0.0, 0.0)
         if hasattr(self.scene, "bolt_head"):
             self.scene.bolt_head = None  # type: ignore
-        self.observations.policy.object_position = ObsTerm(func=l_mdp.object_position_in_robot_root_frame)
-        self.rewards.align = RewTerm(
-            func=l_mdp.ee_object_distance_reward,
-            params={"std": 0.08, "ee_body": "openarm_right_hand"},
-            weight=6.0,
-        )
-        self.terminations.success = DoneTerm(
-            func=l_mdp.nut_align_success,
-            params={"right_body": "openarm_right_hand", "distance_threshold": 0.12, "nut_to_bolt_threshold": 0.05},
-        )
         # 螺母由脚本按 Factory held 逻辑放置，关闭随机重置以免打乱夹持
         if hasattr(self.events, "reset_object_position"):
             self.events.reset_object_position = None  # type: ignore
+        apply_task_rl(self, task="nut_thread", robot="openarm")
 
 
 @configclass
