@@ -91,9 +91,24 @@ Piper 变体：`rlinf/configs/env/*_piper.yaml`
 
 ## Online RL（RSL-RL）
 
+四个任务、两台机器人都可以直接开训。观测是关节、末端、夹爪和物体状态；奖励对齐各自的成功条件。日志写在 `logs/rsl_rl/<experiment>/<时间>_<robot>/`。
+
 ```bash
-./scripts/train_rsl_rl.sh SimRL-Infra-PickPlace-OpenArm-v0
+# task: pick_place | bimanual_box | soft_lift | nut_thread
+# robot: openarm | piper
+./scripts/train_rsl_rl.sh pick_place openarm
+./scripts/train_rsl_rl.sh bimanual_box piper
+./scripts/train_rsl_rl.sh soft_lift openarm
+./scripts/train_rsl_rl.sh nut_thread piper
+
+# 软体默认 8/16 个环境。其它任务可加大并行数、缩短试跑：
+NUM_ENVS=64 MAX_ITERS=20 ./scripts/train_rsl_rl.sh pick_place openarm
+
+# 回放。HEADLESS=0 打开查看器。
+./scripts/play_rsl_rl.sh pick_place openarm --checkpoint logs/rsl_rl/l_infra_pick_place/<run>_openarm/model_1500.pt
 ```
+
+迭代次数默认：抓放 1500，搬箱和软体 2000，拧螺丝 3000。PPO 配置在 `simulation_rl_infra/tasks/agents/rsl_rl_ppo_cfg.py`。
 
 ## RLinf 接入
 
