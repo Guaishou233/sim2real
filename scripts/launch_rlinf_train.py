@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""注册业务环境后启动 RLinf embodied 训练。参数原样交给 Hydra。"""
+
+from __future__ import annotations
+
+import importlib.util
+import os
+import sys
+from pathlib import Path
+
+
+def _split_hydra_args(argv: list[str]) -> tuple[Path, str, list[str]]:
+    config_path = None
+    config_name = None
+    overrides: list[str] = []
+    index = 0
+    while index < len(argv):
+        item = argv[index]
+        if item == "--dry-run":
+            index += 1
+            continue
+        if item == "--config-path":
+            config_path = Path(argv[index + 1])
+            index += 2
+            continue
+        if item.startswith("--config-path="):
+            config_path = Path(item.split("=", 1)[1])
+            index += 1
+            continue
+        if item == "--config-name":
+            config_name = argv[index + 1]
+            index += 2
+            continue
+        if item.startswith("--config-name="):
+            config_name = item.split("=", 1)[1]
+            index += 1
+            continue
+        overrides.append(item)
+        index += 1
+    if config_path is None or config_name is None:
+        raise RuntimeError("dry-run 需要 --config-path 和 --config-name")
+    return config_path, config_name, overrides
+
+
+def dry_run(argv: list[str]) -> None:
+    """拼好 Hydra 配置，构建策略，并走一次 PPO loss。不启动 Ray 或 Isaac。"""
+    from hydra import compose, initialize_config_dir
+    from hydra.core.global_hydra import GlobalHydra
+    from omegaconf import OmegaConf, open_dict
+    from rlinf.config import EMBODIED_MODEL, SupportedModel
+    from rlinf.models import get_model
+
+    from simulation_rl_infra.rlinf.models.policy import exercise_ppo
+
+    config_path, config_name, overrides = _split_hydra_args(argv)
+    GlobalHydra.instance().clear()
+    with initialize_config_dir(config_dir=str(config_path), version_base="1.1"):
+        cfg = compose(config_name=config_name, overrides=overrides)
+    model_type = str(cfg.actor.model.model_type)
+    if SupportedModel(model_type) not in EMBODIED_MODEL:
+        raise RuntimeError(f"{model_type} 没有注册进 RLinf embodied 模型")
+    steps = int(cfg.env.train.max_steps_per_rollout_epoch)
+    chunks = int(cfg.actor.model.num_action_chunks)
+    if steps % chunks != 0:
+        raise RuntimeError(f"max_steps_per_rollout_epoch={steps} 不能被 num_action_chunks={chunks} 整除")
+    decisions = steps // chunks
+    rollout = int(cfg.env.train.total_num_envs) * decisions
+    if rollout % int(cfg.actor.global_batch_size) != 0:
+        raise RuntimeError(
+            f"rollout 样本数 {rollout} 不能被 global_batch_size={cfg.actor.global_batch_size} 整除"
+        )
+
+    model_cfg = OmegaConf.create(OmegaConf.to_container(cfg.actor.model, resolve=True))
+    with open_dict(model_cfg):
+        model_cfg.load_to_device = False
+    model = get_model(model_cfg)
+    loss = exercise_ppo(
+        model,
+        logprob_type=str(cfg.algorithm.logprob_type),
+        reward_type=str(cfg.algorithm.reward_type),
+        action_dim=int(cfg.actor.model.action_dim),
+    )
+    cameras = bool(cfg.env.train.get("enable_cameras", True))
+    kind = getattr(model, "kind", model_type)
+    print(
+        f"[rlinf] dry-run ok model={model_type} kind={kind} "
+        f"env={cfg.env.train.init_params.id} cameras={cameras} "
+        f"steps={steps} chunk={chunks} loss={loss:.6f}"
+    )
+
+
+def main() -> None:
+    root = Path(os.environ["SIMRL_ROOT"])
+    rlinf = Path(os.environ["RLINF_DIR"])
+    sys.path.insert(0, str(root))
+    sys.path.insert(0, str(rlinf))
+    os.environ.setdefault("RLINF_EXT_MODULE", "simulation_rl_infra.rlinf.extension")
+
+    from simulation_rl_infra.rlinf.extension import register
+
+    registered = register()
+    if "SimRL-Infra-PickPlace-OpenArm-v0" not in registered:
+        raise RuntimeError("business env was not registered into RLinf")
+
+    if "--dry-run" in sys.argv:
+        dry_run(sys.argv[1:])
+        return
+
+    train_py = rlinf / "examples" / "embodiment" / "train_embodied_agent.py"
+    if not train_py.is_file():
+        raise FileNotFoundError(f"RLinf train entry not found: {train_py}")
+    sys.argv = [str(train_py), *sys.argv[1:]]
+    spec = importlib.util.spec_from_file_location("train_embodied_agent", train_py)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"cannot load {train_py}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.main()
+
+
+if __name__ == "__main__":
+    main()

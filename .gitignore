@@ -9,6 +9,7 @@ dist/
 build/
 *.usd.bak
 assets/robots/piper/_backup_usd/
+assets/robots/piper/data_sft/
 # 允许演示与参考资产入库；运行产物仍忽略
 !assets/demos/
 !assets/reference/

@@ -66,6 +66,72 @@ class ReservedVLAPolicyAdapter(PolicyAdapter):
         )
 
 
+class VisionChunkPolicyAdapter(PolicyAdapter):
+    """加载 VA 或 VAL 权重，按统一接口返回 7 维动作块。"""
+
+    def __init__(self, kind: str = "val", chunk_size: int = 4) -> None:
+        from simulation_rl_infra.rlinf.models.policy import normalize_kind
+
+        self.kind = normalize_kind(kind)
+        self.name = self.kind
+        self.supports_vla = self.kind == "val"
+        self.chunk_size = chunk_size
+        self._model = None
+
+    def load_checkpoint(self, path: str) -> None:
+        from simulation_rl_infra.rlinf.models.policy import load_policy
+
+        self._model = load_policy(path, kind=self.kind)
+        self.chunk_size = self._model.num_action_chunks
+
+    def predict(
+        self,
+        images: Mapping[str, Any],
+        proprioception: Mapping[str, Any] | Sequence[float] | np.ndarray,
+        instruction: str = "",
+        **kwargs: Any,
+    ) -> ActionChunk:
+        if self._model is None:
+            raise RuntimeError(f"{self.kind} checkpoint is not loaded")
+        state = _proprio_vector(proprioception)
+        actions = self._model.act_numpy(images, state, instruction)
+        return ActionChunk(actions=actions)
+
+
+class VAPolicyAdapter(VisionChunkPolicyAdapter):
+    """视觉-动作策略：不使用语言。"""
+
+    def __init__(self, chunk_size: int = 4, **kwargs: Any) -> None:
+        super().__init__("va", chunk_size=chunk_size)
+
+
+class VALPolicyAdapter(VisionChunkPolicyAdapter):
+    """视觉-动作-语言策略。kind=vla 与 val 相同。"""
+
+    def __init__(self, chunk_size: int = 4, **kwargs: Any) -> None:
+        super().__init__(kwargs.get("kind", "val"), chunk_size=chunk_size)
+
+
+def _proprio_vector(proprioception: Mapping[str, Any] | Sequence[float] | np.ndarray) -> np.ndarray:
+    if isinstance(proprioception, Mapping):
+        if "states" in proprioception:
+            vector = np.asarray(proprioception["states"], dtype=np.float32).reshape(-1)
+        else:
+            parts = [
+                np.asarray(proprioception[key], dtype=np.float32).reshape(-1)
+                for key in ("eef_pos", "eef_axis_angle", "gripper")
+                if key in proprioception
+            ]
+            if not parts:
+                raise ValueError("proprioception mapping needs states or eef_pos/eef_axis_angle/gripper")
+            vector = np.concatenate(parts)
+    else:
+        vector = np.asarray(proprioception, dtype=np.float32).reshape(-1)
+    if vector.shape[0] < 7:
+        raise ValueError(f"proprioception must have at least 7 values, got {vector.shape[0]}")
+    return vector[:7]
+
+
 class DummyPolicy(PolicyAdapter):
     """零动作 / 随机噪声策略，用于链路冒烟与接口联调。"""
 

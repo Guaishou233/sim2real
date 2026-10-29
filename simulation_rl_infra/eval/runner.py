@@ -54,4 +54,9 @@ def build_policy(kind: str = "dummy", **kwargs: Any) -> PolicyAdapter:
         from simulation_rl_infra.policy.adapter import ReservedVLAPolicyAdapter
 
         return ReservedVLAPolicyAdapter(**kwargs)
+    if kind in {"va", "val", "vla"}:
+        from simulation_rl_infra.policy.adapter import VALPolicyAdapter, VAPolicyAdapter
+
+        adapter_cls = VAPolicyAdapter if kind == "va" else VALPolicyAdapter
+        return adapter_cls(**kwargs)
     raise ValueError(f"Unknown policy kind: {kind}")

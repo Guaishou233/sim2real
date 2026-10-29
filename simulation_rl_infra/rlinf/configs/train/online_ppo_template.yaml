@@ -35,8 +35,12 @@ algorithm:
   gae_lambda: 0.95
   clip_ratio_high: 0.2
   clip_ratio_low: 0.2
-  # VA/VLA 一期不加载；使用 RLinf actor 占位或后续接入
-  # model_name: reserved
+  # 可训练入口：
+  #   ./scripts/train_rlinf.sh mlp pick_place piper
+  #   ./scripts/train_rlinf.sh va pick_place piper
+  #   ./scripts/train_rlinf.sh val pick_place piper
+  # GR00T 仍需本地 checkpoint：
+  #   MODEL_PATH=/path/to/gr00t-checkpoint ./scripts/train_rlinf.sh gr00t pick_place openarm
 
 env:
   group_name: "EnvGroup"

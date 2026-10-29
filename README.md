@@ -20,7 +20,7 @@
 | Robot Asset Adapter | ✅ | OpenArm Bi / Piper-X Bi（本地 `assets/robots/piper`） |
 | 脚本演示策略 | ✅ | `ScriptedBimanualDemo` 可完成四任务 |
 | 统一 Obs / Action | ✅ | 7D Action Chunk；VLA 主接口冻结 |
-| Policy Adapter | ✅ 预留 | `ReservedVLAPolicyAdapter` |
+| Policy Adapter | ✅ | VA / VAL 可加载权重；RLinf 里按 PPO 训练 |
 | Online RL | ✅ | RSL-RL + RLinf 适配/配置 |
 | 评测 / 轨迹 / 视频 | ✅ | 4 任务 × 2 机型；成品见 `assets/demos/videos/` |
 
@@ -118,6 +118,19 @@ export RLINF_EXT_MODULE=simulation_rl_infra.rlinf.extension
 python -c "from simulation_rl_infra.rlinf import register; print(register())"
 ```
 
+PPO 走同一套业务环境。训练解释器自动选用已经安装当前 `ISAACLAB_PATH` 和 isaacsim 的环境，不使用缺少仿真器的 RLinf `.venv`。需要指定时设置 `ISAACLAB_PYTHON`。资源紧的时候先用 RLinf 自带 MLP 确认 rollout 和 actor 更新，再切到 VA / VAL。MLP 只读 7 维末端状态，不开相机。VA 读主相机、腕相机和本体状态；VAL 再读任务指令。`vla` 与 `val` 是同一个模型。日志在 `outputs/rlinf/`。
+
+```bash
+# 不启动 Isaac，只检查配置并做一次 PPO 反传
+./scripts/train_rlinf.sh mlp pick_place piper --dry-run
+./scripts/train_rlinf.sh va pick_place piper --dry-run
+
+# 单环境短跑。NUM_ENVS、MAX_EPOCHS、MAX_STEPS 可加大。
+./scripts/train_rlinf.sh mlp pick_place piper
+./scripts/train_rlinf.sh va pick_place piper
+./scripts/train_rlinf.sh val pick_place piper
+```
+
 ## Agent Skills
 
 已复制到 `.agents/skills/` 与 `skills/`，说明见 [`docs/SKILLS.md`](docs/SKILLS.md)、[`AGENTS.md`](AGENTS.md)。
@@ -131,16 +144,15 @@ python -c "from simulation_rl_infra.rlinf import register; print(register())"
 - **控制**：特权物体位姿 → 路点 → DLS IK → `JointPositionAction`；指尖几何门控闩锁
 - 切换机型只改 Asset Adapter / Gym ID，不改 Policy 主接口
 
-## VA/VLA
+## GR00T 强化学习
 
-一期仅预留：
+单卡 PPO 使用已有的 GR00T checkpoint。未设置 `MODEL_PATH` 时直接报错，不会改用随机初始化的小模型。视觉和语言骨干保持冻结，精度 bf16，只训练 action head，actor 与 rollout 在空闲时卸到 CPU。
 
-```python
-from simulation_rl_infra.policy import ReservedVLAPolicyAdapter
-# action_chunk = policy.predict(images, proprioception, instruction)
+```bash
+MODEL_PATH=/path/to/gr00t-checkpoint ./scripts/train_rlinf.sh gr00t pick_place openarm
 ```
 
-真实 π0 / OpenVLA / GR00T 权重加载留给后续分期。
+上云多卡时改 `component_placement`，并加大 `NUM_ENVS`。
 
 ## 命名迁移
 

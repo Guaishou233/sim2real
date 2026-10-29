@@ -1,5 +1,11 @@
 from .action_bridge import ActionChunkBridge, BIMANUAL_JOINT_ACTION_DIM, HoldJointTeleop
-from .adapter import DummyPolicy, PolicyAdapter, ReservedVLAPolicyAdapter
+from .adapter import (
+    DummyPolicy,
+    PolicyAdapter,
+    ReservedVLAPolicyAdapter,
+    VALPolicyAdapter,
+    VAPolicyAdapter,
+)
 
 __all__ = [
     "ActionChunkBridge",
@@ -9,6 +15,8 @@ __all__ = [
     "PolicyAdapter",
     "ReservedVLAPolicyAdapter",
     "ScriptedBimanualDemo",
+    "VALPolicyAdapter",
+    "VAPolicyAdapter",
     "build_scripted_demo",
 ]
 

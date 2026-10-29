@@ -1,5 +1,6 @@
 env_type: isaaclab
 total_num_envs: 4
+enable_cameras: true
 
 auto_reset: True
 ignore_terminations: False

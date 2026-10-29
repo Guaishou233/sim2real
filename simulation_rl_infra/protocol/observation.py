@@ -42,5 +42,5 @@ class UnifiedObservation:
         }
 
 
-# RLinf Isaac Lab 适配期望的键（与官方 stack_cube 对齐）
-RLINF_OBS_KEYS = ("images", "wrist_images", "states", "task_descriptions")
+# RLinf embodied 观测键。images 与 main_images 是同一张主相机图。
+RLINF_OBS_KEYS = ("main_images", "images", "wrist_images", "states", "task_descriptions")
