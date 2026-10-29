@@ -7,9 +7,8 @@ from isaaclab.managers import SceneEntityCfg
 from isaaclab.utils import configclass
 
 from simulation_rl_infra.assets.objects import PIPER_LOGISTICS_BOX_SPEC, make_logistics_box
-from simulation_rl_infra.robots.piper_cfg import PIPER_BI_HIGH_PD_CFG
+from simulation_rl_infra.robots import install_arm_control, spawn_robot
 from simulation_rl_infra.tasks import mdp as l_mdp
-from simulation_rl_infra.tasks.common.bimanual import apply_piper_bi_actions
 from simulation_rl_infra.tasks.common.tabletop_env_cfg import BimanualTabletopEnvCfg
 from simulation_rl_infra.tasks.rl_setup import apply_task_rl
 
@@ -22,11 +21,11 @@ class PiperBimanualBoxEnvCfg(BimanualTabletopEnvCfg):
 
     def __post_init__(self):
         super().__post_init__()
-        self.scene.robot = PIPER_BI_HIGH_PD_CFG.replace(prim_path="{ENV_REGEX_NS}/Robot")
+        spawn_robot(self, self.robot_asset_id)
         self.scene.num_envs = 32
         self.scene.env_spacing = 3.0
         self.episode_length_s = 24.0
-        apply_piper_bi_actions(self)
+        install_arm_control(self, self.robot_asset_id)
 
         self.scene.object = make_logistics_box(spec=PIPER_LOGISTICS_BOX_SPEC)
         self.events.reset_object_position = EventTerm(

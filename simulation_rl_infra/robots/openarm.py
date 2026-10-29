@@ -49,8 +49,13 @@ def unimanual_config() -> RobotAssetConfig:
             "command_type": "pose",
             "use_relative_mode": True,
             "ik_method": "dls",
+            "scale": 0.25,
             "body_offset": [0.0, 0.0, 0.0],
         },
+        active_side="left",
+        left_arm_joints=[f"openarm_joint{i}" for i in range(1, 8)],
+        left_gripper_expr=["openarm_finger_joint.*"],
+        left_ee_body_name="openarm_hand",
         notes="Isaac Lab 内置 OpenArm 单臂，一期 Pick&Place / Soft 主用机型。",
     )
 
@@ -89,6 +94,32 @@ def bimanual_config() -> RobotAssetConfig:
             "openarm_right_finger_joint.*": 0.0,
         },
         action_scale_limits={"pos": 0.5, "rot": 0.5},
-        ik_or_osc_params={"command_type": "pose", "use_relative_mode": True, "ik_method": "dls"},
+        ik_or_osc_params={
+            "command_type": "pose",
+            "use_relative_mode": True,
+            "ik_method": "dls",
+            "scale": 0.25,
+        },
+        active_side="right",
+        left_arm_joints=[f"openarm_left_joint{i}" for i in range(1, 8)],
+        right_arm_joints=[f"openarm_right_joint{i}" for i in range(1, 8)],
+        left_gripper_expr=["openarm_left_finger_joint.*"],
+        right_gripper_expr=["openarm_right_finger_joint.*"],
+        left_ee_body_name="openarm_left_hand",
+        right_ee_body_name="openarm_right_hand",
         notes="OpenArm 双臂，一期双臂搬箱主用机型。",
     )
+
+
+def unimanual_articulation_cfg(*, high_pd: bool = False):
+    """官方 OpenArm 单臂 ArticulationCfg。物理与 PD 仍由 isaaclab_assets 维护。"""
+    from isaaclab_assets.robots.openarm import OPENARM_UNI_CFG, OPENARM_UNI_HIGH_PD_CFG
+
+    return OPENARM_UNI_HIGH_PD_CFG if high_pd else OPENARM_UNI_CFG
+
+
+def bimanual_articulation_cfg(*, high_pd: bool = False):
+    """官方 OpenArm 双臂 ArticulationCfg。物理与 PD 仍由 isaaclab_assets 维护。"""
+    from isaaclab_assets.robots.openarm import OPENARM_BI_CFG, OPENARM_BI_HIGH_PD_CFG
+
+    return OPENARM_BI_HIGH_PD_CFG if high_pd else OPENARM_BI_CFG

@@ -5,11 +5,10 @@ from __future__ import annotations
 from isaaclab.managers import EventTermCfg as EventTerm
 from isaaclab.managers import SceneEntityCfg
 from isaaclab.utils import configclass
-from isaaclab_assets.robots.openarm import OPENARM_BI_HIGH_PD_CFG
 import isaaclab.envs.mdp as base_mdp
 
 from simulation_rl_infra.assets.objects import make_soft_bag
-from simulation_rl_infra.tasks.common.bimanual import apply_openarm_bi_actions
+from simulation_rl_infra.robots import install_arm_control, spawn_robot
 from simulation_rl_infra.tasks.common.tabletop_env_cfg import BimanualTabletopEnvCfg
 from simulation_rl_infra.tasks.rl_setup import apply_task_rl
 
@@ -24,13 +23,13 @@ class OpenArmSoftLiftEnvCfg(BimanualTabletopEnvCfg):
 
     def __post_init__(self):
         super().__post_init__()
-        self.scene.robot = OPENARM_BI_HIGH_PD_CFG.replace(prim_path="{ENV_REGEX_NS}/Robot")
+        spawn_robot(self, self.robot_asset_id)
         self.scene.num_envs = 16
         self.scene.env_spacing = 2.5
         self.episode_length_s = 18.0
         # deformable 不支持 replicate physics
         self.scene.replicate_physics = False
-        apply_openarm_bi_actions(self)
+        install_arm_control(self, self.robot_asset_id)
 
         self.scene.object = make_soft_bag()
         self.events.reset_object_position = EventTerm(

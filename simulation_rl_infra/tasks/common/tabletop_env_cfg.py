@@ -27,14 +27,14 @@ _LEFT_JOINTS, _RIGHT_JOINTS = openarm_bi_joint_lists()
 
 @configclass
 class BimanualTabletopSceneCfg(InteractiveSceneCfg):
-    """机器人由任务填上。桌面、垫台和灯光由 apply_*_bi_actions 装入。"""
+    """机器人由 spawn_robot 填上。桌面、垫台和灯光由 install_arm_control 装入。"""
 
     robot: object = None
 
 
 @configclass
 class BimanualTabletopActionsCfg:
-    """左右臂关节位置 + 双手夹爪。关节名由 apply_*_bi_actions 按机型填入。"""
+    """左右臂关节位置 + 双手夹爪。关节名由 install_arm_control 按机型填入。"""
 
     left_arm_action: object = None
     right_arm_action: object = None

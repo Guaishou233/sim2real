@@ -43,41 +43,30 @@ class ControlSpec:
         return 14 if self.bimanual else ACTION_DIM
 
 
-def _openarm_side(side: str) -> SideSpec:
-    joints = tuple(f"openarm_{side}_joint{i}" for i in range(1, 8))
-    finger = f"openarm_{side}_finger_joint.*"
+def _side_from_asset(asset, side: str) -> SideSpec:
     return SideSpec(
-        joints=joints,
-        ee=f"openarm_{side}_hand",
-        grip_patterns=(finger,),
-        open_expr=((finger, 0.044),),
-        close_expr=((finger, 0.0),),
-    )
-
-
-def _piper_side(side: str) -> SideSpec:
-    joints = tuple(f"{side}_joint{i}" for i in range(1, 7))
-    return SideSpec(
-        joints=joints,
-        ee=f"{side}_link6",
-        grip_patterns=(f"{side}_joint[7-8]",),
-        open_expr=((f"{side}_joint7", 0.04), (f"{side}_joint8", -0.04)),
-        close_expr=((f"{side}_joint7", 0.0), (f"{side}_joint8", 0.0)),
+        joints=tuple(asset.arm_joints(side)),
+        ee=asset.ee_body(side),
+        grip_patterns=tuple(asset.gripper_expr(side)),
+        open_expr=tuple(asset.gripper_command(side, "open").items()),
+        close_expr=tuple(asset.gripper_command(side, "close").items()),
     )
 
 
 def control_spec(env_id: str) -> ControlSpec:
-    """由 Gym ID 决定机型、主臂和是否双手展开。"""
+    """由 Gym ID 决定机型、主臂和是否双手展开。关节与夹爪来自 Robot Asset Adapter。"""
+    from simulation_rl_infra.robots import get_robot_asset
+
     piper = "Piper" in env_id or "piper" in env_id.lower()
     bimanual = "BimanualBox" in env_id or "SoftLift" in env_id
     robot = "piper" if piper else "openarm"
-    side = _piper_side if piper else _openarm_side
+    asset = get_robot_asset(f"{robot}_bi")
     return ControlSpec(
         robot=robot,
-        active_side="left" if piper else "right",
+        active_side=asset.active_side,
         bimanual=bimanual,
-        left=side("left"),
-        right=side("right"),
+        left=_side_from_asset(asset, "left"),
+        right=_side_from_asset(asset, "right"),
     )
 
 
@@ -123,16 +112,11 @@ def install_chunk_interface(
     """
     if not hasattr(cfg, "actions") or not hasattr(cfg, "observations"):
         raise TypeError("VA/VAL 训练需要 ManagerBasedRLEnv 配置，当前配置没有 actions/observations")
-    from isaaclab.controllers.differential_ik_cfg import DifferentialIKControllerCfg
-    from isaaclab.envs.mdp.actions.actions_cfg import (
-        BinaryJointPositionActionCfg,
-        DifferentialInverseKinematicsActionCfg,
-    )
     from isaaclab.managers import ObservationTermCfg as ObsTerm
 
     from simulation_rl_infra.rlinf.obs_terms import camera_rgb, eef_pos, eef_quat, gripper_width
 
-    _install_actions(cfg, spec, DifferentialIKControllerCfg, DifferentialInverseKinematicsActionCfg, BinaryJointPositionActionCfg)
+    _install_actions(cfg, spec)
     if enable_cameras:
         import isaaclab.sim as sim_utils
         from isaaclab.sensors import CameraCfg
@@ -150,41 +134,16 @@ def install_chunk_interface(
     )
 
 
-def _install_actions(cfg, spec, ik_cfg_cls, ik_action_cls, grip_cls) -> None:
-    def arm(side: SideSpec):
-        return ik_action_cls(
-            asset_name="robot",
-            joint_names=list(side.joints),
-            body_name=side.ee,
-            controller=ik_cfg_cls(command_type="pose", use_relative_mode=True, ik_method="dls"),
-            scale=0.25,
-        )
+def _install_actions(cfg, spec: ControlSpec) -> None:
+    from simulation_rl_infra.robots import install_arm_control
 
-    def grip(side: SideSpec):
-        return grip_cls(
-            asset_name="robot",
-            joint_names=list(side.grip_patterns),
-            open_command_expr=dict(side.open_expr),
-            close_command_expr=dict(side.close_expr),
-        )
-
-    actions = cfg.actions
-    if spec.bimanual:
-        actions.left_arm_action = arm(spec.left)
-        actions.right_arm_action = arm(spec.right)
-        actions.left_gripper_action = grip(spec.left)
-        actions.right_gripper_action = grip(spec.right)
-        return
-    if spec.active_side == "right":
-        actions.left_arm_action = None
-        actions.left_gripper_action = None
-        actions.right_arm_action = arm(spec.right)
-        actions.right_gripper_action = grip(spec.right)
-    else:
-        actions.right_arm_action = None
-        actions.right_gripper_action = None
-        actions.left_arm_action = arm(spec.left)
-        actions.left_gripper_action = grip(spec.left)
+    install_arm_control(
+        cfg,
+        f"{spec.robot}_bi",
+        mode="ik",
+        workspace=False,
+        bimanual=spec.bimanual,
+    )
 
 
 def _install_cameras(cfg, spec, height, width, sim_utils, camera_cfg_cls) -> None:

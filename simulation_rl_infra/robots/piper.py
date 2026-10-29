@@ -1,4 +1,8 @@
-"""松灵 Piper 资产规格。"""
+"""松灵 Piper：资产规格 + ArticulationCfg。
+
+规格（关节名、夹爪、IK）不依赖 Isaac，可被 adapter 在无仿真进程里读取。
+ArticulationCfg 在第一次 spawn 时才 import Isaac Lab。
+"""
 
 from __future__ import annotations
 
@@ -8,6 +12,39 @@ from .types import RobotAssetConfig
 
 _PIPER_USD = str(piper_asset_dir() / "piper.usd")
 _PIPER_DUAL_USD = str(piper_asset_dir() / "piper_dual.usd")
+
+_UNI_JOINT_POS = {
+    "joint1": 0.0,
+    "joint2": 0.75,
+    "joint3": -0.95,
+    "joint4": 0.0,
+    "joint5": 0.55,
+    "joint6": 0.0,
+    "joint7": 0.035,
+    "joint8": -0.035,
+}
+_BI_JOINT_POS = {
+    # 就绪位：抬肘高位，越过垫台顶面再前伸（对齐 juyue，避免肘扫台）
+    "left_joint1": 0.25,
+    "left_joint2": 0.55,
+    "left_joint3": -0.70,
+    "left_joint4": 0.0,
+    "left_joint5": 0.45,
+    "left_joint6": 0.0,
+    "left_joint7": 0.035,
+    "left_joint8": -0.035,
+    "right_joint1": -0.25,
+    "right_joint2": 0.55,
+    "right_joint3": -0.70,
+    "right_joint4": 0.0,
+    "right_joint5": 0.45,
+    "right_joint6": 0.0,
+    "right_joint7": 0.035,
+    "right_joint8": -0.035,
+}
+_BI_ROOT_POS = (-0.05, 0.0, 0.08)
+
+_IK = {"command_type": "pose", "use_relative_mode": True, "ik_method": "dls", "scale": 0.25}
 
 
 def unimanual_config() -> RobotAssetConfig:
@@ -29,18 +66,13 @@ def unimanual_config() -> RobotAssetConfig:
         ee_tcp_name="gripper_base",
         gripper_open={"joint7": 0.04, "joint8": -0.04},
         gripper_close={"joint7": 0.0, "joint8": 0.0},
-        default_joint_pose={
-            "joint1": 0.0,
-            "joint2": 1.0,
-            "joint3": -1.2,
-            "joint4": 0.0,
-            "joint5": 0.8,
-            "joint6": 0.0,
-            "joint7": 0.035,
-            "joint8": -0.035,
-        },
+        default_joint_pose=dict(_UNI_JOINT_POS),
         action_scale_limits={"pos": 0.5, "rot": 0.5},
-        ik_or_osc_params={"command_type": "pose", "use_relative_mode": True, "ik_method": "dls"},
+        ik_or_osc_params=dict(_IK),
+        active_side="left",
+        left_arm_joints=[f"joint{i}" for i in range(1, 7)],
+        left_gripper_expr=["joint[7-8]"],
+        left_ee_body_name="link6",
         notes="松灵 Piper 单臂，USD 来自官方 piper_description URDF 转换。",
     )
 
@@ -75,8 +107,152 @@ def bimanual_config() -> RobotAssetConfig:
             "right_joint7": 0.0,
             "right_joint8": 0.0,
         },
-        default_joint_pose={},
+        default_joint_pose=dict(_BI_JOINT_POS),
         action_scale_limits={"pos": 0.5, "rot": 0.5},
-        ik_or_osc_params={"command_type": "pose", "use_relative_mode": True, "ik_method": "dls"},
+        ik_or_osc_params=dict(_IK),
+        active_side="left",
+        left_arm_joints=[f"left_joint{i}" for i in range(1, 7)],
+        right_arm_joints=[f"right_joint{i}" for i in range(1, 7)],
+        left_gripper_expr=["left_joint[7-8]"],
+        right_gripper_expr=["right_joint[7-8]"],
+        left_ee_body_name="left_link6",
+        right_ee_body_name="right_link6",
         notes="双 Piper：左右臂各一，用于搬箱任务。",
     )
+
+
+def unimanual_articulation_cfg(*, high_pd: bool = False):
+    """单臂 ArticulationCfg。每次新建，避免任务改开局角时写回共享对象。"""
+    cfg = _unimanual_articulation()
+    if high_pd:
+        _apply_unimanual_high_pd(cfg)
+    return cfg
+
+
+def bimanual_articulation_cfg(*, high_pd: bool = False):
+    """双臂 ArticulationCfg。每次新建，避免任务改开局角时写回共享对象。"""
+    cfg = _bimanual_articulation()
+    if high_pd:
+        _apply_bimanual_high_pd(cfg)
+    return cfg
+
+
+def _unimanual_articulation():
+    import isaaclab.sim as sim_utils
+    from isaaclab.actuators import ImplicitActuatorCfg
+    from isaaclab.assets.articulation import ArticulationCfg
+
+    return ArticulationCfg(
+        spawn=sim_utils.UsdFileCfg(
+            usd_path=_PIPER_USD,
+            rigid_props=sim_utils.RigidBodyPropertiesCfg(
+                disable_gravity=False,
+                max_depenetration_velocity=5.0,
+            ),
+            articulation_props=sim_utils.ArticulationRootPropertiesCfg(
+                enabled_self_collisions=True,
+                solver_position_iteration_count=12,
+                solver_velocity_iteration_count=1,
+            ),
+        ),
+        init_state=ArticulationCfg.InitialStateCfg(
+            joint_pos=dict(_UNI_JOINT_POS),
+            pos=(0.0, 0.0, 0.0),
+        ),
+        actuators={
+            "piper_shoulder": ImplicitActuatorCfg(
+                joint_names_expr=["joint[1-3]"],
+                effort_limit_sim=80.0,
+                velocity_limit_sim=3.0,
+                stiffness=80.0,
+                damping=4.0,
+            ),
+            "piper_forearm": ImplicitActuatorCfg(
+                joint_names_expr=["joint[4-6]"],
+                effort_limit_sim=40.0,
+                velocity_limit_sim=3.0,
+                stiffness=60.0,
+                damping=3.0,
+            ),
+            "piper_gripper": ImplicitActuatorCfg(
+                joint_names_expr=["joint[7-8]"],
+                effort_limit_sim=25.0,
+                velocity_limit_sim=1.0,
+                stiffness=280.0,
+                damping=28.0,
+            ),
+        },
+        soft_joint_pos_limit_factor=1.0,
+    )
+
+
+def _bimanual_articulation():
+    import isaaclab.sim as sim_utils
+    from isaaclab.actuators import ImplicitActuatorCfg
+    from isaaclab.assets.articulation import ArticulationCfg
+
+    return ArticulationCfg(
+        spawn=sim_utils.UsdFileCfg(
+            usd_path=_PIPER_DUAL_USD,
+            rigid_props=sim_utils.RigidBodyPropertiesCfg(
+                disable_gravity=False,
+                max_depenetration_velocity=5.0,
+            ),
+            articulation_props=sim_utils.ArticulationRootPropertiesCfg(
+                enabled_self_collisions=False,
+                solver_position_iteration_count=12,
+                solver_velocity_iteration_count=1,
+            ),
+        ),
+        init_state=ArticulationCfg.InitialStateCfg(
+            joint_pos=dict(_BI_JOINT_POS),
+            # XY：垫台后方；Z：抬到桌面顶（table top≈0.08），禁止基座穿进桌面（对齐 juyue）
+            pos=_BI_ROOT_POS,
+        ),
+        actuators={
+            "left_arm": ImplicitActuatorCfg(
+                joint_names_expr=["left_joint[1-6]"],
+                effort_limit_sim=80.0,
+                velocity_limit_sim=3.0,
+                stiffness=80.0,
+                damping=4.0,
+            ),
+            "right_arm": ImplicitActuatorCfg(
+                joint_names_expr=["right_joint[1-6]"],
+                effort_limit_sim=80.0,
+                velocity_limit_sim=3.0,
+                stiffness=80.0,
+                damping=4.0,
+            ),
+            "grippers": ImplicitActuatorCfg(
+                joint_names_expr=["left_joint[7-8]", "right_joint[7-8]"],
+                effort_limit_sim=25.0,
+                velocity_limit_sim=1.0,
+                stiffness=280.0,
+                damping=28.0,
+            ),
+        },
+        soft_joint_pos_limit_factor=1.0,
+    )
+
+
+def _apply_unimanual_high_pd(cfg) -> None:
+    cfg.spawn.rigid_props.disable_gravity = True
+    cfg.spawn.articulation_props.solver_position_iteration_count = 12
+    cfg.actuators["piper_shoulder"].stiffness = 400.0
+    cfg.actuators["piper_shoulder"].damping = 40.0
+    cfg.actuators["piper_forearm"].stiffness = 300.0
+    cfg.actuators["piper_forearm"].damping = 30.0
+    cfg.actuators["piper_gripper"].stiffness = 320.0
+    cfg.actuators["piper_gripper"].damping = 32.0
+
+
+def _apply_bimanual_high_pd(cfg) -> None:
+    cfg.spawn.rigid_props.disable_gravity = True
+    cfg.spawn.articulation_props.solver_position_iteration_count = 12
+    cfg.actuators["left_arm"].stiffness = 450.0
+    cfg.actuators["left_arm"].damping = 45.0
+    cfg.actuators["right_arm"].stiffness = 450.0
+    cfg.actuators["right_arm"].damping = 45.0
+    cfg.actuators["grippers"].stiffness = 320.0
+    cfg.actuators["grippers"].damping = 32.0

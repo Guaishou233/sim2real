@@ -5,7 +5,6 @@ from __future__ import annotations
 from isaaclab.managers import EventTermCfg as EventTerm
 from isaaclab.managers import SceneEntityCfg
 from isaaclab.utils import configclass
-from isaaclab_assets.robots.openarm import OPENARM_BI_HIGH_PD_CFG
 
 from simulation_rl_infra.assets.objects import (
     OPENARM_BOX_STAND_TOP,
@@ -13,8 +12,8 @@ from simulation_rl_infra.assets.objects import (
     make_logistics_box,
 )
 from simulation_rl_infra.planning.openarm_box_arm import home_joint_pos
+from simulation_rl_infra.robots import install_arm_control, spawn_robot
 from simulation_rl_infra.tasks import mdp as l_mdp
-from simulation_rl_infra.tasks.common.bimanual import apply_openarm_bi_actions
 from simulation_rl_infra.tasks.common.tabletop_env_cfg import BimanualTabletopEnvCfg
 from simulation_rl_infra.tasks.rl_setup import apply_task_rl
 
@@ -27,7 +26,7 @@ class OpenArmBimanualBoxEnvCfg(BimanualTabletopEnvCfg):
 
     def __post_init__(self):
         super().__post_init__()
-        self.scene.robot = OPENARM_BI_HIGH_PD_CFG.replace(prim_path="{ENV_REGEX_NS}/Robot")
+        spawn_robot(self, self.robot_asset_id)
         # 开局停在箱侧上方。零位手臂会落进加高垫台。复制 dict，避免写回共享默认姿态。
         jp = {
             k: v
@@ -43,7 +42,7 @@ class OpenArmBimanualBoxEnvCfg(BimanualTabletopEnvCfg):
         self.scene.num_envs = 64
         self.scene.env_spacing = 3.0
         self.episode_length_s = 28.0
-        apply_openarm_bi_actions(self, stand_top_z=OPENARM_BOX_STAND_TOP)
+        install_arm_control(self, self.robot_asset_id, stand_top_z=OPENARM_BOX_STAND_TOP)
 
         self.scene.object = make_logistics_box(spec=OPENARM_LOGISTICS_BOX_SPEC)
         self.events.reset_object_position = EventTerm(

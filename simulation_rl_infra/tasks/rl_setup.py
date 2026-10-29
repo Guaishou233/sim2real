@@ -18,6 +18,7 @@ from simulation_rl_infra.assets.objects import (
     PICK_PLACE_Z,
     PIPER_LOGISTICS_BOX_SPEC,
 )
+from simulation_rl_infra.robots import get_robot_asset
 from simulation_rl_infra.tasks import mdp as l_mdp
 
 # 奖励管理器会再乘 step_dt（约 1/30），PPO 的 gamma=0.98 作用在每个控制步上。
@@ -57,22 +58,15 @@ def apply_task_rl(cfg, *, task: str, robot: str) -> None:
 
 
 def _arm_spec(robot: str) -> dict:
-    if robot == "openarm":
-        return {
-            "left_ee": "openarm_left_hand",
-            "right_ee": "openarm_right_hand",
-            "left_grip": ["openarm_left_finger_joint.*"],
-            "right_grip": ["openarm_right_finger_joint.*"],
-            "active_ee": "openarm_right_hand",
-            "active_grip": ["openarm_right_finger_joint.*"],
-        }
+    asset = get_robot_asset(f"{robot}_bi")
+    active = asset.active_side
     return {
-        "left_ee": "left_link6",
-        "right_ee": "right_link6",
-        "left_grip": ["left_joint7", "left_joint8"],
-        "right_grip": ["right_joint7", "right_joint8"],
-        "active_ee": "left_link6",
-        "active_grip": ["left_joint7", "left_joint8"],
+        "left_ee": asset.left_ee_body_name,
+        "right_ee": asset.right_ee_body_name,
+        "left_grip": asset.gripper_expr("left"),
+        "right_grip": asset.gripper_expr("right"),
+        "active_ee": asset.ee_body(active),
+        "active_grip": asset.gripper_expr(active),
     }
 
 
@@ -280,7 +274,7 @@ def _setup_soft_lift(cfg, arm: dict) -> None:
 def _setup_nut_thread(cfg, robot: str, arm: dict) -> None:
     rest_z = _init_xyz(cfg)[2]
     bolt_z = float(cfg.scene.bolt.init_state.pos[2]) + BOLT_TIP_OFFSET_Z
-    ee_body = "openarm_right_hand" if robot == "openarm" else "left_link6"
+    ee_body = arm["active_ee"]
     distance_threshold = 0.12 if robot == "openarm" else 0.08
     _add_object_quat(cfg)
     cfg.observations.policy.bolt_tip = ObsTerm(func=l_mdp.bolt_tip_in_robot_root)

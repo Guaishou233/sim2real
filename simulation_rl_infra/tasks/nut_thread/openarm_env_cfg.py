@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from isaaclab.utils import configclass
-from isaaclab_assets.robots.openarm import OPENARM_BI_HIGH_PD_CFG
 
 import isaaclab.sim as sim_utils
 from isaaclab.assets import AssetBaseCfg
@@ -18,7 +17,7 @@ from simulation_rl_infra.assets.objects import (
     make_nut_target,
 )
 from simulation_rl_infra.planning.openarm_nut_arm import home_joint_pos
-from simulation_rl_infra.tasks.common.bimanual import apply_openarm_bi_actions
+from simulation_rl_infra.robots import install_arm_control, spawn_robot
 from simulation_rl_infra.tasks.common.tabletop_env_cfg import BimanualTabletopEnvCfg
 from simulation_rl_infra.tasks.rl_setup import apply_task_rl
 
@@ -34,7 +33,7 @@ class OpenArmNutThreadEnvCfg(BimanualTabletopEnvCfg):
 
     def __post_init__(self):
         super().__post_init__()
-        self.scene.robot = OPENARM_BI_HIGH_PD_CFG.replace(prim_path="{ENV_REGEX_NS}/Robot")
+        spawn_robot(self, self.robot_asset_id)
         # 右爪开局就停在螺母正上方。继承的 reach 事件会把关节乘到 0.5–1.5 倍，路点会对不上。
         jp = {
             k: v
@@ -48,7 +47,7 @@ class OpenArmNutThreadEnvCfg(BimanualTabletopEnvCfg):
         self.scene.num_envs = 64
         self.scene.env_spacing = 2.5
         self.episode_length_s = 18.0
-        apply_openarm_bi_actions(self)
+        install_arm_control(self, self.robot_asset_id)
         # M16 对边 24 mm。指关节 13 mm 时两指腹间距约 24 mm。
         _nut_w = 0.013
         self.actions.left_gripper_action.close_command_expr = {"openarm_left_finger_joint.*": _nut_w}

@@ -7,9 +7,8 @@ from isaaclab.managers import SceneEntityCfg
 from isaaclab.utils import configclass
 
 from simulation_rl_infra.assets.objects import make_pick_object, make_place_bin
-from simulation_rl_infra.robots.piper_cfg import PIPER_BI_HIGH_PD_CFG
+from simulation_rl_infra.robots import install_arm_control, spawn_robot
 from simulation_rl_infra.tasks import mdp as l_mdp
-from simulation_rl_infra.tasks.common.bimanual import apply_piper_bi_actions
 from simulation_rl_infra.tasks.common.tabletop_env_cfg import BimanualTabletopEnvCfg
 from simulation_rl_infra.tasks.rl_setup import apply_task_rl
 
@@ -22,7 +21,7 @@ class PiperPickPlaceEnvCfg(BimanualTabletopEnvCfg):
 
     def __post_init__(self):
         super().__post_init__()
-        self.scene.robot = PIPER_BI_HIGH_PD_CFG.replace(prim_path="{ENV_REGEX_NS}/Robot")
+        spawn_robot(self, self.robot_asset_id)
         # 左臂开局即为顶抓：夹爪在糖盒（偏 +Y）上方朝下，开口沿贴台面的 5 cm 短边。
         # 求解过程中 joint4 可以动，这里只给开局姿态。
         # 复制 dict，避免写回共享的 PIPER_BI 默认姿态。
@@ -45,7 +44,7 @@ class PiperPickPlaceEnvCfg(BimanualTabletopEnvCfg):
         self.scene.num_envs = 32
         self.scene.env_spacing = 2.5
         self.episode_length_s = 20.0
-        apply_piper_bi_actions(self)
+        install_arm_control(self, self.robot_asset_id)
 
         # 左臂抓取，糖盒在桌面中线左侧。
         self.scene.object = make_pick_object(side="left")

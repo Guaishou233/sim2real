@@ -5,11 +5,10 @@ from __future__ import annotations
 from isaaclab.managers import EventTermCfg as EventTerm
 from isaaclab.managers import SceneEntityCfg
 from isaaclab.utils import configclass
-from isaaclab_assets.robots.openarm import OPENARM_BI_HIGH_PD_CFG
 
 from simulation_rl_infra.assets.objects import make_pick_object, make_place_bin
+from simulation_rl_infra.robots import install_arm_control, spawn_robot
 from simulation_rl_infra.tasks import mdp as l_mdp
-from simulation_rl_infra.tasks.common.bimanual import apply_openarm_bi_actions
 from simulation_rl_infra.tasks.common.tabletop_env_cfg import BimanualTabletopEnvCfg
 from simulation_rl_infra.tasks.rl_setup import apply_task_rl
 
@@ -22,7 +21,7 @@ class OpenArmPickPlaceEnvCfg(BimanualTabletopEnvCfg):
 
     def __post_init__(self):
         super().__post_init__()
-        self.scene.robot = OPENARM_BI_HIGH_PD_CFG.replace(prim_path="{ENV_REGEX_NS}/Robot")
+        spawn_robot(self, self.robot_asset_id)
         # 右臂开局接近顶抓：肘关节只能正向弯，零位雅可比会往负向顶到限位，指缝抬不起来。
         # 复制 dict，避免写回共享的 OPENARM_BI 默认姿态。
         jp = {
@@ -49,7 +48,7 @@ class OpenArmPickPlaceEnvCfg(BimanualTabletopEnvCfg):
         self.scene.num_envs = 64
         self.scene.env_spacing = 2.5
         self.episode_length_s = 20.0
-        apply_openarm_bi_actions(self)
+        install_arm_control(self, self.robot_asset_id)
 
         # juyue 风格：黄糖盒 + 白色放置盒。右臂抓取，糖盒在桌面中线右侧。
         self.scene.object = make_pick_object(side="right")

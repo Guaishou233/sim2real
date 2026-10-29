@@ -89,16 +89,19 @@ def apply_table_workspace(cfg, *, robot: str = "openarm", stand_top_z: float | N
     )
 
 
+def _bi_joint_lists(robot_asset_id: str) -> tuple[list[str], list[str]]:
+    from simulation_rl_infra.robots import get_robot_asset
+
+    asset = get_robot_asset(robot_asset_id)
+    return asset.arm_joints("left"), asset.arm_joints("right")
+
+
 def openarm_bi_joint_lists() -> tuple[list[str], list[str]]:
-    left = [f"openarm_left_joint{i}" for i in range(1, 8)]
-    right = [f"openarm_right_joint{i}" for i in range(1, 8)]
-    return left, right
+    return _bi_joint_lists("openarm_bi")
 
 
 def piper_bi_joint_lists() -> tuple[list[str], list[str]]:
-    left = [f"left_joint{i}" for i in range(1, 7)]
-    right = [f"right_joint{i}" for i in range(1, 7)]
-    return left, right
+    return _bi_joint_lists("piper_bi")
 
 
 def disable_command_debug_vis(cfg) -> None:
@@ -116,7 +119,7 @@ def disable_command_debug_vis(cfg) -> None:
                 pass
 
 
-def _bind_arm_observations(cfg, left_joints: list[str], right_joints: list[str]) -> None:
+def bind_arm_observations(cfg, left_joints: list[str], right_joints: list[str]) -> None:
     cfg.observations.policy.left_joint_pos = ObsTerm(
         func=l_mdp.joint_pos_rel,
         params={"asset_cfg": SceneEntityCfg("robot", joint_names=left_joints)},
@@ -151,6 +154,17 @@ def _bind_arm_observations(cfg, left_joints: list[str], right_joints: list[str])
         )
 
 
+def bind_ee_commands(cfg, left_ee: str, right_ee: str) -> None:
+    if not hasattr(cfg, "commands"):
+        return
+    if hasattr(cfg.commands, "left_ee_pose"):
+        cfg.commands.left_ee_pose.body_name = left_ee
+        cfg.commands.left_ee_pose.debug_vis = False
+    if hasattr(cfg.commands, "right_ee_pose"):
+        cfg.commands.right_ee_pose.body_name = right_ee
+        cfg.commands.right_ee_pose.debug_vis = False
+
+
 def apply_openarm_bi_actions(
     cfg,
     *,
@@ -158,62 +172,16 @@ def apply_openarm_bi_actions(
     right_ee: str = "openarm_right_hand",
     stand_top_z: float | None = None,
 ) -> None:
-    apply_table_workspace(cfg, stand_top_z=stand_top_z)
-    left, right = openarm_bi_joint_lists()
-    cfg.actions.left_arm_action = l_mdp.JointPositionActionCfg(
-        asset_name="robot", joint_names=left, scale=0.5, use_default_offset=True
-    )
-    cfg.actions.right_arm_action = l_mdp.JointPositionActionCfg(
-        asset_name="robot", joint_names=right, scale=0.5, use_default_offset=True
-    )
-    cfg.actions.left_gripper_action = l_mdp.BinaryJointPositionActionCfg(
-        asset_name="robot",
-        joint_names=["openarm_left_finger_joint.*"],
-        open_command_expr={"openarm_left_finger_joint.*": 0.044},
-        close_command_expr={"openarm_left_finger_joint.*": 0.0},
-    )
-    cfg.actions.right_gripper_action = l_mdp.BinaryJointPositionActionCfg(
-        asset_name="robot",
-        joint_names=["openarm_right_finger_joint.*"],
-        open_command_expr={"openarm_right_finger_joint.*": 0.044},
-        close_command_expr={"openarm_right_finger_joint.*": 0.0},
-    )
-    if hasattr(cfg, "commands"):
-        if hasattr(cfg.commands, "left_ee_pose"):
-            cfg.commands.left_ee_pose.body_name = left_ee
-            cfg.commands.left_ee_pose.debug_vis = False
-        if hasattr(cfg.commands, "right_ee_pose"):
-            cfg.commands.right_ee_pose.body_name = right_ee
-            cfg.commands.right_ee_pose.debug_vis = False
-    _bind_arm_observations(cfg, left, right)
+    """兼容入口。关节、夹爪和 USD 由 Robot Asset Adapter 安装。"""
+    from simulation_rl_infra.robots import install_arm_control
+
+    install_arm_control(cfg, "openarm_bi", stand_top_z=stand_top_z)
+    bind_ee_commands(cfg, left_ee, right_ee)
 
 
 def apply_piper_bi_actions(cfg, *, left_ee: str = "left_link6", right_ee: str = "right_link6") -> None:
-    apply_table_workspace(cfg, robot="piper")
-    left, right = piper_bi_joint_lists()
-    cfg.actions.left_arm_action = l_mdp.JointPositionActionCfg(
-        asset_name="robot", joint_names=left, scale=0.5, use_default_offset=True
-    )
-    cfg.actions.right_arm_action = l_mdp.JointPositionActionCfg(
-        asset_name="robot", joint_names=right, scale=0.5, use_default_offset=True
-    )
-    cfg.actions.left_gripper_action = l_mdp.BinaryJointPositionActionCfg(
-        asset_name="robot",
-        joint_names=["left_joint[7-8]"],
-        open_command_expr={"left_joint7": 0.04, "left_joint8": -0.04},
-        close_command_expr={"left_joint7": 0.0, "left_joint8": 0.0},
-    )
-    cfg.actions.right_gripper_action = l_mdp.BinaryJointPositionActionCfg(
-        asset_name="robot",
-        joint_names=["right_joint[7-8]"],
-        open_command_expr={"right_joint7": 0.04, "right_joint8": -0.04},
-        close_command_expr={"right_joint7": 0.0, "right_joint8": 0.0},
-    )
-    if hasattr(cfg, "commands"):
-        if hasattr(cfg.commands, "left_ee_pose"):
-            cfg.commands.left_ee_pose.body_name = left_ee
-            cfg.commands.left_ee_pose.debug_vis = False
-        if hasattr(cfg.commands, "right_ee_pose"):
-            cfg.commands.right_ee_pose.body_name = right_ee
-            cfg.commands.right_ee_pose.debug_vis = False
-    _bind_arm_observations(cfg, left, right)
+    """兼容入口。关节、夹爪和 USD 由 Robot Asset Adapter 安装。"""
+    from simulation_rl_infra.robots import install_arm_control
+
+    install_arm_control(cfg, "piper_bi")
+    bind_ee_commands(cfg, left_ee, right_ee)
