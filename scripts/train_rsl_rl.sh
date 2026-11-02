@@ -10,6 +10,7 @@
 #   NUM_ENVS   覆盖并行环境数。软体任务默认用配置里的 8/16，不要一下子开到 64。
 #   MAX_ITERS  覆盖 PPO 迭代次数。不设则用任务配置（pick 1500 / 搬箱与软体 2000 / 拧螺丝 3000）。
 #   HEADLESS=0 打开查看器。默认无头。
+# 训练时会在 logs/rsl_rl/<实验>/<时间>_<机型>/train.log 再存一份终端输出。
 set -euo pipefail
 
 SIMRL_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -109,6 +110,26 @@ else
   ROBOT_TAG=openarm
 fi
 
+# 与 tasks/agents/rsl_rl_ppo_cfg.py 里的 experiment_name 一致。
+experiment_for() {
+  case "$1" in
+    *pick_place*|*PickPlace*) echo l_infra_pick_place ;;
+    *bimanual_box*|*BimanualBox*) echo l_infra_bimanual_box ;;
+    *soft_lift*|*SoftLift*) echo l_infra_soft_lift ;;
+    *nut_thread*|*NutThread*) echo l_infra_nut_thread ;;
+    *) echo "" ;;
+  esac
+}
+
+RUN_NAME="$ROBOT_TAG"
+_prev=""
+for _arg in "$@"; do
+  if [[ "$_prev" == "--run_name" ]]; then
+    RUN_NAME="$_arg"
+  fi
+  _prev="$_arg"
+done
+
 cd "$SIMRL_ROOT"
 # isaaclab.sh 开头会执行 tabs；非交互终端的 TERM=dumb 会让它直接退出。
 if [[ -z "${TERM:-}" || "$TERM" == "dumb" ]]; then
@@ -129,9 +150,38 @@ if [[ "$MODE" == "train" && " $* " != *" --run_name "* ]]; then
 fi
 cmd+=("$@")
 
-echo "[rsl] $MODE $GYM_ID"
-echo "[rsl] 日志目录: $SIMRL_ROOT/logs/rsl_rl/"
-if [[ "$GYM_ID" == *SoftLift* && -z "${NUM_ENVS:-}" ]]; then
-  echo "[rsl] 软体任务使用配置里的环境数（OpenArm 16 / Piper 8）。可变形体不要默认开 64 个环境。"
+LOGFILE=""
+if [[ "$MODE" == "train" ]]; then
+  _exp="$(experiment_for "${TASK:-$GYM_ID}")"
+  if [[ -n "$_exp" ]]; then
+    _stamp="$(date +%Y-%m-%d_%H-%M-%S)"
+    RUN_DIR="$SIMRL_ROOT/logs/rsl_rl/${_exp}/${_stamp}_${RUN_NAME}"
+    mkdir -p "$RUN_DIR"
+    export SIMRL_RSL_LOG_DIR="$RUN_DIR"
+    LOGFILE="$RUN_DIR/train.log"
+  fi
 fi
-exec "${cmd[@]}"
+
+{
+  echo "[rsl] $MODE $GYM_ID"
+  if [[ -n "$LOGFILE" ]]; then
+    echo "[rsl] 日志目录: $RUN_DIR"
+    echo "[rsl] 文本日志: $LOGFILE"
+  else
+    echo "[rsl] 日志目录: $SIMRL_ROOT/logs/rsl_rl/"
+  fi
+  if [[ "$GYM_ID" == *SoftLift* && -z "${NUM_ENVS:-}" ]]; then
+    echo "[rsl] 软体任务使用配置里的环境数（OpenArm 16 / Piper 8）。可变形体不要默认开 64 个环境。"
+  fi
+} | if [[ -n "$LOGFILE" ]]; then tee "$LOGFILE"; else cat; fi
+
+if [[ -n "$LOGFILE" ]]; then
+  export PYTHONUNBUFFERED=1
+  if command -v stdbuf >/dev/null 2>&1; then
+    stdbuf -oL -eL "${cmd[@]}" 2>&1 | tee -a "$LOGFILE"
+  else
+    "${cmd[@]}" 2>&1 | tee -a "$LOGFILE"
+  fi
+else
+  exec "${cmd[@]}"
+fi

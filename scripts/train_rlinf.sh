@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 # 用当前 RLinf 环境适配跑 PPO。
-# 计算资源有限时先跑 MLP，确认环境、rollout 和 actor 更新能走通，再切 VA / VAL。
+# 训练配置只有两份模板：VA（simrl_ppo_va.yaml）和 VAL（simrl_ppo_val.yaml）。
+# 骨干写在模板里。VAL 当前是 GR00T，要换模型就改那份 yaml，不要再加一份 train 配置。
 #
-#   ./scripts/train_rlinf.sh mlp pick_place piper
 #   ./scripts/train_rlinf.sh va pick_place piper
-#   ./scripts/train_rlinf.sh val pick_place piper
-#   MODEL_PATH=/path/to/gr00t-checkpoint ./scripts/train_rlinf.sh gr00t pick_place openarm
+#   MODEL_PATH=/path/to/gr00t-checkpoint ./scripts/train_rlinf.sh val pick_place openarm
 #
 # 只检查配置和一条 PPO 反传，不启动 Isaac：
-#   ./scripts/train_rlinf.sh mlp pick_place piper --dry-run
+#   ./scripts/train_rlinf.sh va pick_place piper --dry-run
 #
 # NUM_ENVS、MAX_EPOCHS、MAX_STEPS、NUM_ACTION_CHUNKS、IMAGE_SIZE 可覆盖。
-# MAX_STEPS 必须能被动作块长度整除。global batch 会设成 环境数 × 每个 rollout 的决策步数。
+# 未设置时沿用模板里的值。MAX_STEPS 必须能被动作块长度整除。
+# global batch 会设成 环境数 × 每个 rollout 的决策步数。
 set -euo pipefail
 
 SIMRL_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -19,21 +19,19 @@ SIMRL_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 usage() {
   cat <<EOF
 用法:
-  ./scripts/train_rlinf.sh <mlp|va|val|gr00t> [task] [robot] [--dry-run] [Hydra 覆盖...]
+  ./scripts/train_rlinf.sh <va|val> [task] [robot] [--dry-run] [Hydra 覆盖...]
 
 task:  pick_place | bimanual_box | soft_lift | nut_thread
 robot: openarm | piper
 
-mlp  使用 RLinf 自带 MLP，只读 7 维本体状态，不开相机。
-va   主相机 + 腕相机 + 本体状态。MODEL_PATH 可选，指向 .pt 权重。
-val  在 VA 上增加任务指令。vla 与 val 相同。
-gr00t  需要 MODEL_PATH 指向含 config.json 的 GR00T 目录。
+va   加载 VA 模板 simrl_ppo_va.yaml。当前是主相机 + 腕相机 + 本体状态。
+val  加载 VAL 模板 simrl_ppo_val.yaml。vla 相同。当前骨干是 GR00T，
+     需要 MODEL_PATH 指向含 config.json 的目录。换骨干请改这份 yaml。
 
 示例:
-  ./scripts/train_rlinf.sh mlp pick_place piper --dry-run
-  NUM_ENVS=1 MAX_EPOCHS=2 MAX_STEPS=8 ./scripts/train_rlinf.sh mlp pick_place piper
+  ./scripts/train_rlinf.sh va pick_place piper --dry-run
   ./scripts/train_rlinf.sh va pick_place piper
-  MODEL_PATH=/path/to/gr00t-checkpoint ./scripts/train_rlinf.sh gr00t pick_place openarm
+  MODEL_PATH=/path/to/gr00t-checkpoint ./scripts/train_rlinf.sh val pick_place openarm
 EOF
 }
 
@@ -52,19 +50,26 @@ for arg in "$@"; do
   fi
 done
 
-KIND="${ARGS_IN[0]:-mlp}"
+KIND="${ARGS_IN[0]:-va}"
 if [[ "$KIND" == "pick_place" || "$KIND" == "bimanual_box" || "$KIND" == "soft_lift" || "$KIND" == "nut_thread" ]]; then
-  if [[ -n "${MODEL_PATH:-}" ]]; then
-    KIND="gr00t"
-  else
-    KIND="mlp"
-  fi
+  KIND="va"
   TASK="${ARGS_IN[0]}"
   ROBOT="${ARGS_IN[1]:-openarm}"
   EXTRA=("${ARGS_IN[@]:2}")
 else
-  if [[ "$KIND" != "mlp" && "$KIND" != "va" && "$KIND" != "val" && "$KIND" != "vla" && "$KIND" != "gr00t" ]]; then
-    echo "未知模型: $KIND" >&2
+  if [[ "$KIND" == "gr00t" ]]; then
+    echo "GR00T 不是单独的训练配置。它写在 VAL 模板里：" >&2
+    echo "  simulation_rl_infra/rlinf/configs/train/simrl_ppo_val.yaml" >&2
+    echo "  MODEL_PATH=/path/to/gr00t-checkpoint ./scripts/train_rlinf.sh val ${ARGS_IN[1]:-pick_place} ${ARGS_IN[2]:-openarm}" >&2
+    exit 2
+  fi
+  if [[ "$KIND" == "mlp" ]]; then
+    echo "训练入口只有 VA 和 VAL 两份模板。" >&2
+    echo "  ./scripts/train_rlinf.sh va ${ARGS_IN[1]:-pick_place} ${ARGS_IN[2]:-openarm}" >&2
+    exit 2
+  fi
+  if [[ "$KIND" != "va" && "$KIND" != "val" && "$KIND" != "vla" ]]; then
+    echo "未知模板: $KIND" >&2
     usage >&2
     exit 2
   fi
@@ -97,41 +102,33 @@ instruction() {
 }
 
 case "$KIND" in
-  mlp)
-    CONFIG_NAME="simrl_ppo_mlp"
-    CHUNK="${NUM_ACTION_CHUNKS:-1}"
-    NUM_ENVS="${NUM_ENVS:-1}"
-    MAX_EPOCHS="${MAX_EPOCHS:-2}"
-    MAX_STEPS="${MAX_STEPS:-8}"
-    ;;
   va)
     CONFIG_NAME="simrl_ppo_va"
-    CHUNK="${NUM_ACTION_CHUNKS:-1}"
-    NUM_ENVS="${NUM_ENVS:-1}"
-    MAX_EPOCHS="${MAX_EPOCHS:-2}"
-    MAX_STEPS="${MAX_STEPS:-8}"
     ;;
   val|vla)
     CONFIG_NAME="simrl_ppo_val"
-    CHUNK="${NUM_ACTION_CHUNKS:-1}"
-    NUM_ENVS="${NUM_ENVS:-1}"
-    MAX_EPOCHS="${MAX_EPOCHS:-2}"
-    MAX_STEPS="${MAX_STEPS:-8}"
     KIND="val"
     ;;
-  gr00t)
-    CONFIG_NAME="simrl_ppo"
-    CHUNK=16
-    NUM_ENVS="${NUM_ENVS:-1}"
-    MAX_EPOCHS="${MAX_EPOCHS:-20}"
-    MAX_STEPS="${MAX_STEPS:-64}"
-    if [[ -z "${MODEL_PATH:-}" || ! -d "$MODEL_PATH" || ! -f "$MODEL_PATH/config.json" ]]; then
-      echo "没有模型。GR00T 强化学习需要本地 checkpoint 目录（含 config.json）。" >&2
-      echo "  MODEL_PATH=/path/to/gr00t-checkpoint ./scripts/train_rlinf.sh gr00t ${TASK} ${ROBOT}" >&2
-      exit 1
-    fi
-    ;;
 esac
+
+CONFIG_FILE="$SIMRL_ROOT/simulation_rl_infra/rlinf/configs/train/${CONFIG_NAME}.yaml"
+yaml_value() {
+  grep -E "^[[:space:]]*$1:" "$CONFIG_FILE" | tail -1 | awk '{print $2}' | tr -d '"'
+}
+
+MODEL_TYPE="$(yaml_value model_type)"
+CHUNK="${NUM_ACTION_CHUNKS:-$(yaml_value num_action_chunks)}"
+NUM_ENVS="${NUM_ENVS:-$(yaml_value total_num_envs)}"
+MAX_EPOCHS="${MAX_EPOCHS:-$(yaml_value max_epochs)}"
+MAX_STEPS="${MAX_STEPS:-$(yaml_value max_episode_steps)}"
+
+if [[ "$MODEL_TYPE" == "gr00t" ]]; then
+  if [[ -z "${MODEL_PATH:-}" || ! -d "$MODEL_PATH" || ! -f "$MODEL_PATH/config.json" ]]; then
+    echo "VAL 模板当前骨干是 GR00T，需要本地 checkpoint 目录（含 config.json）。" >&2
+    echo "  MODEL_PATH=/path/to/gr00t-checkpoint ./scripts/train_rlinf.sh val ${TASK} ${ROBOT}" >&2
+    exit 1
+  fi
+fi
 
 if (( MAX_STEPS % CHUNK != 0 )); then
   echo "MAX_STEPS=$MAX_STEPS 不能被动作块长度 ${CHUNK} 整除" >&2
@@ -210,7 +207,6 @@ HYDRA=(
   --config-name "$CONFIG_NAME"
   "runner.logger.experiment_name=simrl_${KIND}_${TASK}_${ROBOT}"
   "runner.max_epochs=$MAX_EPOCHS"
-  "actor.model.num_action_chunks=$CHUNK"
   "actor.micro_batch_size=$BATCH"
   "actor.global_batch_size=$BATCH"
   "env.train.total_num_envs=$NUM_ENVS"
@@ -225,22 +221,25 @@ HYDRA=(
   "env.eval.init_params.task_description=$TEXT"
 )
 
-if [[ "$KIND" == "gr00t" ]]; then
-  HYDRA+=(
-    "actor.model.model_type=gr00t"
-    "actor.model.model_path=$MODEL_PATH"
-    "rollout.model.model_path=$MODEL_PATH"
-  )
-elif [[ -n "${MODEL_PATH:-}" ]]; then
-  if [[ ! -f "$MODEL_PATH" ]]; then
-    echo "VA/VAL 的 MODEL_PATH 需要是 .pt 权重文件，当前不是文件: $MODEL_PATH" >&2
-    exit 1
-  fi
-  HYDRA+=("actor.model.model_path=$MODEL_PATH" "rollout.model.model_path=$MODEL_PATH")
+if [[ -n "${NUM_ACTION_CHUNKS:-}" ]]; then
+  HYDRA+=("actor.model.num_action_chunks=$CHUNK")
 fi
 
-if [[ "$KIND" == "va" || "$KIND" == "val" ]]; then
-  IMAGE_SIZE="${IMAGE_SIZE:-64}"
+if [[ -n "${MODEL_PATH:-}" ]]; then
+  if [[ "$MODEL_TYPE" == "gr00t" ]]; then
+    HYDRA+=(
+      "actor.model.model_path=$MODEL_PATH"
+      "rollout.model.model_path=$MODEL_PATH"
+    )
+  elif [[ ! -f "$MODEL_PATH" ]]; then
+    echo "当前模板的 MODEL_PATH 需要是 .pt 权重文件，当前不是文件: $MODEL_PATH" >&2
+    exit 1
+  else
+    HYDRA+=("actor.model.model_path=$MODEL_PATH" "rollout.model.model_path=$MODEL_PATH")
+  fi
+fi
+
+if [[ -n "${IMAGE_SIZE:-}" ]]; then
   HYDRA+=(
     "actor.model.image_size=$IMAGE_SIZE"
     "env.train.init_params.front_camera.height=$IMAGE_SIZE"
@@ -262,7 +261,7 @@ if [[ -z "$TRAIN_PYTHON" && -x "$RLINF_DIR/.venv/bin/python" ]]; then
   fi
 fi
 
-echo "[rlinf] model=$KIND task=$TASK robot=$ROBOT env=$ENV_ID"
+echo "[rlinf] template=$KIND model=$MODEL_TYPE task=$TASK robot=$ROBOT env=$ENV_ID"
 echo "[rlinf] envs=$NUM_ENVS steps=$MAX_STEPS chunk=$CHUNK batch=$BATCH epochs=$MAX_EPOCHS"
 if [[ -n "$TRAIN_PYTHON" ]]; then
   echo "[rlinf] python=$TRAIN_PYTHON"

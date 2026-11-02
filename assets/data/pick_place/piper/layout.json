@@ -1,0 +1,96 @@
+{
+  "robot": "piper",
+  "repo_id": "zylovexydd/piper_pick_place_merged",
+  "task": 1,
+  "fps": 30,
+  "frames": 104347,
+  "action_kind": "absolute",
+  "angles": "rad",
+  "state_channels": [
+    [
+      "single",
+      "arm",
+      0
+    ],
+    [
+      "single",
+      "arm",
+      1
+    ],
+    [
+      "single",
+      "arm",
+      2
+    ],
+    [
+      "single",
+      "arm",
+      3
+    ],
+    [
+      "single",
+      "arm",
+      4
+    ],
+    [
+      "single",
+      "arm",
+      5
+    ],
+    [
+      "single",
+      "grip",
+      0
+    ]
+  ],
+  "action_channels": [
+    [
+      "single",
+      "arm",
+      0
+    ],
+    [
+      "single",
+      "arm",
+      1
+    ],
+    [
+      "single",
+      "arm",
+      2
+    ],
+    [
+      "single",
+      "arm",
+      3
+    ],
+    [
+      "single",
+      "arm",
+      4
+    ],
+    [
+      "single",
+      "arm",
+      5
+    ],
+    [
+      "single",
+      "grip",
+      0
+    ]
+  ],
+  "grip_low": {
+    "left": 0.04600000008940697,
+    "right": 0.0
+  },
+  "grip_high": {
+    "left": 0.09570000320672989,
+    "right": 0.0
+  },
+  "grip_threshold": {
+    "left": 0.07085000164806843,
+    "right": 0.0
+  },
+  "instruction": null
+}

@@ -1,11 +1,12 @@
-# 单卡 VAL PPO。在 VA 之外读任务指令。vla 与 val 是同一个模型。
-# value 是每步一个标量，所以 reward / logprob 用 chunk_level。
-#   ./scripts/train_rlinf.sh val pick_place piper
-#   MODEL_PATH=/path/to/val.pt ./scripts/train_rlinf.sh val pick_place piper
+# VAL / VLA 训练模板。带任务指令的 PPO 只改这一份，不要再复制 train yaml。
+# 骨干由下面 defaults 里的 model 包和 actor.model 一起决定。
+# 当前骨干是 GR00T N1.5：视觉和语言骨干冻结，只训练 action head，精度 bf16。
+# 换成别的 VAL 骨干（例如 model/val）时，同步改 actor.model、相机、动作块、学习率和 offload。
+#   MODEL_PATH=/path/to/gr00t-checkpoint ./scripts/train_rlinf.sh val pick_place openarm
 defaults:
   - env/pick_place@env.train
   - env/pick_place@env.eval
-  - model/val@actor.model
+  - model/gr00t@actor.model
   - hybrid_engines/fsdp@actor.fsdp_config
   - weight_syncer/patch_syncer@weight_syncer
   - override hydra/job_logging: stdout
@@ -30,13 +31,13 @@ runner:
     project_name: sim_rl_infra
     experiment_name: simrl_ppo_val
     logger_backends: ["tensorboard"]
-  max_epochs: 2
+  max_epochs: 20
   max_steps: -1
   only_eval: false
   val_check_interval: -1
-  save_interval: 1
-  seq_length: 1
-  max_prompt_length: 1
+  save_interval: 10
+  seq_length: 4096
+  max_prompt_length: 30
   resume_dir: null
   ckpt_path: null
 
@@ -70,33 +71,31 @@ env:
     total_num_envs: 1
     group_size: 1
     reward_coef: 1.0
-    enable_cameras: true
-    max_episode_steps: 8
-    max_steps_per_rollout_epoch: 8
-    auto_reset: true
+    max_episode_steps: 64
+    max_steps_per_rollout_epoch: 64
+    auto_reset: false
     ignore_terminations: false
     use_fixed_reset_state_ids: false
     seed: 0
     init_params:
       front_camera:
-        height: 64
-        width: 64
+        height: 256
+        width: 256
   eval:
     rollout_epoch: 1
     total_num_envs: 1
     group_size: 1
     reward_coef: 1.0
-    enable_cameras: true
-    max_episode_steps: 8
-    max_steps_per_rollout_epoch: 8
-    auto_reset: true
+    max_episode_steps: 64
+    max_steps_per_rollout_epoch: 64
+    auto_reset: false
     ignore_terminations: true
     use_fixed_reset_state_ids: false
     seed: 1
     init_params:
       front_camera:
-        height: 64
-        width: 64
+        height: 256
+        width: 256
     video_cfg:
       save_video: false
       info_on_video: false
@@ -105,10 +104,8 @@ env:
 rollout:
   group_name: RolloutGroup
   backend: huggingface
-  enable_offload: false
+  enable_offload: true
   pipeline_stage_num: 1
-  enable_torch_compile: false
-  enable_cuda_graph: false
   model:
     model_path: ${actor.model.model_path}
     precision: ${actor.model.precision}
@@ -116,23 +113,22 @@ rollout:
 actor:
   group_name: ActorGroup
   training_backend: fsdp
-  micro_batch_size: 8
-  global_batch_size: 8
+  micro_batch_size: 1
+  global_batch_size: 1
   seed: 0
-  enable_offload: false
+  enable_offload: true
   model:
-    model_type: val
-    action_dim: 7
-    state_dim: 7
-    num_action_chunks: 1
-    image_size: 64
-    hidden_dim: 256
-    precision: "32"
-    add_value_head: true
+    model_type: gr00t
     is_lora: false
+    add_value_head: true
+    embodiment_tag: isaaclab_franka
+    obs_converter_type: isaaclab_stack_cube
+    action_dim: 7
+    num_action_chunks: 16
+    denoising_steps: 4
   optim:
-    lr: 3.0e-4
-    value_lr: 3.0e-4
+    lr: 1.0e-5
+    value_lr: 2.0e-5
     adam_beta1: 0.9
     adam_beta2: 0.95
     adam_eps: 1.0e-8
@@ -142,7 +138,7 @@ actor:
   fsdp_config:
     strategy: fsdp
     sharding_strategy: no_shard
-    gradient_checkpointing: false
+    gradient_checkpointing: true
     use_orig_params: false
     mixed_precision:
       param_dtype: ${actor.model.precision}

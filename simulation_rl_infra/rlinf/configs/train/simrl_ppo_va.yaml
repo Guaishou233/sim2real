@@ -1,4 +1,5 @@
-# 单卡 VA PPO。主相机、腕相机和 7 维本体状态，不读语言。
+# VA 训练模板。主相机、腕相机和 7 维本体状态，不读语言。
+# 骨干在 defaults 的 model 包和 actor.model 里改，不要另建 train yaml。
 # value 是每步一个标量，所以 reward / logprob 用 chunk_level。
 #   ./scripts/train_rlinf.sh va pick_place piper
 #   MODEL_PATH=/path/to/va.pt ./scripts/train_rlinf.sh va pick_place piper

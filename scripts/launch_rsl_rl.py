@@ -17,6 +17,15 @@ _REGISTER_BLOCK = (
     "import simulation_rl_infra\n"
     "simulation_rl_infra.register_tasks()\n"
 )
+# 训练脚本先建好运行目录并把 stdout 记到 train.log。这里让 checkpoint 写进同一个目录。
+_LOG_DIR_NEEDLE = "    log_dir = os.path.join(log_root_path, log_dir)\n"
+_LOG_DIR_BLOCK = (
+    "    log_dir = os.path.join(log_root_path, log_dir)\n"
+    "    _simrl_log_dir = os.environ.get(\"SIMRL_RSL_LOG_DIR\")\n"
+    "    if _simrl_log_dir:\n"
+    "        log_dir = os.path.abspath(_simrl_log_dir)\n"
+    "        print(f\"[INFO] SimRL log directory: {log_dir}\")\n"
+)
 
 
 def _repo_root() -> Path:
@@ -52,6 +61,8 @@ def main() -> None:
     if _REGISTER_NEEDLE not in text:
         raise SystemExit(f"{script} 里没有预期的 isaaclab_tasks 导入，无法注册 SimRL 任务。")
     text = text.replace(_REGISTER_NEEDLE, _REGISTER_BLOCK, 1)
+    if _LOG_DIR_NEEDLE in text:
+        text = text.replace(_LOG_DIR_NEEDLE, _LOG_DIR_BLOCK, 1)
     exec(compile(text, str(script), "exec"), {"__name__": "__main__", "__file__": str(script)})
 
 
