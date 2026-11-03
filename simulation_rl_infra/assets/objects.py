@@ -176,9 +176,11 @@ SOFT_BAG_SPEC = ObjectSpec(
     left_grasp_offset=(0.0, 0.040, 0.0),
     right_grasp_offset=(0.0, -0.040, 0.0),
     approach_clearance=0.050,
-    lift_height=0.10,
+    # 成功阈值 z>0.30；垫台顶约 0.237，抬 0.12 留余量（对齐 Piper 抬升观感）。
+    lift_height=0.12,
     place_pos=(0.30, 0.0, _STAND_TOP + 0.16),
-    grasp_radius=0.09,
+    # 双机型侧夹：右爪常停在 ~9.5 cm；0.09 会卡死合爪。
+    grasp_radius=0.11,
 )
 # 别名
 SOFT_BOX_SPEC = SOFT_BAG_SPEC

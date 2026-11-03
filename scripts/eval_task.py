@@ -43,7 +43,7 @@ def main() -> int:
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--mode", default="stub", choices=["stub", "physics"])
     parser.add_argument("--demo_json", type=str, default="", help="physics 模式：校验 demo JSON 指标")
-    parser.add_argument("--out", type=str, default="simulation_rl_infra/outputs/eval_report.json")
+    parser.add_argument("--out", type=str, default=str(ROOT / "outputs" / "eval_report.json"))
     args = parser.parse_args()
 
     if args.mode == "stub":

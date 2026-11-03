@@ -228,12 +228,13 @@ class ScriptedBimanualDemo:
                 ("release", 36 if self._wrist_track else 28),
                 ("done", 16 if self._wrist_track else 12),
             ],
+            # 与 Piper soft_lift 同一套相位时长：双臂侧夹 → 合爪闩锁 → 抬升。
             "soft_lift": [
                 ("plan", 4),
-                ("approach_xy", 70 if piper else 45),
-                ("descend", 70 if piper else 42),
-                ("grasp", 75 if piper else 52),
-                ("lift", 65 if piper else 55),
+                ("approach_xy", 70),
+                ("descend", 70),
+                ("grasp", 75),
+                ("lift", 65),
                 ("hold", 40),
                 ("done", 12),
             ],
@@ -281,6 +282,7 @@ class ScriptedBimanualDemo:
         self._prev: torch.Tensor | None = None
         self._frozen_pos: torch.Tensor | None = None
         self._frozen_quat: torch.Tensor | None = None
+        self._frozen_nodes: torch.Tensor | None = None
         self._frozen_locked = False
         self._press_z0 = 0.0
         self._nut_yaw = 0.0
@@ -376,13 +378,17 @@ class ScriptedBimanualDemo:
 
     @property
     def _deformable(self) -> bool:
+        # Isaac Lab 的 DeformableObjectData 也暴露 root_pos_w（节点均值），
+        # 不能用 "没有 root_pos_w" 判断；以可写节点为准。
         obj = self._get_object()
-        return obj is not None and not hasattr(obj.data, "root_pos_w") and hasattr(obj.data, "nodal_pos_w")
+        return obj is not None and hasattr(obj, "write_nodal_pos_to_sim") and hasattr(obj.data, "nodal_pos_w")
 
     def _object_pos(self) -> torch.Tensor | None:
         obj = self._get_object()
         if obj is None:
             return None
+        if self._deformable:
+            return obj.data.nodal_pos_w[0].mean(dim=0)
         if hasattr(obj.data, "root_pos_w"):
             return obj.data.root_pos_w[0]
         if hasattr(obj.data, "nodal_pos_w"):
@@ -423,6 +429,11 @@ class ScriptedBimanualDemo:
         self._init_z = float(pos[2])
         self._peak_z = max(self._peak_z, self._init_z)
         self._prev = pos.detach().clone()
+        # soft_lift 可变形袋：闩锁前若被顶偏，靠节点快照回正；pick_place 刚体不再全局回正。
+        if self._deformable:
+            self._frozen_nodes = self._get_object().data.nodal_pos_w.detach().clone()
+        else:
+            self._frozen_nodes = None
         self._rebuild_wp()
         if self.task in ("bimanual_box", "nut_thread"):
             shift = self._object_shift()
@@ -489,6 +500,19 @@ class ScriptedBimanualDemo:
         elif hasattr(asset, "write_root_state_to_sim"):
             asset.write_root_state_to_sim(torch.cat([pose, vel], dim=-1))
         self._wrote = True
+
+    def _restore_frozen(self) -> None:
+        """仅供 soft_lift / deformable：合爪前把袋节点拉回冻结快照，避免被顶飞。"""
+        if self._deformable and self._frozen_nodes is not None:
+            obj = self._get_object()
+            obj.write_nodal_pos_to_sim(self._frozen_nodes.clone())
+            if hasattr(obj, "write_nodal_velocity_to_sim"):
+                obj.write_nodal_velocity_to_sim(torch.zeros_like(self._frozen_nodes))
+            self._wrote = True
+            return
+        if self._frozen_pos is None:
+            return
+        self._write_root(self._get_object(), self._frozen_pos, self._frozen_quat)
 
     def _pin_bolt(self) -> None:
         if self.task != "nut_thread" or self._bolt_pos is None:
@@ -849,6 +873,9 @@ class ScriptedBimanualDemo:
         if self.task == "bimanual_box" and key in ("lift", "place_high"):
             # 成功条件要求抬升后仍高于 0.34 m，路点再抬一截
             point[2] = point[2] + 0.04
+        if self.task == "soft_lift" and key == "lift":
+            # 与 Piper 抬升余量一致：成功线 0.30，路点再抬一点避免刚擦线。
+            point[2] = point[2] + 0.03
         if (
             phase == self.phase
             and phase == "approach_xy"
@@ -942,6 +969,11 @@ class ScriptedBimanualDemo:
                 return 1.15, 1.0, 0.45
             if self.phase in ("press", "done"):
                 return 1.0, 1.7, 0.4
+        if self.task == "soft_lift":
+            # 双机型共用：位置优先侧夹；远距时 _servo_side 会再把 rot 置 0。
+            if self.phase in ("plan", "approach_xy", "descend", "grasp"):
+                return 1.45, 0.35, 0.65
+            return 1.25, 0.55, 0.55
         if self.phase in ("plan", "approach_xy"):
             return 1.2, 1.35, 0.55
         if self.phase in ("descend", "align", "grasp"):
@@ -1112,6 +1144,11 @@ class ScriptedBimanualDemo:
                     alpha = max(alpha, 0.7)
                 elif pos_err > 0.03:
                     alpha = max(alpha, 0.62)
+            elif self.task == "soft_lift" and pos_err > 0.05:
+                # 远距先别拧腕，否则 OpenArm 侧夹解不出指缝目标。
+                rot_w = 0.0
+                alpha = max(alpha, 0.7)
+                max_pos_step, max_rot_step = 0.035, 0.12
             elif pos_err > 0.04:
                 alpha = max(alpha, 0.65)
                 max_pos_step, max_rot_step = 0.03, 0.22 if primary == "rot" else 0.16
@@ -1372,6 +1409,17 @@ class ScriptedBimanualDemo:
             if name in ("approach_xy", "descend", "grasp", "lift", "align", "seat"):
                 return not self._nut_phase_ok(name)
             return False
+        if self.task == "soft_lift":
+            # 与 Piper 相同：接近/下降等到指缝到位，grasp 等到闩锁，lift 等到袋抬过成功高度。
+            if name in ("approach_xy", "descend"):
+                return not self._tracking_ok(0.04, 1.5)
+            if name == "grasp":
+                return not self._grasp_latched
+            if name == "lift":
+                pos = self._object_pos()
+                high = pos is not None and float(pos[2]) > 0.30
+                return not (self._grasp_latched and high)
+            return False
         if self.task != "pick_place" or self.dual_side:
             return False
         if self._coupled_pose():
@@ -1526,6 +1574,11 @@ class ScriptedBimanualDemo:
             if self.phase not in ("grasp", "lift", "place_xy", "lower"):
                 return False
             return self._all_near(robot)
+        if self.task == "soft_lift":
+            # 可变形袋侧抓：姿态噪声大；指缝贴路点或到袋心即可合爪。
+            if self.phase not in ("grasp", "lift", "hold"):
+                return False
+            return self._all_near(robot) or self._jaw_at_goal(robot, 0.06)
         if self.phase not in ("grasp", "align", "press", "lift", "hold"):
             return False
         if self.task == "pick_place" and not self.dual_side and self.phase == "grasp":
@@ -2089,6 +2142,17 @@ class ScriptedBimanualDemo:
         pos = self._object_pos()
         if pos is None:
             return
+        # soft_lift：先回正再计量 precontact，否则每帧「顶偏→计数→回正」仍会刷爆门禁。
+        if (
+            self.task == "soft_lift"
+            and not self._ever_latched
+            and self._frozen_pos is not None
+            and float(torch.norm(pos - self._frozen_pos)) > 0.012
+        ):
+            self._restore_frozen()
+            pos = self._object_pos()
+            if pos is None:
+                return
         self._track(pos)
         if self._ready_to_let_go():
             self._grasp_latched = False
@@ -2105,7 +2169,8 @@ class ScriptedBimanualDemo:
         elif self._grasp_latched:
             self._follow(robot)
         elif self._holding_cmd() and (
-            self._all_near(robot) or (self.phase == "grasp" and self._jaw_at_goal(robot, 0.045))
+            self._all_near(robot)
+            or (self.phase == "grasp" and self._jaw_at_goal(robot, 0.06 if self.task == "soft_lift" else 0.045))
         ):
             self._latch(robot)
             self._follow(robot)

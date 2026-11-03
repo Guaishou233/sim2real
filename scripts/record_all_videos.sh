@@ -14,13 +14,16 @@ if [[ -z "${ISAACLAB_PATH:-}" ]]; then
 fi
 
 OUT="${OUT_DIR:-$SIMRL_ROOT/outputs/videos}"
-STEPS="${STEPS:-260}"
+DEMO="${DEMO_DIR:-$SIMRL_ROOT/outputs/demos}"
+# 未设 STEPS 时不传 --steps，由 record_one_video.py 按任务×机型自动拉满
+STEPS="${STEPS:-}"
 FPS="${FPS:-30}"
 WIDTH="${WIDTH:-1440}"
 HEIGHT="${HEIGHT:-840}"
 REQUIRE_PHYSICS="${REQUIRE_PHYSICS:-1}"
 
-export TERM="${TERM:-xterm-256color}"
+# isaaclab.sh 开头会执行 `tabs 4`；dumb TERM 会报错干扰日志
+export TERM="xterm-256color"
 export PYTHONUNBUFFERED=1
 export SIMRL_ROOT
 export ISAACLAB_PATH
@@ -31,7 +34,7 @@ if [[ -n "$ISAACLAB_PATH" ]]; then
 fi
 export PYTHONPATH="$PY_PATH${PYTHONPATH:+:$PYTHONPATH}"
 
-mkdir -p "$OUT"
+mkdir -p "$OUT" "$DEMO"
 cd "$SIMRL_ROOT"
 
 if [[ -n "$ISAACLAB_PATH" && -x "$ISAACLAB_PATH/isaaclab.sh" ]]; then
@@ -49,6 +52,10 @@ PHYS_ARGS=(--require_physics)
 if [[ "$REQUIRE_PHYSICS" == "0" ]]; then
   PHYS_ARGS=(--no-require_physics)
 fi
+STEP_ARGS=()
+if [[ -n "$STEPS" ]]; then
+  STEP_ARGS=(--steps "$STEPS")
+fi
 
 for task in "${TASKS[@]}"; do
   for robot in "${ROBOTS[@]}"; do
@@ -56,8 +63,9 @@ for task in "${TASKS[@]}"; do
     set +e
     "${PY[@]}" "$SIMRL_ROOT/scripts/record_one_video.py" \
       --task "$task" --robot "$robot" --policy scripted \
-      --out_dir "$OUT" --steps "$STEPS" --fps "$FPS" \
+      --out_dir "$OUT" --demo_dir "$DEMO" --fps "$FPS" \
       --width "$WIDTH" --height "$HEIGHT" \
+      "${STEP_ARGS[@]}" \
       "${PHYS_ARGS[@]}" \
       --headless --enable_cameras
     rc=$?

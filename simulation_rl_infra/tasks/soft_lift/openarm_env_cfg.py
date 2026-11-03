@@ -1,13 +1,18 @@
-"""OpenArm 双臂软包装袋抬升（可变形软袋）。"""
+"""OpenArm 双臂软包装袋抬升（可变形软袋）。
+
+抓取逻辑与 Piper soft_lift 对齐：中线近端摆袋、窄复位、双臂侧夹闩锁后抬升。
+"""
 
 from __future__ import annotations
+
+from dataclasses import replace
 
 from isaaclab.managers import EventTermCfg as EventTerm
 from isaaclab.managers import SceneEntityCfg
 from isaaclab.utils import configclass
 import isaaclab.envs.mdp as base_mdp
 
-from simulation_rl_infra.assets.objects import make_soft_bag
+from simulation_rl_infra.assets.objects import SOFT_BAG_SPEC, make_soft_bag
 from simulation_rl_infra.robots import install_arm_control, spawn_robot
 from simulation_rl_infra.tasks.common.tabletop_env_cfg import BimanualTabletopEnvCfg
 from simulation_rl_infra.tasks.rl_setup import apply_task_rl
@@ -31,12 +36,14 @@ class OpenArmSoftLiftEnvCfg(BimanualTabletopEnvCfg):
         self.scene.replicate_physics = False
         install_arm_control(self, self.robot_asset_id)
 
-        self.scene.object = make_soft_bag()
+        # 与 Piper 相同：软袋摆在中线近端，scripted 双臂侧夹不再额外特权拉近
+        iz = float(SOFT_BAG_SPEC.init_pos[2])
+        self.scene.object = make_soft_bag(spec=replace(SOFT_BAG_SPEC, init_pos=(0.32, 0.0, iz)))
         self.events.reset_object_position = EventTerm(
             func=base_mdp.reset_nodal_state_uniform,
             mode="reset",
             params={
-                "position_range": {"x": (-0.04, 0.04), "y": (-0.06, 0.06), "z": (0.0, 0.0)},
+                "position_range": {"x": (-0.01, 0.01), "y": (-0.01, 0.01), "z": (0.0, 0.0)},
                 "velocity_range": {},
                 "asset_cfg": SceneEntityCfg("object"),
             },

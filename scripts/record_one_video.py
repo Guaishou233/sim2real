@@ -8,10 +8,11 @@ from pathlib import Path
 
 from isaaclab.app import AppLauncher
 
+_REPO_ROOT = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser()
 parser.add_argument("--task", required=True)
 parser.add_argument("--robot", required=True, choices=["openarm", "piper"])
-parser.add_argument("--out_dir", type=str, default="simulation_rl_infra/outputs/videos")
+parser.add_argument("--out_dir", type=str, default=str(_REPO_ROOT / "outputs" / "videos"))
 parser.add_argument("--steps", type=int, default=220)
 parser.add_argument("--seed", type=int, default=0)
 parser.add_argument("--fps", type=int, default=30)
@@ -54,7 +55,7 @@ parser.add_argument(
     default=True,
     help="成功轨写入 outputs/demos（默认开）",
 )
-parser.add_argument("--demo_dir", type=str, default="simulation_rl_infra/outputs/demos")
+parser.add_argument("--demo_dir", type=str, default=str(_REPO_ROOT / "outputs" / "demos"))
 AppLauncher.add_app_launcher_args(parser)
 args = parser.parse_args()
 if not getattr(args, "enable_cameras", False) and "--enable_cameras" in __import__("sys").argv:
@@ -90,7 +91,8 @@ _TASK_STEPS: dict[tuple[str, str], int] = {
     ("pick_place", "piper"): 420,
     ("bimanual_box", "openarm"): 720,
     ("bimanual_box", "piper"): 620,
-    ("soft_lift", "openarm"): 300,
+    # 与 Piper 同一套 soft_lift 相位；OpenArm 接近/下降/合爪/抬升可 hold 到 2× 时长
+    ("soft_lift", "openarm"): 480,
     ("soft_lift", "piper"): 380,
     ("nut_thread", "openarm"): 1200,
     ("nut_thread", "piper"): 1100,

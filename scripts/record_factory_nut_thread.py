@@ -14,7 +14,8 @@ from isaaclab.app import AppLauncher
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--task", default="Isaac-Factory-NutThread-Direct-v0")
-parser.add_argument("--out_dir", type=str, default="simulation_rl_infra/outputs/videos")
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+parser.add_argument("--out_dir", type=str, default=str(_REPO_ROOT / "outputs" / "videos"))
 parser.add_argument("--steps", type=int, default=280)
 parser.add_argument("--fps", type=int, default=30)
 parser.add_argument("--seed", type=int, default=0)
