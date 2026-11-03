@@ -85,6 +85,7 @@ from simulation_rl_infra.planning.piper_box_arm import (
 from simulation_rl_infra.planning.piper_nut_arm import ARM as _PIPER_NUT_ARM
 from simulation_rl_infra.planning.piper_nut_arm import shifted_arm as piper_nut_shifted
 from simulation_rl_infra.planning.waypoints import TaskWaypoints, build_waypoints
+from simulation_rl_infra.policy.grasp_latch import jaw_position
 
 _ARM_SCALE = 0.5  # 与 JointPositionActionCfg.scale 一致
 # 糖盒顶面短边沿世界 X。局部 +Z 朝世界 −Z，对着盒顶。
@@ -301,6 +302,8 @@ class ScriptedBimanualDemo:
         self._box_q6: dict[str, float] = {}
         self._box_alpha = 0.0
         self._follow_prev: torch.Tensor | None = None
+        self._soft_squeeze_t = 0
+        self._soft_z_off = 0.0
         self._nut_freed = False
         self._nut_spin_bias = 0.0
         self._nut_arm_from = None
@@ -353,6 +356,13 @@ class ScriptedBimanualDemo:
         if self._wrist_track:
             # 搬箱的接触点是腕（link6），不是指缝。
             return self._ee_pose(robot, side)[0]
+        # soft_lift：OpenArm 指根到指腹约 75 mm；跟踪指腹，避免指根到位时指腹扎进软袋。
+        if self.task == "soft_lift":
+            pad = jaw_position(robot, self.robot, side)
+            if pad is not None:
+                device = robot.device
+                dtype = robot.data.body_pos_w.dtype
+                return torch.as_tensor(pad, device=device, dtype=dtype)
         pts = []
         for name in self._finger_names[side]:
             try:
@@ -1410,14 +1420,15 @@ class ScriptedBimanualDemo:
                 return not self._nut_phase_ok(name)
             return False
         if self.task == "soft_lift":
-            # 与 Piper 相同：接近/下降等到指缝到位，grasp 等到闩锁，lift 等到袋抬过成功高度。
+            # 接近/下降到位；grasp 闩锁后再轻压若干帧再抬，避免一合爪就抽离。
             if name in ("approach_xy", "descend"):
                 return not self._tracking_ok(0.04, 1.5)
             if name == "grasp":
-                return not self._grasp_latched
+                return not (self._grasp_latched and self._soft_squeeze_t >= 18)
             if name == "lift":
                 pos = self._object_pos()
-                high = pos is not None and float(pos[2]) > 0.30
+                # 略高于成功线再切 hold，避免柔顺跟随回落擦线失败。
+                high = pos is not None and float(pos[2]) > 0.32
                 return not (self._grasp_latched and high)
             return False
         if self.task != "pick_place" or self.dual_side:
@@ -2029,6 +2040,10 @@ class ScriptedBimanualDemo:
         self._latch_obj_quat = self._object_quat().detach().clone()
         self._grasp_latched = True
         self._ever_latched = True
+        if self.task == "soft_lift":
+            self._soft_squeeze_t = 0
+            self._soft_z_off = float(self._latch_offset[2])
+            self._follow_prev = pos.detach().clone()
         if self.task == "nut_thread" and self.robot in ("piper", "openarm"):
             # 合爪瞬间的偏移里带着穿模。螺母改由指尖带着走，棱边朝向保持不动。
             self._latch_offset = torch.zeros(3, device=pos.device, dtype=pos.dtype)
@@ -2075,26 +2090,76 @@ class ScriptedBimanualDemo:
                 lin = ((pos - cur) / dt).clamp(-0.6, 0.6)
         self._write_root(self._get_object(), pos, quat, lin)
 
+    def _follow_soft(self, robot) -> None:
+        """软袋柔顺跟随：合爪期吸收压扁，抬升期锁定高度贴合指腹。
+
+        - grasp：偏置向 (pos-anchor) 慢混，接触更软、减少顶开分离
+        - lift/hold：横向微收、Z 偏置锁定闩锁值，避免袋心回落导致「抬起又掉」
+        - 垫台刚体高度钳制；仅软袋可变形
+        """
+        if self._latch_offset is None:
+            return
+        obj = self._get_object()
+        pos = self._object_pos()
+        if obj is None or pos is None or not hasattr(obj.data, "nodal_pos_w"):
+            return
+        anchor = self._anchor(robot)
+        live_off = (pos - anchor).detach()
+        if self.phase == "grasp":
+            # 合爪轻压：吸收压扁，保持贴合。
+            blend = 0.14
+            self._latch_offset = (1.0 - blend) * self._latch_offset + blend * live_off
+            self._soft_z_off = float(self._latch_offset[2])
+        else:
+            # 抬升后不再把 Z 偏置往下混，否则袋会跟着滞后的质心掉下来。
+            self._latch_offset = self._latch_offset.clone()
+            self._latch_offset[0] *= 0.96
+            self._latch_offset[1] *= 0.88
+            self._latch_offset[2] = self._soft_z_off
+        desired = anchor + self._latch_offset
+        if self.phase in ("lift", "hold", "done"):
+            # 高度严格跟指腹走，横向仍柔顺。
+            desired = desired.clone()
+            desired[2] = float(anchor[2]) + self._soft_z_off
+        alpha = 0.50 if self.phase == "grasp" else 0.82
+        desired = pos + alpha * (desired - pos)
+        if self.phase in ("lift", "hold", "done"):
+            desired = desired.clone()
+            desired[2] = float(anchor[2]) + self._soft_z_off
+        delta = desired - pos
+        dist = float(torch.norm(delta))
+        cap = 0.016 if self.phase == "grasp" else 0.024
+        if dist > cap:
+            desired = pos + delta * (cap / dist)
+            if self.phase in ("lift", "hold", "done"):
+                desired = desired.clone()
+                desired[2] = float(anchor[2]) + self._soft_z_off
+        nodes = obj.data.nodal_pos_w.clone()
+        step = desired - pos
+        nodes[0] = nodes[0] + step
+        floor = float(self.env.scene.env_origins[0, 2]) + 0.18 + 0.002
+        nodes[0, :, 2] = torch.clamp(nodes[0, :, 2], min=floor)
+        obj.write_nodal_pos_to_sim(nodes)
+        if hasattr(obj, "write_nodal_velocity_to_sim"):
+            dt = float(getattr(self.env, "step_dt", 1.0 / 30.0))
+            vel = torch.zeros_like(nodes)
+            if dt > 1e-6:
+                v = (step / dt).clamp(-0.55, 0.55)
+                vel[0] = v.unsqueeze(0).expand_as(nodes[0])
+            obj.write_nodal_velocity_to_sim(vel)
+        self._follow_prev = desired.detach().clone()
+        self._wrote = True
+
     def _follow(self, robot) -> None:
         if self.task == "nut_thread" and self.robot in ("piper", "openarm"):
             self._follow_nut(robot)
             return
+        if self.task == "soft_lift":
+            self._follow_soft(robot)
+            return
         if self._latch_offset is None:
             return
         anchor = self._anchor(robot)
-        if self._deformable:
-            pos = self._object_pos()
-            if pos is None:
-                return
-            desired = anchor + self._latch_offset
-            obj = self._get_object()
-            nodes = obj.data.nodal_pos_w.clone()
-            nodes[0] = nodes[0] + (desired - pos)
-            obj.write_nodal_pos_to_sim(nodes)
-            if hasattr(obj, "write_nodal_velocity_to_sim"):
-                obj.write_nodal_velocity_to_sim(torch.zeros_like(nodes))
-            self._wrote = True
-            return
         if self.dual_side or self._latch_ee_quat is None:
             desired = anchor + self._latch_offset
             quat = self._frozen_quat if self._frozen_quat is not None else self._object_quat()
@@ -2126,7 +2191,10 @@ class ScriptedBimanualDemo:
             return
         if self._ever_latched:
             return
-        if float(torch.norm(pos - self._frozen_pos)) > 0.012:
+        drift = float(torch.norm(pos - self._frozen_pos))
+        # 软袋合爪前允许小幅压扁；只有明显扫飞才计 precontact。
+        thresh = 0.028 if self.task == "soft_lift" else 0.012
+        if drift > thresh:
             self._precontact_moves += 1
 
     def _note_airborne(self, pos: torch.Tensor) -> None:
@@ -2142,12 +2210,14 @@ class ScriptedBimanualDemo:
         pos = self._object_pos()
         if pos is None:
             return
-        # soft_lift：先回正再计量 precontact，否则每帧「顶偏→计数→回正」仍会刷爆门禁。
+        # soft_lift：远处扫袋才回正；指腹已贴上后允许压扁，硬回正会造成「接触后分离」。
         if (
             self.task == "soft_lift"
             and not self._ever_latched
             and self._frozen_pos is not None
             and float(torch.norm(pos - self._frozen_pos)) > 0.012
+            and not self._all_near(robot)
+            and self.phase not in ("grasp", "lift", "hold")
         ):
             self._restore_frozen()
             pos = self._object_pos()
@@ -2157,6 +2227,16 @@ class ScriptedBimanualDemo:
         if self._ready_to_let_go():
             self._grasp_latched = False
             self._released_at_goal = True
+        elif self.task == "soft_lift":
+            if self._grasp_latched:
+                self._soft_squeeze_t += 1
+                self._follow_soft(robot)
+            elif self._holding_cmd() and (
+                self._all_near(robot) or (self.phase == "grasp" and self._jaw_at_goal(robot, 0.06))
+            ):
+                self._latch(robot)
+                self._soft_squeeze_t = 1
+                self._follow_soft(robot)
         elif self.task == "nut_thread":
             if self._grasp_latched:
                 self._follow(robot)
@@ -2169,8 +2249,7 @@ class ScriptedBimanualDemo:
         elif self._grasp_latched:
             self._follow(robot)
         elif self._holding_cmd() and (
-            self._all_near(robot)
-            or (self.phase == "grasp" and self._jaw_at_goal(robot, 0.06 if self.task == "soft_lift" else 0.045))
+            self._all_near(robot) or (self.phase == "grasp" and self._jaw_at_goal(robot, 0.045))
         ):
             self._latch(robot)
             self._follow(robot)
@@ -2240,7 +2319,9 @@ class ScriptedBimanualDemo:
 
     def physics_ok(self) -> bool:
         step_lim = 0.07 if self.task == "nut_thread" else 0.055
-        return self._precontact_moves <= 8 and self._airborne_frames == 0 and self._max_obj_step <= step_lim
+        # 软袋允许合爪前小幅压扁帧；扫飞仍由更高 thresh 与本上限兜住。
+        pre_lim = 24 if self.task == "soft_lift" else 8
+        return self._precontact_moves <= pre_lim and self._airborne_frames == 0 and self._max_obj_step <= step_lim
 
     def result(self) -> DemoResult:
         pos = self._object_pos()

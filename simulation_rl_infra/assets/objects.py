@@ -171,16 +171,17 @@ SOFT_BAG_SPEC = ObjectSpec(
     name="deformable_cracker_box",
     size_xyz=(0.07, 0.05, 0.12),
     mass=0.08,
-    # 垫台中心；Piper scripted 拉到 x≈0.32
+    # 垫台中线近端；OpenArm/Piper scripted 都摆到 x≈0.32
     init_pos=(0.30, 0.0, _STAND_TOP + 0.065),
-    left_grasp_offset=(0.0, 0.040, 0.0),
-    right_grasp_offset=(0.0, -0.040, 0.0),
+    # 半宽 2.5 cm：抓点贴外侧面，合爪后可压扁而不是顶一下就弹开。
+    left_grasp_offset=(0.0, 0.038, 0.0),
+    right_grasp_offset=(0.0, -0.038, 0.0),
     approach_clearance=0.050,
-    # 成功阈值 z>0.30；垫台顶约 0.237，抬 0.12 留余量（对齐 Piper 抬升观感）。
+    # 成功阈值 z>0.30；垫台顶约 0.237，抬 0.12 留余量。
     lift_height=0.12,
     place_pos=(0.30, 0.0, _STAND_TOP + 0.16),
-    # 双机型侧夹：右爪常停在 ~9.5 cm；0.09 会卡死合爪。
-    grasp_radius=0.11,
+    # 指腹贴侧面时到盒心约 4–5 cm。
+    grasp_radius=0.08,
 )
 # 别名
 SOFT_BOX_SPEC = SOFT_BAG_SPEC
@@ -351,7 +352,11 @@ def make_soft_bag(
     prim_path: str = "{ENV_REGEX_NS}/Object",
     spec: ObjectSpec = SOFT_BAG_SPEC,
 ) -> DeformableObjectCfg:
-    """可变形盒子：外形对齐 bin_packing 饼干盒，抓取时可见压扁。"""
+    """可变形盒子：外形对齐 bin_packing 饼干盒。
+
+    仅软袋可变形；与指爪/桌面的接触按刚体摩擦+接触求解。模量与 contact
+    取折中：可见压扁，但避免指腹整段埋进网格。
+    """
     sx, sy, sz = spec.size_xyz
     return DeformableObjectCfg(
         prim_path=prim_path,
@@ -360,17 +365,18 @@ def make_soft_bag(
             size=(sx, sy, sz),
             deformable_props=sim_utils.DeformableBodyPropertiesCfg(
                 rest_offset=0.0,
-                contact_offset=0.008,
-                simulation_hexahedral_resolution=12,
-                solver_position_iteration_count=16,
+                # 略增接触缓冲，指腹压入时更柔顺，减少「顶一下就弹开」。
+                contact_offset=0.005,
+                simulation_hexahedral_resolution=14,
+                solver_position_iteration_count=20,
             ),
             visual_material=sim_utils.PreviewSurfaceCfg(diffuse_color=(0.92, 0.35, 0.12), roughness=0.45),
             physics_material=sim_utils.DeformableBodyMaterialCfg(
-                # 偏软，抓取可见压扁（对齐 demo 观感）
-            youngs_modulus=4.0e3,
-            poissons_ratio=0.42,
-            dynamic_friction=1.8,
-            elasticity_damping=0.02,
+                # 介于过软穿模与过硬弹开之间：可见压扁并保持贴合。
+                youngs_modulus=9.0e3,
+                poissons_ratio=0.42,
+                dynamic_friction=2.6,
+                elasticity_damping=0.025,
             ),
         ),
     )
