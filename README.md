@@ -84,8 +84,28 @@ bash scripts/record_all_videos.sh
   --task pick_place --robot openarm --steps 400
 ```
 
-Offline 配置：`simulation_rl_infra/rlinf/configs/train/offline_template.yaml`  
-Piper 变体：`rlinf/configs/env/*_piper.yaml`
+### Scripted → Robomimic BC → RSL（本仓主串通，暂不依赖 RLinf Offline）
+
+观测用 RSL 同源 `policy` 向量；动作为关节位置（OpenArm **16D** / Piper **14D**），**不是** Lab 官方 Franka IK-Rel 7D。详见 [`docs/BC_RSL_PIPELINE.md`](docs/BC_RSL_PIPELINE.md)。
+
+```bash
+# 单组合端到端（满轨采数 → HDF5 → BC → actor 热启动 → 短 PPO）
+NUM_DEMOS=5 EPOCHS=50 MAX_ITERS=100 NUM_ENVS=16 \
+  ./scripts/run_bc_rsl_pipeline.sh pick_place openarm
+
+# 或分步
+NUM_DEMOS=20 bash scripts/generate_scripted_demos.sh
+python scripts/demos_to_robomimic_hdf5.py --task pick_place --robot openarm
+EPOCHS=50 ./scripts/train_bc.sh pick_place openarm
+python scripts/export_bc_to_rsl.py \
+  --dataset outputs/robomimic/pick_place_openarm/dataset.hdf5 \
+  --out logs/rsl_rl/bc_init/pick_place_openarm/model_bc_init.pt \
+  --task pick_place --robot openarm
+BC_INIT=logs/rsl_rl/bc_init/pick_place_openarm/model_bc_init.pt \
+  ./scripts/train_rsl_rl.sh pick_place openarm --run_name bc_ft_openarm
+```
+
+RLinf Offline 模板仍保留：`simulation_rl_infra/rlinf/configs/train/offline_template.yaml`；Piper 变体：`rlinf/configs/env/*_piper.yaml`。
 
 任务矩阵见 `docs/TASK_MATRIX.md`。物理审计见 `docs/PHYSICS_GEOMETRY_AUDIT.md`。文档索引见 `docs/INDEX.md`。
 
@@ -103,6 +123,10 @@ Piper 变体：`rlinf/configs/env/*_piper.yaml`
 
 # 软体默认 8/16 个环境。其它任务可加大并行数、缩短试跑：
 NUM_ENVS=64 MAX_ITERS=20 ./scripts/train_rsl_rl.sh pick_place openarm
+
+# BC actor 热启动（export_bc_to_rsl.py 产出）：
+BC_INIT=logs/rsl_rl/bc_init/pick_place_openarm/model_bc_init.pt \
+  NUM_ENVS=16 MAX_ITERS=100 ./scripts/train_rsl_rl.sh pick_place openarm --run_name bc_ft_openarm
 
 # 回放。HEADLESS=0 打开查看器。
 ./scripts/play_rsl_rl.sh pick_place openarm --checkpoint logs/rsl_rl/l_infra_pick_place/<run>_openarm/model_1500.pt

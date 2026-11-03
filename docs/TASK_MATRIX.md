@@ -22,11 +22,16 @@ bash simulation_rl_infra/scripts/record_all_videos.sh
 
 | 阶段 | 入口 | 产出 |
 | --- | --- | --- |
-| 脚本演示 | `record_one_video.py --policy scripted --save_trajectory` | mp4 + `scripted_{task}_{robot}.json` |
+| 完成态视频 | `record_one_video.py --policy scripted --require_physics` | mp4 + 摘要 JSON（指标用，**非** BC 满轨） |
+| 满轨采数 | `teleop_demo.py --policy scripted` / `generate_scripted_demos.sh` | `outputs/demos/full/`（`policy` obs + 16/14D 关节动作） |
+| Offline BC | `demos_to_robomimic_hdf5.py` → `train_bc.sh` / `play_bc.py` | `outputs/robomimic/{task}_{robot}/dataset.hdf5` + BC ckpt |
+| BC→RSL | `export_bc_to_rsl.py` + `BC_INIT=... ./scripts/train_rsl_rl.sh` | `logs/rsl_rl/bc_init/.../model_bc_init.pt` → PPO |
+| Online RL | `./scripts/train_rsl_rl.sh <task> <robot>` | `logs/rsl_rl/` |
 | 键盘遥操 | `scripts/teleop_demo.py --task pick_place --robot openarm` | 完整 joint / gripper / 7D chunk 轨迹 |
-| Action 桥 | `ActionChunkBridge`（7D ↔ 14D 双臂关节动作） | smoke / 单测覆盖往返 |
-| Offline RL | `rlinf/configs/train/offline_template.yaml` | `dataset_path: simulation_rl_infra/outputs/demos` |
-| Online RL | `./scripts/train_rsl_rl.sh <task> <robot>`，四任务均有 RSL-RL PPO 入口与 Play 环境 | `logs/rsl_rl/` |
+| Action 桥 | `ActionChunkBridge`（7D ↔ 14D；协议旁路，**非** OpenArm RSL 标签） | smoke / 单测 |
+| RLinf Offline（可选） | `rlinf/configs/train/offline_template.yaml` | 另路；主串通见 `docs/BC_RSL_PIPELINE.md` |
+
+端到端：`./scripts/run_bc_rsl_pipeline.sh <task> <robot>`；八路汇总：`run_all_bc_rsl_pipelines.sh` → `outputs/pipeline_report.json`。
 
 遥操 / Mimic / train-rl 的阶段划分借鉴 i4h-workflow skills，任务与资产仍用本仓 OpenArm/Piper。
 

@@ -25,10 +25,23 @@ parser.add_argument("--robot", default="openarm", choices=["openarm", "piper"])
 parser.add_argument("--steps", type=int, default=400)
 parser.add_argument("--seed", type=int, default=0)
 parser.add_argument("--side", default="left", choices=["left", "right"], help="脚本策略记录 7D 时的主臂；键盘遥操始终双手")
-parser.add_argument("--out_dir", type=str, default="simulation_rl_infra/outputs/demos")
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+parser.add_argument("--out_dir", type=str, default=str(_REPO_ROOT / "outputs" / "demos" / "full"))
+parser.add_argument("--failed_dir", type=str, default=str(_REPO_ROOT / "outputs" / "demos" / "failed"))
 parser.add_argument("--pos_sensitivity", type=float, default=0.04)
 parser.add_argument("--rot_sensitivity", type=float, default=0.08)
 parser.add_argument("--policy", default="keyboard", choices=["keyboard", "scripted"])
+# 未显式传 --steps 时，scripted 按任务×机型拉满（与 record_one_video 对齐）
+_TASK_STEPS: dict[tuple[str, str], int] = {
+    ("pick_place", "openarm"): 1500,
+    ("pick_place", "piper"): 420,
+    ("bimanual_box", "openarm"): 720,
+    ("bimanual_box", "piper"): 620,
+    ("soft_lift", "openarm"): 300,
+    ("soft_lift", "piper"): 380,
+    ("nut_thread", "openarm"): 1200,
+    ("nut_thread", "piper"): 1100,
+}
 parser.add_argument(
     "--no_time_limit",
     action="store_true",
@@ -83,15 +96,29 @@ def _arm_state(robot, ids: list[int]) -> tuple[np.ndarray, np.ndarray, tuple[np.
     return q, default, limits
 
 
+def _policy_vec(obs) -> list[float]:
+    """展平 env 的 policy 观测，与 RSL / Robomimic BC 同源。"""
+    if isinstance(obs, dict) or hasattr(obs, "keys"):
+        pol = obs["policy"] if "policy" in obs else obs
+    else:
+        pol = obs
+    arr = np.asarray(pol.detach().cpu().numpy() if hasattr(pol, "detach") else pol, dtype=np.float32)
+    return arr.reshape(-1).tolist()
+
+
 def main() -> int:
     env_id = resolve_env_id(args.task, args.robot)
     cfg = load_cfg_from_registry(env_id, "env_cfg_entry_point")
     if args.no_time_limit and args.policy != "keyboard":
         raise ValueError("--no_time_limit 只用于 --policy keyboard")
+    if args.policy == "scripted" and "--steps" not in __import__("sys").argv:
+        args.steps = _TASK_STEPS.get((args.task, args.robot), max(args.steps, 360))
     if hasattr(cfg, "terminations") and hasattr(cfg.terminations, "success"):
         cfg.terminations.success = None
     if args.no_time_limit and hasattr(cfg, "terminations") and hasattr(cfg.terminations, "time_out"):
         cfg.terminations.time_out = None
+    if hasattr(cfg, "episode_length_s") and args.policy == "scripted":
+        cfg.episode_length_s = max(float(cfg.episode_length_s), args.steps / 30.0 + 5.0)
     if hasattr(cfg, "scene"):
         cfg.scene.num_envs = 1
         view = camera_view(args.task, args.robot)
@@ -104,7 +131,12 @@ def main() -> int:
             except Exception as exc:
                 print(f"[warn] camera attach skipped: {exc}")
     env = gym.make(env_id, cfg=cfg).unwrapped
-    env.reset(seed=args.seed)
+    obs, _ = env.reset(seed=args.seed)
+    expected_act = int(env.action_space.shape[-1])
+    if args.robot == "openarm" and expected_act != 16:
+        print(f"[warn] OpenArm action dim={expected_act}, expected 16")
+    if args.robot == "piper" and expected_act != 14:
+        print(f"[warn] Piper action dim={expected_act}, expected 14")
     video_writer = None
     video_frames = 0
     video_path = None
@@ -189,11 +221,22 @@ def main() -> int:
             break
         if args.record and step_i % 25 == 0:
             aim_camera(env, args.task, robot=args.robot)
+        # BC/RSL 标签用步进前的 policy 观测 (s_t, a_t)
+        policy_list = _policy_vec(obs)
         if demo is not None:
             act = demo.act()
             flat = act[0].detach().cpu().numpy() if act.ndim == 2 else act.detach().cpu().numpy()
-            chunk7 = bridge.from_joint_position_action(flat).actions[0]
+            flat = np.asarray(flat, dtype=np.float32).reshape(-1)
+            if flat.size != expected_act:
+                raise RuntimeError(
+                    f"scripted action dim {flat.size} != env action dim {expected_act}"
+                )
+            try:
+                chunk7 = bridge.from_joint_position_action(flat).actions[0]
+            except Exception:
+                chunk7 = np.zeros(7, dtype=np.float32)
             joint_act = flat
+            act = torch.as_tensor(joint_act, device=env.device, dtype=torch.float32).unsqueeze(0)
         else:
             left_rates, right_rates, grip_l, grip_r = keyboard.advance()
             # 7D 协议仍是主臂前 6 个关节速度加夹爪。OpenArm 第 7 关节在完整 joint action 里。
@@ -284,7 +327,7 @@ def main() -> int:
         g = [float(joint_act[-2]), float(joint_act[-1])] if len(joint_act) >= 2 else [1.0, 1.0]
         episode.append(
             TrajectoryStep(
-                observation={"step": step_i},
+                observation={"policy": policy_list, "step": step_i},
                 action=np.asarray(joint_act, dtype=np.float32).reshape(-1).tolist(),
                 reward=float(reward[0].item()) if hasattr(reward, "__getitem__") else float(reward),
                 done=done,
@@ -297,6 +340,8 @@ def main() -> int:
                     "policy": args.policy,
                     "side": args.side,
                     "bag_latched": bool(bag_latch.latched) if bag_latch is not None else False,
+                    "action_dim": int(np.asarray(joint_act).reshape(-1).size),
+                    "policy_dim": len(policy_list),
                 },
             )
         )
@@ -323,16 +368,26 @@ def main() -> int:
 
     episode.metrics["steps"] = episode.length
     episode.metrics["video_frames"] = video_frames
+    episode.metrics["action_dim"] = expected_act
+    if episode.length > 0 and isinstance(episode.steps[0].observation, dict):
+        episode.metrics["policy_dim"] = len(episode.steps[0].observation.get("policy") or [])
     if video_writer is not None:
         video_writer.close()
         video_writer = None
         print(f"[ok] video -> {video_path} frames={video_frames}")
-    out = TrajectoryWriter(args.out_dir).write(
-        episode, name=f"{args.policy}_{args.task}_{args.robot}_{int(episode.created_at)}.json"
+    physics_ok = bool(episode.metrics.get("physics_ok", True))
+    keep = bool(success) and (args.policy != "scripted" or physics_ok)
+    out_root = Path(args.out_dir if keep else args.failed_dir)
+    out_root.mkdir(parents=True, exist_ok=True)
+    out = TrajectoryWriter(out_root).write(
+        episode, name=f"{args.policy}_{args.task}_{args.robot}_{args.seed}_{int(episode.created_at)}.json"
     )
     env.close()
-    print(f"[ok] demo -> {out} steps={episode.length} success={success}")
-    return 0
+    print(
+        f"[ok] demo -> {out} steps={episode.length} success={success} "
+        f"physics_ok={physics_ok} kept={keep} action_dim={expected_act}"
+    )
+    return 0 if keep or args.policy == "keyboard" else 1
 
 
 if __name__ == "__main__":

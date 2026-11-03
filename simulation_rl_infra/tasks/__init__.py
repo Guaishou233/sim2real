@@ -12,6 +12,8 @@ from simulation_rl_infra.tasks.registry import (
     resolve_env_id,
 )
 
+_ROBOMIMIC_BC = "simulation_rl_infra.tasks.agents:robomimic/bc_low_dim.json"
+
 ##
 # Pick & Place — OpenArm
 ##
@@ -26,6 +28,7 @@ gym.register(
         "rsl_rl_cfg_entry_point": (
             "simulation_rl_infra.tasks.agents.rsl_rl_ppo_cfg:PickPlacePPORunnerCfg"
         ),
+        "robomimic_bc_cfg_entry_point": _ROBOMIMIC_BC,
     },
     disable_env_checker=True,
 )
@@ -80,6 +83,7 @@ gym.register(
         "rsl_rl_cfg_entry_point": (
             "simulation_rl_infra.tasks.agents.rsl_rl_ppo_cfg:BimanualBoxPPORunnerCfg"
         ),
+        "robomimic_bc_cfg_entry_point": _ROBOMIMIC_BC,
     },
     disable_env_checker=True,
 )
@@ -112,6 +116,7 @@ gym.register(
         "rsl_rl_cfg_entry_point": (
             "simulation_rl_infra.tasks.agents.rsl_rl_ppo_cfg:SoftLiftPPORunnerCfg"
         ),
+        "robomimic_bc_cfg_entry_point": _ROBOMIMIC_BC,
     },
     disable_env_checker=True,
 )
@@ -144,6 +149,7 @@ gym.register(
         "rsl_rl_cfg_entry_point": (
             "simulation_rl_infra.tasks.agents.rsl_rl_ppo_cfg:NutThreadPPORunnerCfg"
         ),
+        "robomimic_bc_cfg_entry_point": _ROBOMIMIC_BC,
     },
     disable_env_checker=True,
 )
@@ -201,6 +207,7 @@ gym.register(
     kwargs={
         "env_cfg_entry_point": "simulation_rl_infra.tasks.pick_place.piper_env_cfg:PiperPickPlaceEnvCfg",
         "rsl_rl_cfg_entry_point": "simulation_rl_infra.tasks.agents.rsl_rl_ppo_cfg:PickPlacePPORunnerCfg",
+        "robomimic_bc_cfg_entry_point": _ROBOMIMIC_BC,
     },
     disable_env_checker=True,
 )
@@ -223,6 +230,7 @@ gym.register(
             "simulation_rl_infra.tasks.bimanual_box.piper_env_cfg:PiperBimanualBoxEnvCfg"
         ),
         "rsl_rl_cfg_entry_point": "simulation_rl_infra.tasks.agents.rsl_rl_ppo_cfg:BimanualBoxPPORunnerCfg",
+        "robomimic_bc_cfg_entry_point": _ROBOMIMIC_BC,
     },
     disable_env_checker=True,
 )
@@ -243,6 +251,7 @@ gym.register(
     kwargs={
         "env_cfg_entry_point": "simulation_rl_infra.tasks.soft_lift.piper_env_cfg:PiperSoftLiftEnvCfg",
         "rsl_rl_cfg_entry_point": "simulation_rl_infra.tasks.agents.rsl_rl_ppo_cfg:SoftLiftPPORunnerCfg",
+        "robomimic_bc_cfg_entry_point": _ROBOMIMIC_BC,
     },
     disable_env_checker=True,
 )
@@ -261,6 +270,7 @@ gym.register(
     kwargs={
         "env_cfg_entry_point": "simulation_rl_infra.tasks.nut_thread.piper_env_cfg:PiperNutAlignEnvCfg",
         "rsl_rl_cfg_entry_point": "simulation_rl_infra.tasks.agents.rsl_rl_ppo_cfg:NutThreadPPORunnerCfg",
+        "robomimic_bc_cfg_entry_point": _ROBOMIMIC_BC,
     },
     disable_env_checker=True,
 )

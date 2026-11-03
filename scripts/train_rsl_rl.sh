@@ -10,6 +10,7 @@
 #   NUM_ENVS   覆盖并行环境数。软体任务默认用配置里的 8/16，不要一下子开到 64。
 #   MAX_ITERS  覆盖 PPO 迭代次数。不设则用任务配置（pick 1500 / 搬箱与软体 2000 / 拧螺丝 3000）。
 #   HEADLESS=0 打开查看器。默认无头。
+#   BC_INIT    export_bc_to_rsl.py 产出的 model_bc_init.pt（actor.mlp 热启动）。
 # 训练时会在 logs/rsl_rl/<实验>/<时间>_<机型>/train.log 再存一份终端输出。
 set -euo pipefail
 
@@ -134,6 +135,14 @@ cd "$SIMRL_ROOT"
 # isaaclab.sh 开头会执行 tabs；非交互终端的 TERM=dumb 会让它直接退出。
 if [[ -z "${TERM:-}" || "$TERM" == "dumb" ]]; then
   export TERM=xterm
+fi
+if [[ -n "${BC_INIT:-}" ]]; then
+  if [[ ! -f "$BC_INIT" ]]; then
+    echo "BC_INIT 文件不存在: $BC_INIT" >&2
+    exit 1
+  fi
+  export SIMRL_BC_INIT="$(cd "$(dirname "$BC_INIT")" && pwd)/$(basename "$BC_INIT")"
+  echo "[rsl] BC_INIT=$SIMRL_BC_INIT"
 fi
 cmd=("$ISAACLAB_PATH/isaaclab.sh" -p "$SIMRL_ROOT/scripts/launch_rsl_rl.py" "$MODE" --task "$GYM_ID")
 if [[ "${HEADLESS:-1}" == "1" ]]; then

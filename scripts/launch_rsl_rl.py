@@ -26,6 +26,38 @@ _LOG_DIR_BLOCK = (
     "        log_dir = os.path.abspath(_simrl_log_dir)\n"
     "        print(f\"[INFO] SimRL log directory: {log_dir}\")\n"
 )
+# BC actor-only 热启动：在 runner 创建后、learn 前注入 MLP 权重
+_BC_NEEDLE = "    runner.add_git_repo_to_log(__file__)\n"
+_BC_BLOCK = '''    runner.add_git_repo_to_log(__file__)
+    _simrl_bc = os.environ.get("SIMRL_BC_INIT")
+    if _simrl_bc:
+        import torch as _torch
+        _pack = _torch.load(_simrl_bc, map_location=agent_cfg.device, weights_only=False)
+        if not _pack.get("simrl_bc_init"):
+            raise RuntimeError(f"SIMRL_BC_INIT 不是本仓 export 产物: {_simrl_bc}")
+        _mlp_sd = _pack["mlp_state_dict"]
+        _actor = runner.alg.actor
+        if not hasattr(_actor, "mlp"):
+            raise RuntimeError("runner.alg.actor 无 mlp 属性，无法注入 BC")
+        _missing, _unexpected = _actor.mlp.load_state_dict(_mlp_sd, strict=False)
+        # scalar std 在 BC 均值偏移下易被 PPO 推成负值；钳制并挂钩 update
+        _dist = getattr(_actor, "distribution", None)
+        if _dist is not None and hasattr(_dist, "std_param"):
+            with _torch.no_grad():
+                _dist.std_param.clamp_(min=1.0e-3)
+            _orig_update = _dist.update
+
+            def _safe_update(mlp_output, *_a, _d=_dist, _u=_orig_update, **_k):
+                with _torch.no_grad():
+                    _d.std_param.clamp_(min=1.0e-3)
+                return _u(mlp_output, *_a, **_k)
+
+            _dist.update = _safe_update
+        print(
+            f"[INFO] SimRL BC init from {_simrl_bc} source={_pack.get('source')} "
+            f"missing={list(_missing)} unexpected={list(_unexpected)}"
+        )
+'''
 
 
 def _repo_root() -> Path:
@@ -63,6 +95,10 @@ def main() -> None:
     text = text.replace(_REGISTER_NEEDLE, _REGISTER_BLOCK, 1)
     if _LOG_DIR_NEEDLE in text:
         text = text.replace(_LOG_DIR_NEEDLE, _LOG_DIR_BLOCK, 1)
+    if mode == "train":
+        if _BC_NEEDLE not in text:
+            raise SystemExit(f"{script} 缺少 runner.add_git_repo_to_log，无法注入 BC_INIT")
+        text = text.replace(_BC_NEEDLE, _BC_BLOCK, 1)
     exec(compile(text, str(script), "exec"), {"__name__": "__main__", "__file__": str(script)})
 
 
