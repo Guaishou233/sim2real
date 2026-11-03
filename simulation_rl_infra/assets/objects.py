@@ -217,6 +217,8 @@ NUT_REST_SIZE_PIPER = (0.020, 0.020, _NUT_REST_TOP - _STAND_TOP)
 # 顶面贴住螺母底面。宽 18 mm：盖住内孔，又窄于合爪后指腹间距，指尖从两侧过去。
 _NUT_REST_TOP_OPENARM = NUT_INIT_POS_OPENARM[2] + NUT_MESH_Z_MIN
 NUT_REST_SIZE_OPENARM = (0.018, 0.018, _NUT_REST_TOP_OPENARM - _STAND_TOP)
+# 指缝重算在 ±2.5 cm 内仍贴住螺母。抽样落在外侧，见 reset_nut_with_rest。
+NUT_RESET_POSE_RANGE = {"x": (-0.025, 0.025), "y": (-0.025, 0.025), "z": (0.0, 0.0)}
 BOLT_RADIUS = 0.012 * _BOLT_SCALE
 BOLT_HEIGHT = 0.025 * _BOLT_SCALE
 BOLT_BASE_HEIGHT = 0.01 * _BOLT_SCALE
@@ -374,6 +376,29 @@ def make_soft_bag(
 
 make_soft_box = make_soft_bag
 make_soft_bag_rigid = make_soft_bag
+
+
+def make_nut_rest(
+    pos: tuple[float, float, float],
+    size: tuple[float, float, float],
+    prim_path: str = "{ENV_REGEX_NS}/NutRest",
+) -> RigidObjectCfg:
+    """托螺母的小台。做成运动学刚体，复位时才能和螺母一起平移。"""
+    return RigidObjectCfg(
+        prim_path=prim_path,
+        init_state=RigidObjectCfg.InitialStateCfg(pos=list(pos), rot=(1.0, 0.0, 0.0, 0.0)),
+        spawn=sim_utils.CuboidCfg(
+            size=size,
+            rigid_props=RigidBodyPropertiesCfg(
+                kinematic_enabled=True,
+                disable_gravity=True,
+                max_depenetration_velocity=0.2,
+            ),
+            mass_props=MassPropertiesCfg(mass=0.2),
+            collision_props=sim_utils.CollisionPropertiesCfg(contact_offset=0.001, rest_offset=0.0),
+            visual_material=sim_utils.PreviewSurfaceCfg(diffuse_color=(0.88, 0.88, 0.86), roughness=0.5),
+        ),
+    )
 
 
 def make_nut_target(

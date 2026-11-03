@@ -46,12 +46,15 @@ class OpenArmBimanualBoxEnvCfg(BimanualTabletopEnvCfg):
 
         self.scene.object = make_logistics_box(spec=OPENARM_LOGISTICS_BOX_SPEC)
         self.events.reset_object_position = EventTerm(
-            func=l_mdp.reset_root_state_uniform,
+            func=l_mdp.reset_root_state_spread,
             mode="reset",
             params={
-                # 掌根路点按箱子中心标定，复位不要再把它随机挪开。
-                "pose_range": {"x": (0.0, 0.0), "y": (0.0, 0.0), "z": (0.0, 0.0)},
+                # 抓取段掌根按复位后的箱心重算。肩关节在抓取角上已经贴着限位，
+                # 左右只能跟 4 mm；前后最多 3 cm，抽样落在外侧，至少约 2.1 cm。
+                # 放置段仍去固定落点。
+                "pose_range": {"x": (-0.03, 0.03), "y": (-0.004, 0.004), "z": (0.0, 0.0)},
                 "velocity_range": {},
+                "min_fraction": 0.7,
                 "asset_cfg": SceneEntityCfg("object"),
             },
         )

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from isaaclab.managers import EventTermCfg as EventTerm
+from isaaclab.managers import SceneEntityCfg
 from isaaclab.utils import configclass
 
 import isaaclab.sim as sim_utils
@@ -12,10 +14,13 @@ from simulation_rl_infra.assets.objects import (
     BOLT_PEDESTAL_PIPER,
     NUT_INIT_POS_PIPER,
     NUT_MESH_Z_MIN,
+    NUT_RESET_POSE_RANGE,
     NUT_REST_SIZE_PIPER,
     make_bolt_fixture,
+    make_nut_rest,
     make_nut_target,
 )
+from simulation_rl_infra.tasks import mdp as l_mdp
 from simulation_rl_infra.robots import install_arm_control, spawn_robot
 from simulation_rl_infra.tasks.common.tabletop_env_cfg import BimanualTabletopEnvCfg
 from simulation_rl_infra.tasks.rl_setup import apply_task_rl
@@ -70,15 +75,7 @@ class PiperNutAlignEnvCfg(BimanualTabletopEnvCfg):
         rx, ry, rz = NUT_REST_SIZE_PIPER
         # 顶面贴住网格底面（根 + NUT_MESH_Z_MIN），底面落在垫台上。
         nut_bottom = nz + NUT_MESH_Z_MIN
-        self.scene.nut_rest = AssetBaseCfg(
-            prim_path="{ENV_REGEX_NS}/NutRest",
-            init_state=AssetBaseCfg.InitialStateCfg(pos=(nx, ny, nut_bottom - 0.5 * rz)),
-            spawn=sim_utils.CuboidCfg(
-                size=(rx, ry, rz),
-                collision_props=sim_utils.CollisionPropertiesCfg(contact_offset=0.001, rest_offset=0.0),
-                visual_material=sim_utils.PreviewSurfaceCfg(diffuse_color=(0.88, 0.88, 0.86), roughness=0.5),
-            ),
-        )
+        self.scene.nut_rest = make_nut_rest((nx, ny, nut_bottom - 0.5 * rz), (rx, ry, rz))
         self.scene.bolt = make_bolt_fixture()
         self.scene.bolt.init_state.pos = list(BOLT_INIT_POS_PIPER)
         self.scene.object = make_nut_target()
@@ -86,8 +83,16 @@ class PiperNutAlignEnvCfg(BimanualTabletopEnvCfg):
         self.scene.object.init_state.rot = (1.0, 0.0, 0.0, 0.0)
         if hasattr(self.scene, "bolt_head"):
             self.scene.bolt_head = None  # type: ignore
-        if hasattr(self.events, "reset_object_position"):
-            self.events.reset_object_position = None  # type: ignore
+        # 抓取路点按螺母平移重算。托台用同一次平移，对准和旋入仍对着固定螺栓。
+        self.events.reset_object_position = EventTerm(
+            func=l_mdp.reset_nut_with_rest,
+            mode="reset",
+            params={
+                "pose_range": dict(NUT_RESET_POSE_RANGE),
+                "nut_cfg": SceneEntityCfg("object"),
+                "rest_cfg": SceneEntityCfg("nut_rest"),
+            },
+        )
         apply_task_rl(self, task="nut_thread", robot="piper")
 
 

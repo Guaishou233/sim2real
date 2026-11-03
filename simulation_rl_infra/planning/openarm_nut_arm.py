@@ -24,6 +24,13 @@ _spec.loader.exec_module(_box)
 fk_hand = _box.fk_hand
 joint_limits = _box.joint_limits
 
+_SHIFT = Path(__file__).with_name("arm_shift.py")
+_shift_spec = importlib.util.spec_from_file_location("_arm_shift_for_openarm_nut", _SHIFT)
+assert _shift_spec is not None and _shift_spec.loader is not None
+_shift_mod = importlib.util.module_from_spec(_shift_spec)
+_shift_spec.loader.exec_module(_shift_mod)
+_shift_joints = _shift_mod.shift_joints
+
 # 指缝中点（两指连杆原点的平均）沿手局部 +Z 再往前 75 mm 才是指腹。
 # 手到 TCP 是 90 mm，指关节原点在手上 15 mm。
 TCP_FROM_JAW = 0.075
@@ -46,6 +53,9 @@ ARM: dict[str, _Goal] = {
     "press": (0.9446, 0.1110, -1.2172, 0.2016, 0.6794, 0.6500, -0.8479),
     "done": (0.9446, 0.1110, -1.2172, 0.2016, 0.6794, 0.6500, -0.8479),
 }
+
+# 抓取段随螺母平移。对准、落座和旋入对着螺栓，不跟着螺母走。
+_FOLLOW = {"approach_xy", "descend", "grasp", "lift"}
 
 # 落座之后：先沿螺栓轴下降，再在同一高度转腕。相邻点之间的直线插值偏离轴线不超过 2 mm。
 PRESS_CHAIN: tuple[_Goal, ...] = (
@@ -113,6 +123,16 @@ def home_joint_pos() -> dict[str, float]:
     out["openarm_left_finger_joint.*"] = 0.044
     out["openarm_right_finger_joint.*"] = 0.044
     return out
+
+
+def shifted_arm(name: str, delta: torch.Tensor) -> torch.Tensor:
+    """该阶段的关节 1–7。抓取段让指腹随螺母平移，旋入链保持标定角。"""
+    key = "descend" if name == "grasp" else name
+    q0 = torch.tensor(ARM[key], device=delta.device, dtype=delta.dtype)
+    if name not in _FOLLOW:
+        return q0
+    limits = joint_limits("right").to(device=delta.device, dtype=delta.dtype)
+    return _shift_joints(q0, delta, tcp_pose, free=tuple(range(7)), limits=limits)
 
 
 def within_limits(q: torch.Tensor) -> bool:

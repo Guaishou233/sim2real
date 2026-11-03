@@ -13,8 +13,11 @@ OpenArm 接近同时要求尖轴竖直和指缝贴上路点。Piper 接近只追
 物体只有在夹爪进入抓取半径且已合爪后才允许跟随，禁止未接触远距吸附。
 Piper / OpenArm 搬箱不走这套折肘伺服：两臂共用一条插值，掌根或腕贴在方箱两侧并保持同高。
 Piper 的关节 6 按计划中的箱心转向。OpenArm 的朝向写在 7 个关节路点里，指尖朝前，掌侧贴箱。
+这两组关节角按箱子的名义位置标定。reset 读到箱子平移后，靠近、下降、抓取和抬起按这个平移重解；
+放到中线前方的那几段仍用标定角。
 拧螺丝按 Factory NutBolt 的三段走：指尖竖直朝下夹住螺母对边、平移到螺栓正上方、落到螺栓顶端，再单向向下并绕螺栓轴旋转。
-Piper 是 6 轴，从侧向姿态收不到竖直朝下，改走预先对齐指尖的关节路点。OpenArm 右爪同样用关节路点，
+Piper 是 6 轴，从侧向姿态收不到竖直朝下，改走预先对齐指尖的关节路点。抓取和抬起随螺母平移重算，
+对准和旋入仍对着螺栓。OpenArm 右爪同样用关节路点，
 指腹（不是两指连杆原点）对准螺母网格中心。两台都在夹住之后关掉螺母碰撞，再由指尖带着螺母走。
 seat 先把螺母套到螺栓顶端，press 再绕螺栓轴转。Piper 转的时候沿螺距下降；OpenArm 转腕时停在套入高度，避免肘关节顶到限位。
 """
@@ -31,6 +34,8 @@ from simulation_rl_infra.assets.objects import (
     BOLT_THREAD_PITCH,
     BOLT_TIP_OFFSET_Z,
     LOGISTICS_BOX_SPEC,
+    NUT_INIT_POS_OPENARM,
+    NUT_INIT_POS_PIPER,
     NUT_MESH_CENTER_Z,
     NUT_SPEC,
     OPENARM_LOGISTICS_BOX_SPEC,
@@ -57,8 +62,8 @@ from simulation_rl_infra.planning.ee_ik import (
     top_down_grasp_quat,
 )
 from simulation_rl_infra.planning.openarm_box_arm import (
-    arm_joints as openarm_arm_joints,
     phase_goals as openarm_phase_goals,
+    shifted_arm as openarm_box_shifted,
     wrist_target as openarm_wrist_target,
 )
 from simulation_rl_infra.planning.openarm_nut_arm import (
@@ -67,14 +72,18 @@ from simulation_rl_infra.planning.openarm_nut_arm import (
     PRESS_DOWN_SEGMENTS as _OPENARM_PRESS_DOWN,
     TCP_FROM_JAW as _OPENARM_TCP_FROM_JAW,
     screw_yaw as openarm_screw_yaw,
+    shifted_arm as openarm_nut_shifted,
     topdown_yaw as openarm_topdown_yaw,
 )
 from simulation_rl_infra.planning.piper_box_arm import (
-    arm_joints,
+    fk_wrist,
     phase_goals,
+    shifted_arm as piper_box_shifted,
     solve_joint6,
     wrist_target,
 )
+from simulation_rl_infra.planning.piper_nut_arm import ARM as _PIPER_NUT_ARM
+from simulation_rl_infra.planning.piper_nut_arm import shifted_arm as piper_nut_shifted
 from simulation_rl_infra.planning.waypoints import TaskWaypoints, build_waypoints
 
 _ARM_SCALE = 0.5  # 与 JointPositionActionCfg.scale 一致
@@ -94,19 +103,6 @@ _NUT_SCREW_YAW = {"piper": 1.4, "openarm": math.pi}
 _NUT_LIFT = 0.05
 # yaw=π 时 Piper 指缝沿世界 X，关节 6 约 +1.3，再顺着旋入方向转 1.4 rad 仍在限位内。
 _PIPER_NUT_YAW = math.pi
-# 左臂关节 1–6。这组角把指尖保持竖直朝下，指缝落在螺母或螺栓轴上。
-# seat 停在螺栓顶端。press 只把关节 6 从 seat 转到旋入角，下降由高度修正完成。
-_PIPER_NUT_ARM = {
-    "approach_xy": (-0.292, 1.484, -1.622, 1.570, -0.044, 1.284),
-    "descend": (-0.269, 1.542, -1.486, 1.570, 0.000, 1.302),
-    "grasp": (-0.269, 1.542, -1.486, 1.570, 0.000, 1.302),
-    "lift": (-0.286, 1.503, -1.609, 1.570, -0.034, 1.288),
-    "align": (-0.061, 1.634, -1.756, 1.570, -0.008, 1.511),
-    # 指缝停在螺栓顶端。q2 用 1.69 时终点比目标低约 20 mm，高度修正会把螺母抬回去。
-    "seat": (-0.058, 1.632, -1.755, 1.570, -0.003, 1.513),
-    "press": (-0.058, 1.632, -1.755, 1.570, -0.001, 0.113),
-    "done": (-0.058, 1.632, -1.755, 1.570, -0.001, 0.113),
-}
 # link7/link8 原点在指根。网格尖端再往下约 6 mm。
 # 可见螺母中心还要再高出 articulation 根 NUT_MESH_CENTER_Z，见 _piper_grasp_center。
 _PIPER_TIP_DROP = 0.006
@@ -308,6 +304,8 @@ class ScriptedBimanualDemo:
         self._nut_arm_from = None
         self._nut_arm_key = None
         self._nut_arm_alpha = 0.0
+        self._nut_shift_cache: dict[str, torch.Tensor] = {}
+        self._box_arm: dict[str, torch.Tensor] = {}
         self._nut_q2_bias = 0.0
         self._nut_q3_bias = 0.0
         self._seat_q2_hold: float | None = None
@@ -426,6 +424,43 @@ class ScriptedBimanualDemo:
         self._peak_z = max(self._peak_z, self._init_z)
         self._prev = pos.detach().clone()
         self._rebuild_wp()
+        if self.task in ("bimanual_box", "nut_thread"):
+            shift = self._object_shift()
+            print(
+                f"[{self.task}] object shift "
+                f"({float(shift[0]):+.3f},{float(shift[1]):+.3f},{float(shift[2]):+.3f})",
+                flush=True,
+            )
+
+    def _object_shift(self) -> torch.Tensor:
+        """复位后物体相对标定位置的平移。放置和旋入不使用这个量。"""
+        origin = self.env.scene.env_origins[0]
+        zero = torch.zeros(3, device=origin.device, dtype=origin.dtype)
+        pos = self._frozen_pos
+        if pos is None or self.task not in ("bimanual_box", "nut_thread"):
+            return zero
+        if self.task == "bimanual_box":
+            nominal = self.spec.init_pos
+        elif self.robot == "piper":
+            nominal = NUT_INIT_POS_PIPER
+        else:
+            nominal = NUT_INIT_POS_OPENARM
+        base = origin + torch.tensor(nominal, device=origin.device, dtype=origin.dtype)
+        delta = (pos.detach() - base).to(device=origin.device, dtype=origin.dtype)
+        cap = delta.new_tensor([0.06, 0.06, 0.02])
+        return torch.maximum(torch.minimum(delta, cap), -cap)
+
+    def _nut_nominal(self, name: str, device, dtype) -> torch.Tensor:
+        """拧螺丝该阶段的关节目标。抓取段已按螺母平移重算，调用方可以改返回值。"""
+        cached = self._nut_shift_cache.get(name)
+        if cached is None:
+            delta = self._object_shift()
+            if self.robot == "piper":
+                cached = piper_nut_shifted(name, delta)
+            else:
+                cached = openarm_nut_shifted(name, delta)
+            self._nut_shift_cache[name] = cached.detach()
+        return cached.to(device=device, dtype=dtype).clone()
 
     def _rebuild_wp(self) -> None:
         pos = self._object_pos()
@@ -1529,7 +1564,7 @@ class ScriptedBimanualDemo:
         device = robot.device
         pressing = self.phase in ("press", "done")
         base_name = "seat" if pressing else (self.phase if self.phase in _PIPER_NUT_ARM else "done")
-        nominal = torch.tensor(_PIPER_NUT_ARM[base_name], device=device, dtype=dtype)
+        nominal = self._nut_nominal(base_name, device, dtype)
         if pressing:
             _engage, screw = self._piper_press_split()
             seat_j6 = _PIPER_NUT_ARM["seat"][5]
@@ -1567,15 +1602,14 @@ class ScriptedBimanualDemo:
         cmd_now = cmd_now.clone()
         cmd_now[1] = cmd_now[1] + self._nut_q2_bias
         cmd_now[2] = cmd_now[2] + self._nut_q3_bias
-        if (
-            self.phase == "seat"
-            and goal is not None
-            and float(jaw[2]) <= float(goal[2]) + 0.002
-            and self._seat_q2_hold is None
-        ):
-            # 指缝刚到螺栓顶端就锁住关节 2。路点还要再低一截，跟着走完会冲过目标，
-            # 高度修正再把螺母抬回去。
-            self._seat_q2_hold = float(actual[1])
+        if self.phase == "seat" and goal is not None:
+            ez_seat = float(jaw[2]) - float(goal[2])
+            # 只在落座窗口（±4 mm，与 _nut_at_seat 相同）内锁关节 2。
+            # 冲过目标就放开，让上面的高度修正抬回来。锁在窗口外时修正被盖掉，只能干等到 3 倍超时。
+            if self._seat_q2_hold is not None and abs(ez_seat) > 0.004:
+                self._seat_q2_hold = None
+            elif self._seat_q2_hold is None and abs(ez_seat) <= 0.004:
+                self._seat_q2_hold = float(actual[1])
         if self.phase == "seat" and self._seat_q2_hold is not None:
             base_q2 = self._nut_arm_from[1] + self._nut_arm_alpha * (nominal[1] - self._nut_arm_from[1])
             self._nut_q2_bias = self._seat_q2_hold - float(base_q2)
@@ -1624,7 +1658,7 @@ class ScriptedBimanualDemo:
             name = self.phase if self.phase in OPENARM_NUT_ARM else "descend"
             if self.phase == "grasp":
                 name = "descend"
-            nominal = torch.tensor(OPENARM_NUT_ARM[name], device=device, dtype=dtype)
+            nominal = self._nut_nominal(name, device, dtype)
             key = name
         ids = self.right_ids
         actual = robot.data.joint_pos[0, ids]
@@ -1755,16 +1789,24 @@ class ScriptedBimanualDemo:
                 self._box_from[side] = robot.data.joint_pos[0, self._arm_ids(side)].detach().clone()
             self._box_alpha = 0.0
             self._box_key = key
-            left_w = wrist_target(self.phase, "left", origin, which=self._box_sub)
-            right_w = wrist_target(self.phase, "right", origin, which=self._box_sub)
-            mid = 0.5 * (left_w + right_w)
+            delta = self._object_shift()
+            self._box_arm = {}
+            wrists = {}
+            for side in ("left", "right"):
+                arm = piper_box_shifted(self.phase, goal, side, delta)
+                arm = arm.to(device=origin.device, dtype=origin.dtype)
+                self._box_arm[side] = arm
+                q = torch.cat([arm, arm.new_zeros(1)])
+                wrists[side] = fk_wrist(q, side, origin)[0]
+            mid = 0.5 * (wrists["left"] + wrists["right"])
             self._box_q6 = {}
             for side in ("left", "right"):
-                arm = arm_joints(goal, side).to(device=origin.device, dtype=origin.dtype)
-                self._box_q6[side] = solve_joint6(arm, side, mid, float(self._box_from[side][5]), origin)
+                self._box_q6[side] = solve_joint6(
+                    self._box_arm[side], side, mid, float(self._box_from[side][5]), origin
+                )
         targets = {}
         for side in ("left", "right"):
-            arm = arm_joints(goal, side).to(device=origin.device, dtype=origin.dtype)
+            arm = self._box_arm[side]
             targets[side] = torch.cat([arm, arm.new_tensor([self._box_q6[side]])])
 
         def _command(alpha: float) -> dict[str, torch.Tensor]:
@@ -1847,9 +1889,14 @@ class ScriptedBimanualDemo:
                 self._box_from[side] = robot.data.joint_pos[0, self._arm_ids(side)].detach().clone()
             self._box_alpha = 0.0
             self._box_key = key
+            delta = self._object_shift()
+            self._box_arm = {}
+            for side in ("left", "right"):
+                arm = openarm_box_shifted(self.phase, goal, side, delta)
+                self._box_arm[side] = arm.to(device=origin.device, dtype=origin.dtype)
         targets = {}
         for side in ("left", "right"):
-            targets[side] = openarm_arm_joints(goal, side).to(device=origin.device, dtype=origin.dtype)
+            targets[side] = self._box_arm[side]
 
         def _command(alpha: float) -> dict[str, torch.Tensor]:
             out = {}

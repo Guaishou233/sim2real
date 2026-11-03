@@ -4,11 +4,24 @@
 qR = (−q1, −q2, −q3, q4, −q5, −q6, −q7)。
 这样插值时两只手的高度差保持为 0。接触点是手掌根（openarm_*_hand），
 指尖沿世界 +X 朝前，掌侧贴着箱子，而不是把指缝伸进箱面。
+
+靠近、下降、抓取和抬起按箱子相对名义位置的平移重算。放置段仍用标定角。
+抓取时肩关节已经贴着限位，侧向只能跟几毫米，前后余量大约两厘米。
 """
 
 from __future__ import annotations
 
+import importlib.util
+from pathlib import Path
+
 import torch
+
+_SHIFT = Path(__file__).with_name("arm_shift.py")
+_shift_spec = importlib.util.spec_from_file_location("_arm_shift_for_openarm_box", _SHIFT)
+assert _shift_spec is not None and _shift_spec.loader is not None
+_shift_mod = importlib.util.module_from_spec(_shift_spec)
+_shift_spec.loader.exec_module(_shift_mod)
+_shift_joints = _shift_mod.shift_joints
 
 # 肩部安装：相对机器人根。左基座 rpy 绕 X −90°，右基座 +90°。根在场景原点。
 _BASE = {
@@ -66,6 +79,7 @@ _LIMITS = {
 # 左臂 joint1–7。箱子中心 (0.32, 0, 0.36)，12 cm 方箱坐在加高垫台上。
 # 先在外侧上方就位，降到侧面后再收拢；抬、平移、放下都保持两腕同高。
 _Goal = tuple[float, float, float, float, float, float, float]
+_FOLLOW = {"approach_xy", "descend", "grasp", "lift"}
 PHASE_GOALS: dict[str, tuple[_Goal, ...]] = {
     "approach_xy": ((-0.075, -0.018, -0.102, 1.330, -1.471, -0.543, 0.027),),
     "descend": ((-0.222, 0.095, -0.042, 0.705, -1.541, -0.711, -0.073),),
@@ -194,6 +208,19 @@ def wrist_target(
     q = arm_joints(goal, side).to(device=origin.device, dtype=origin.dtype)
     pos, _rot = fk_hand(q, side, origin)
     return pos
+
+
+def shifted_arm(phase: str, goal: _Goal, side: str, delta: torch.Tensor) -> torch.Tensor:
+    """该阶段的 joint1–7。抓取段让掌根随箱子平移，放置段保持标定角。"""
+    q0 = arm_joints(goal, side).to(device=delta.device, dtype=delta.dtype)
+    if phase not in _FOLLOW:
+        return q0
+    limits = joint_limits(side).to(device=delta.device, dtype=delta.dtype)
+
+    def fk(q: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        return fk_hand(q, side, None)
+
+    return _shift_joints(q0, delta, fk, free=tuple(range(7)), limits=limits)
 
 
 def home_joint_pos() -> dict[str, float]:

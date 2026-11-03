@@ -3,11 +3,24 @@
 路点是 (半开合 a, q2, q3, q4, 左腕 q5, 偏航 s)。
 左 joint1 = -a + s，右 joint1 = +a + s。q4 两侧相同，q5 右臂取反，
 弯肘时两只腕才是镜像。关节 6 只转腕，让 link6 的侧面朝向箱子。
+
+靠近、下降、抓取和抬起按箱子相对名义位置的平移重算。放到中线前方的那几段
+仍用下面的标定角，落点不跟着箱子走。
 """
 
 from __future__ import annotations
 
+import importlib.util
+from pathlib import Path
+
 import torch
+
+_SHIFT = Path(__file__).with_name("arm_shift.py")
+_shift_spec = importlib.util.spec_from_file_location("_arm_shift_for_piper_box", _SHIFT)
+assert _shift_spec is not None and _shift_spec.loader is not None
+_shift_mod = importlib.util.module_from_spec(_shift_spec)
+_shift_spec.loader.exec_module(_shift_mod)
+_shift_joints = _shift_mod.shift_joints
 
 # 相对机器人根（双臂 USD：左基座 +Y，右基座 −Y）。根在场景里是 (-0.05, 0, 0.08)。
 _ROOT = ( -0.05, 0.0, 0.08)
@@ -26,6 +39,16 @@ _CHAIN = (
 # (半开合 a, q2, q3, q4, 左腕 q5, 偏航 s)。
 # 箱子在垫台中线。先在外侧上方就位，降到侧面后再收拢；抬、平移、放下都保持两腕同高。
 _Goal = tuple[float, float, float, float, float, float]
+_FOLLOW = {"approach_xy", "descend", "grasp", "lift"}
+# joint1–6，与 piper_dual.urdf 一致。重算时不放开关节 6，朝向仍由 solve_joint6 决定。
+_LIMITS = (
+    (-2.618, 2.618),
+    (0.0, 3.14),
+    (-2.9671, 0.0),
+    (-1.57, 1.57),
+    (-1.57, 1.57),
+    (-3.14, 3.14),
+)
 PHASE_GOALS: dict[str, tuple[_Goal, ...]] = {
     "approach_xy": ((0.0, 1.70, -1.25, -0.30, -0.033, 0.0),),
     "descend": ((0.0, 2.05, -1.15, -0.70, -0.20, 0.0),),
@@ -173,3 +196,18 @@ def wrist_target(
     q = torch.cat([arm_joints(goal, side), torch.zeros(1)])
     pos, _rot = fk_wrist(q, side, origin)
     return pos
+
+
+def shifted_arm(phase: str, goal: _Goal, side: str, delta: torch.Tensor) -> torch.Tensor:
+    """该阶段的 joint1–5。抓取段让腕随箱子平移，放置段保持标定角。"""
+    q_arm = arm_joints(goal, side).to(device=delta.device, dtype=delta.dtype)
+    if phase not in _FOLLOW:
+        return q_arm
+    q0 = torch.cat([q_arm, torch.zeros(1, device=delta.device, dtype=delta.dtype)])
+    limits = torch.tensor(_LIMITS, device=delta.device, dtype=delta.dtype)
+
+    def fk(q: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        return fk_wrist(q, side, None)
+
+    solved = _shift_joints(q0, delta, fk, free=(0, 1, 2, 3, 4), limits=limits)
+    return solved[:5]
