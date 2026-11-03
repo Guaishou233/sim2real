@@ -285,7 +285,6 @@ class ScriptedBimanualDemo:
         self._prev: torch.Tensor | None = None
         self._frozen_pos: torch.Tensor | None = None
         self._frozen_quat: torch.Tensor | None = None
-        self._frozen_nodes: torch.Tensor | None = None
         self._frozen_locked = False
         self._press_z0 = 0.0
         self._nut_yaw = 0.0
@@ -426,8 +425,6 @@ class ScriptedBimanualDemo:
         self._init_z = float(pos[2])
         self._peak_z = max(self._peak_z, self._init_z)
         self._prev = pos.detach().clone()
-        if self._deformable:
-            self._frozen_nodes = self._get_object().data.nodal_pos_w.detach().clone()
         self._rebuild_wp()
 
     def _rebuild_wp(self) -> None:
@@ -457,18 +454,6 @@ class ScriptedBimanualDemo:
         elif hasattr(asset, "write_root_state_to_sim"):
             asset.write_root_state_to_sim(torch.cat([pose, vel], dim=-1))
         self._wrote = True
-
-    def _restore_frozen(self) -> None:
-        if self._deformable and self._frozen_nodes is not None:
-            obj = self._get_object()
-            obj.write_nodal_pos_to_sim(self._frozen_nodes.clone())
-            if hasattr(obj, "write_nodal_velocity_to_sim"):
-                obj.write_nodal_velocity_to_sim(torch.zeros_like(self._frozen_nodes))
-            self._wrote = True
-            return
-        if self._frozen_pos is None:
-            return
-        self._write_root(self._get_object(), self._frozen_pos, self._frozen_quat)
 
     def _pin_bolt(self) -> None:
         if self.task != "nut_thread" or self._bolt_pos is None:
@@ -2067,9 +2052,6 @@ class ScriptedBimanualDemo:
             elif self._nut_ready_to_latch(robot):
                 self._latch(robot)
                 self._follow(robot)
-            else:
-                # 指缝还没夹上对边之前，螺母停在托台上，合爪的接触不能把它挤走。
-                self._restore_frozen()
         elif self._grasp_latched and self._wrist_track and not self._hands_on_box(robot):
             # 两腕已经分开就松开跟随，否则箱子会被写到空中的中点上。
             self._grasp_latched = False
@@ -2080,10 +2062,6 @@ class ScriptedBimanualDemo:
         ):
             self._latch(robot)
             self._follow(robot)
-        elif not self._ever_latched:
-            # 真正夹住之前把物体拉回原位，避免合爪瞬间把箱子顶起来。
-            if self._frozen_pos is not None and float(torch.norm(pos - self._frozen_pos)) > 0.012:
-                self._restore_frozen()
         final = self._object_pos()
         if final is not None:
             self._note_airborne(final)

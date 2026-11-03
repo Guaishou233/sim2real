@@ -6,7 +6,8 @@ from isaaclab.managers import EventTermCfg as EventTerm
 from isaaclab.managers import SceneEntityCfg
 from isaaclab.utils import configclass
 
-from simulation_rl_infra.assets.objects import make_pick_object, make_place_bin
+from simulation_rl_infra.assets.objects import SUGAR_BOX_SPEC, make_pick_object, make_place_bin
+from simulation_rl_infra.planning.openarm_gripper import sugar_finger_joint
 from simulation_rl_infra.robots import install_arm_control, spawn_robot
 from simulation_rl_infra.tasks import mdp as l_mdp
 from simulation_rl_infra.tasks.common.tabletop_env_cfg import BimanualTabletopEnvCfg
@@ -49,6 +50,11 @@ class OpenArmPickPlaceEnvCfg(BimanualTabletopEnvCfg):
         self.scene.env_spacing = 2.5
         self.episode_length_s = 20.0
         install_arm_control(self, self.robot_asset_id)
+        # 脚本演示的合爪动作是 −1，关节目标来自这里。收到 0 时两指腹交在中线上，
+        # 糖盒短边约 45 mm，指腹会从两侧穿进盒身，抬到料箱的路上一直穿着。
+        _box_w = sugar_finger_joint(SUGAR_BOX_SPEC.size_xyz[0])
+        self.actions.left_gripper_action.close_command_expr = {"openarm_left_finger_joint.*": _box_w}
+        self.actions.right_gripper_action.close_command_expr = {"openarm_right_finger_joint.*": _box_w}
 
         # juyue 风格：黄糖盒 + 白色放置盒。右臂抓取，糖盒在桌面中线右侧。
         self.scene.object = make_pick_object(side="right")
