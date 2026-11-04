@@ -37,7 +37,8 @@ _TASK_STEPS: dict[tuple[str, str], int] = {
     ("pick_place", "piper"): 420,
     ("bimanual_box", "openarm"): 720,
     ("bimanual_box", "piper"): 620,
-    ("soft_lift", "openarm"): 300,
+    # 与 record_one_video._TASK_STEPS 对齐，避免 hold 未到 done 就被截断
+    ("soft_lift", "openarm"): 480,
     ("soft_lift", "piper"): 380,
     ("nut_thread", "openarm"): 1200,
     ("nut_thread", "piper"): 1100,

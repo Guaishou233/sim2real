@@ -58,6 +58,16 @@ _BC_BLOCK = '''    runner.add_git_repo_to_log(__file__)
             f"missing={list(_missing)} unexpected={list(_unexpected)}"
         )
 '''
+# play.py 默认 while is_running() 无限循环；SIMRL_PLAY_STEPS 有限步退出
+_PLAY_LOOP_NEEDLE = "    while simulation_app.is_running():\n"
+_PLAY_LOOP_BLOCK = '''    _simrl_play_steps = int(os.environ.get("SIMRL_PLAY_STEPS", "0") or "0")
+    _simrl_play_i = 0
+    while simulation_app.is_running():
+        if _simrl_play_steps > 0 and _simrl_play_i >= _simrl_play_steps:
+            print(f"[INFO] SimRL play reached SIMRL_PLAY_STEPS={_simrl_play_steps}")
+            break
+        _simrl_play_i += 1
+'''
 
 
 def _repo_root() -> Path:
@@ -99,6 +109,10 @@ def main() -> None:
         if _BC_NEEDLE not in text:
             raise SystemExit(f"{script} 缺少 runner.add_git_repo_to_log，无法注入 BC_INIT")
         text = text.replace(_BC_NEEDLE, _BC_BLOCK, 1)
+    if mode == "play":
+        if _PLAY_LOOP_NEEDLE not in text:
+            raise SystemExit(f"{script} 缺少 while simulation_app.is_running()，无法注入 SIMRL_PLAY_STEPS")
+        text = text.replace(_PLAY_LOOP_NEEDLE, _PLAY_LOOP_BLOCK, 1)
     exec(compile(text, str(script), "exec"), {"__name__": "__main__", "__file__": str(script)})
 
 

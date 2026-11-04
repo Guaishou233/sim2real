@@ -144,6 +144,11 @@ if [[ -n "${BC_INIT:-}" ]]; then
   export SIMRL_BC_INIT="$(cd "$(dirname "$BC_INIT")" && pwd)/$(basename "$BC_INIT")"
   echo "[rsl] BC_INIT=$SIMRL_BC_INIT"
 fi
+# play 默认有限步，避免 Isaac Lab play.py 无限循环（A3）
+if [[ "$MODE" == "play" ]]; then
+  export SIMRL_PLAY_STEPS="${SIMRL_PLAY_STEPS:-300}"
+  echo "[rsl] SIMRL_PLAY_STEPS=$SIMRL_PLAY_STEPS"
+fi
 cmd=("$ISAACLAB_PATH/isaaclab.sh" -p "$SIMRL_ROOT/scripts/launch_rsl_rl.py" "$MODE" --task "$GYM_ID")
 if [[ "${HEADLESS:-1}" == "1" ]]; then
   cmd+=(--headless)

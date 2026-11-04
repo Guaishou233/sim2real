@@ -9,7 +9,7 @@
 | [`ASSET_MANIFEST.md`](ASSET_MANIFEST.md) | 本地资产 / Nucleus 远程资产清单 |
 | [`SKILLS.md`](SKILLS.md) | 已纳入仓库的 Agent Skills |
 | [`TASK_MATRIX.md`](TASK_MATRIX.md) | 四任务 × 双机型 Gym ID |
-| [`BC_RSL_PIPELINE.md`](BC_RSL_PIPELINE.md) | Scripted → Robomimic BC → RSL Online 数据契约与命令 |
+| [`BC_RSL_PIPELINE.md`](BC_RSL_PIPELINE.md) | Scripted → BC → RSL：smoke/full、wire≠policy、异常 A1–A16 |
 | [`PHYSICS_GEOMETRY_AUDIT.md`](PHYSICS_GEOMETRY_AUDIT.md) | 物体几何 / 物理门禁 / 视觉对照 |
 | [`../AGENTS.md`](../AGENTS.md) | Agent 工作约定 |
 | `../assets/robots/piper/` | Piper-X 双臂 URDF/USD（本地） |

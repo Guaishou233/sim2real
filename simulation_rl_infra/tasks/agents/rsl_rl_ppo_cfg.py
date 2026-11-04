@@ -28,7 +28,7 @@ class SimRLInfraPPORunnerCfg(RslRlOnPolicyRunnerCfg):
     max_iterations = 1500
     save_interval = 50
     experiment_name = "simrl_infra"
-    obs_groups = {"policy": ["policy"], "critic": ["policy"]}
+    obs_groups = {"policy": ["policy"], "actor": ["policy"], "critic": ["policy"]}
     policy = RslRlPpoActorCriticCfg(
         init_noise_std=1.0,
         # log-std 避免 scalar 参数被更新成负值（BC 热启动后尤易触发）

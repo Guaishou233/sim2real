@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """从 Robomimic BC ckpt 和/或 HDF5 导出 RSL actor 热启动包。
 
-优先尝试映射 Robomimic actor MLP；失败则在同维 [256,128,64] 上对 HDF5 做监督克隆。
-产出可供 launch_rsl_rl 经 SIMRL_BC_INIT 注入的 model_bc_init.pt。
+full 模式（SIMRL_BC_PREFER_ROBOMIMIC_MAP=1）优先映射 Robomimic actor MLP；
+失败则 HDF5 监督克隆，并在 meta 标明 export_fallback_clone。
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 
 import h5py
@@ -51,20 +52,17 @@ def _try_robomimic_mlp(ckpt: Path, obs_dim: int, act_dim: int, hidden: list[int]
         return None
     device = TorchUtils.get_torch_device(try_to_use_cuda=True)
     policy, _ = FileUtils.policy_from_checkpoint(ckpt_path=str(ckpt), device=device)
-    # RolloutPolicy -> policy.policy (BC algo) -> nets
     algo = getattr(policy, "policy", policy)
     nets = getattr(algo, "nets", None)
     if nets is None:
         print("[export] robomimic policy has no nets; fall back to HDF5 clone")
         return None
-    # 收集全部 Linear 权重，按顺序灌进我们的 MLP
     linears = [m for m in nets.modules() if isinstance(m, nn.Linear)]
     model = _mlp(obs_dim, act_dim, hidden)
     ours = [m for m in model.modules() if isinstance(m, nn.Linear)]
     if len(linears) < len(ours):
         print(f"[export] robomimic Linear count {len(linears)} < {len(ours)}; HDF5 clone")
         return None
-    # 取末尾 len(ours) 个 Linear（通常靠近 action head）
     src = linears[-len(ours) :]
     ok = True
     with torch.no_grad():
@@ -110,6 +108,15 @@ def _clone_hdf5(x: np.ndarray, y: np.ndarray, hidden: list[int], epochs: int, lr
     return model
 
 
+def _export_mse(model: nn.Sequential, x: np.ndarray, y: np.ndarray, device: str) -> float:
+    model.eval()
+    with torch.no_grad():
+        pred = model(torch.as_tensor(x, device=device))
+        mse = float(torch.mean((pred - torch.as_tensor(y, device=device)) ** 2).item())
+    model.cpu()
+    return mse
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--dataset", type=str, required=True)
@@ -120,6 +127,11 @@ def main() -> int:
     parser.add_argument("--lr", type=float, default=1e-3)
     parser.add_argument("--task", type=str, default="")
     parser.add_argument("--robot", type=str, default="")
+    parser.add_argument(
+        "--prefer_robomimic_map",
+        action="store_true",
+        help="优先映射 BC ckpt（也可用 SIMRL_BC_PREFER_ROBOMIMIC_MAP=1）",
+    )
     args = parser.parse_args()
 
     hidden = [int(x) for x in args.hidden.split(",") if x.strip()]
@@ -127,24 +139,43 @@ def main() -> int:
     obs_dim, act_dim = int(x.shape[-1]), int(y.shape[-1])
     print(f"[export] dataset N={x.shape[0]} obs_dim={obs_dim} act_dim={act_dim}")
 
-    # 默认用 HDF5 监督克隆（关节动作尺度与 env 一致）；robomimic 映射仅作可选加速
     device = "cuda" if torch.cuda.is_available() else "cpu"
     model = None
     source = "hdf5_bc_clone"
-    prefer_map = bool(int(__import__("os").environ.get("SIMRL_BC_PREFER_ROBOMIMIC_MAP", "0")))
+    anomalies: list[str] = []
+    prefer_map = args.prefer_robomimic_map or bool(int(os.environ.get("SIMRL_BC_PREFER_ROBOMIMIC_MAP", "0")))
+    mse_gate = float(os.environ.get("SIMRL_BC_EXPORT_MSE_MAX", "0.05"))
     if prefer_map and args.bc_checkpoint:
-        model = _try_robomimic_mlp(Path(args.bc_checkpoint), obs_dim, act_dim, hidden)
-        if model is not None:
-            source = "robomimic_mapped"
+        mapped = _try_robomimic_mlp(Path(args.bc_checkpoint), obs_dim, act_dim, hidden)
+        if mapped is not None:
+            mapped = mapped.to(device)
+            map_mse = _export_mse(mapped, x, y, device)
+            print(f"[export] robomimic_mapped probe mse={map_mse:.6f} gate={mse_gate}")
+            if map_mse <= mse_gate:
+                model = mapped
+                source = "robomimic_mapped"
+            else:
+                anomalies.append("export_fallback_clone")
+                anomalies.append("mapped_mse_above_gate")
+                print("[export] mapped MSE above gate -> HDF5 clone")
+                model = None
+        else:
+            anomalies.append("export_fallback_clone")
+            print("[export] prefer map failed -> HDF5 clone (export_fallback_clone)")
     if model is None:
         model = _clone_hdf5(x, y, hidden, args.epochs, args.lr, device)
         source = "hdf5_bc_clone"
+
+    model = model.to(device)
+    export_mse = _export_mse(model, x, y, device)
+    print(f"[export] source={source} export_mse={export_mse:.6f}")
 
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     payload = {
         "simrl_bc_init": True,
         "source": source,
+        "export_mse": export_mse,
         "obs_dim": obs_dim,
         "act_dim": act_dim,
         "hidden_dims": hidden,
@@ -152,10 +183,13 @@ def main() -> int:
         "task": args.task,
         "robot": args.robot,
         "iter": 0,
+        "anomalies": anomalies,
         "infos": {"note": "Inject into runner.alg.actor.mlp via SIMRL_BC_INIT"},
     }
     torch.save(payload, out)
     meta = {k: v for k, v in payload.items() if k != "mlp_state_dict"}
+    meta_path = out.with_suffix(".meta.json")
+    meta_path.write_text(json.dumps(meta, indent=2), encoding="utf-8")
     print(f"[ok] wrote {out} meta={json.dumps(meta)}")
     return 0
 

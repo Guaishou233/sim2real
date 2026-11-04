@@ -19,6 +19,20 @@ def main() -> None:
     sys.path.insert(0, str(repo))
     sys.path.insert(0, str(script.parent))
 
+    # 非交互：自动确认 robomimic「overwrite? (y/n)」
+    import builtins
+
+    _orig_input = builtins.input
+
+    def _auto_input(prompt: str = "") -> str:
+        text = str(prompt)
+        if "overwrite" in text.lower() or "(y/n)" in text.lower():
+            print(f"{text}y  # simrl auto")
+            return "y"
+        return _orig_input(prompt)
+
+    builtins.input = _auto_input  # type: ignore[assignment]
+
     # AppLauncher 在 train.py 顶部；必须在其 import isaaclab_tasks 处注入注册
     text = script.read_text(encoding="utf-8")
     needle = "import isaaclab_tasks  # noqa: F401"
@@ -33,7 +47,11 @@ def main() -> None:
     # 保留 CLI argv（去掉本包装脚本名）
     sys.argv = [str(script), *sys.argv[1:]]
     os.chdir(repo)
-    exec(compile(text, str(script), "exec"), {"__name__": "__main__", "__file__": str(script)})
+    try:
+        exec(compile(text, str(script), "exec"), {"__name__": "__main__", "__file__": str(script)})
+    except SystemExit as exc:
+        code = exc.code if isinstance(exc.code, int) else (0 if exc.code is None else 1)
+        raise SystemExit(code) from None
 
 
 if __name__ == "__main__":

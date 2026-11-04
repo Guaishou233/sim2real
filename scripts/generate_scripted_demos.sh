@@ -18,6 +18,8 @@ OUT="${OUT_DIR:-$SIMRL_ROOT/outputs/demos/full}"
 FAILED="${FAILED_DIR:-$SIMRL_ROOT/outputs/demos/failed}"
 NUM_DEMOS="${NUM_DEMOS:-5}"
 SEED0="${SEED0:-0}"
+# 至少保留多少条 success&&physics_ok；不足则非零退出（A13）
+MIN_KEPT="${MIN_KEPT:-1}"
 export TERM=xterm-256color
 export PYTHONUNBUFFERED=1
 export SIMRL_ROOT
@@ -57,18 +59,21 @@ for task in "${TASK_ARR[@]}"; do
       seed=$((SEED0 + i))
       echo "======== ${task} / ${robot} seed=${seed} ========"
       set +e
+      # isaaclab.sh 可能吞掉 Python 非零码；以落盘 kept 为准（A13）
+      log_one="$SIMRL_ROOT/outputs/_demo_${task}_${robot}_${seed}.log"
       "${PY[@]}" "$SIMRL_ROOT/scripts/teleop_demo.py" \
         --task "$task" --robot "$robot" --policy scripted \
         --seed "$seed" --out_dir "$OUT" --failed_dir "$FAILED" \
-        --headless --no-record
+        --headless --no-record >"$log_one" 2>&1
       rc=$?
       set +e
-      if [[ "$rc" -ne 0 ]]; then
-        echo "[fail] ${task}_${robot}_seed${seed} (exit=${rc})"
-        FAIL=$((FAIL + 1))
-      else
-        echo "[pass] ${task}_${robot}_seed${seed}"
+      kept_line="$(grep -E 'kept=(True|False)' "$log_one" | tail -1 || true)"
+      if echo "$kept_line" | grep -q 'kept=True'; then
+        echo "[pass] ${task}_${robot}_seed${seed} (exit=${rc}) ${kept_line}"
         PASS=$((PASS + 1))
+      else
+        echo "[fail] ${task}_${robot}_seed${seed} (exit=${rc}) ${kept_line:-no kept= line}"
+        FAIL=$((FAIL + 1))
       fi
     done
   done
@@ -76,5 +81,9 @@ done
 
 echo "======== demos done pass=${PASS} fail=${FAIL} ========"
 ls -la "$OUT" | tail -n 30
-# 有成功轨即不因个别失败使整批失败码非零到不可用；报告失败数
+if [[ "$PASS" -lt "$MIN_KEPT" ]]; then
+  echo "[fail] kept=${PASS} < MIN_KEPT=${MIN_KEPT}" >&2
+  exit 1
+fi
+# 个别失败可接受，但报告失败数；整批 kept 不足才非零
 exit 0

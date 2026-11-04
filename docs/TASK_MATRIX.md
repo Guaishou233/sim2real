@@ -31,7 +31,7 @@ bash simulation_rl_infra/scripts/record_all_videos.sh
 | Action 桥 | `ActionChunkBridge`（7D ↔ 14D；协议旁路，**非** OpenArm RSL 标签） | smoke / 单测 |
 | RLinf Offline（可选） | `rlinf/configs/train/offline_template.yaml` | 另路；主串通见 `docs/BC_RSL_PIPELINE.md` |
 
-端到端：`./scripts/run_bc_rsl_pipeline.sh <task> <robot>`；八路汇总：`run_all_bc_rsl_pipelines.sh` → `outputs/pipeline_report.json`。
+端到端：`PIPELINE_MODE=full|smoke ./scripts/run_bc_rsl_pipeline.sh <task> <robot>`；八路：`run_all_bc_rsl_pipelines.sh` → `outputs/pipeline_report.json`（`wire_status`/`policy_status`）+ `outputs/pipeline_anomalies.md`。详见 `docs/BC_RSL_PIPELINE.md`。
 
 遥操 / Mimic / train-rl 的阶段划分借鉴 i4h-workflow skills，任务与资产仍用本仓 OpenArm/Piper。
 

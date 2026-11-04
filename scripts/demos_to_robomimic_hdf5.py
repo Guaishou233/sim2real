@@ -148,13 +148,38 @@ def main() -> int:
         env_id = resolve_env_id(task, robot)
         out_path = out_root / f"{task}_{robot}" / "dataset.hdf5"
         info = _write_hdf5(eps, out_path, env_id, args.valid_ratio)
+        info["task"] = task
+        info["robot"] = robot
         print(f"[ok] {info}")
         reports.append(info)
 
     report_path = out_root / "convert_report.json"
     report_path.parent.mkdir(parents=True, exist_ok=True)
-    report_path.write_text(json.dumps(reports, indent=2), encoding="utf-8")
-    print(f"[ok] wrote {report_path}")
+    # merge by task_robot，避免单组合覆盖整份报告（A11）
+    merged: dict[str, dict] = {}
+    if report_path.is_file():
+        try:
+            prev = json.loads(report_path.read_text(encoding="utf-8"))
+            if isinstance(prev, list):
+                for item in prev:
+                    key = f"{item.get('task','')}_{item.get('robot','')}"
+                    if key.strip("_"):
+                        merged[key] = item
+                    elif "path" in item:
+                        # 旧格式无 task/robot：用路径推断
+                        p = str(item["path"])
+                        for t in ("pick_place", "bimanual_box", "soft_lift", "nut_thread"):
+                            for r in ("openarm", "piper"):
+                                if f"{t}_{r}" in p:
+                                    item = {**item, "task": t, "robot": r}
+                                    merged[f"{t}_{r}"] = item
+        except Exception as exc:
+            print(f"[warn] convert_report merge skip old: {exc}")
+    for info in reports:
+        merged[f"{info['task']}_{info['robot']}"] = info
+    out_list = list(merged.values())
+    report_path.write_text(json.dumps(out_list, indent=2), encoding="utf-8")
+    print(f"[ok] wrote {report_path} n={len(out_list)}")
     return 0 if reports else 1
 
 

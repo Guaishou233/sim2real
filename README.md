@@ -86,23 +86,22 @@ bash scripts/record_all_videos.sh
 
 ### Scripted → Robomimic BC → RSL（本仓主串通，暂不依赖 RLinf Offline）
 
-观测用 RSL 同源 `policy` 向量；动作为关节位置（OpenArm **16D** / Piper **14D**），**不是** Lab 官方 Franka IK-Rel 7D。详见 [`docs/BC_RSL_PIPELINE.md`](docs/BC_RSL_PIPELINE.md)。
+观测用 RSL 同源 `policy` 向量；动作为关节位置（OpenArm **16D** / Piper **14D**），**不是** Lab 官方 Franka IK-Rel 7D。详见 [`docs/BC_RSL_PIPELINE.md`](docs/BC_RSL_PIPELINE.md)（含 smoke/full、`wire_ok`≠`policy_ok`、异常表 A1–A16）。
 
 ```bash
-# 单组合端到端（满轨采数 → HDF5 → BC → actor 热启动 → 短 PPO）
-NUM_DEMOS=5 EPOCHS=50 MAX_ITERS=100 NUM_ENVS=16 \
+# full 八组合（锚点 20/100/100，其余 10/50/50；含 soft_lift 冒烟）
+PIPELINE_MODE=full bash scripts/run_all_bc_rsl_pipelines.sh
+
+# smoke 接线（3/15/20，不做策略门禁）
+PIPELINE_MODE=smoke bash scripts/run_all_bc_rsl_pipelines.sh
+
+# 单组合 full 锚点
+PIPELINE_MODE=full NUM_DEMOS=20 EPOCHS=100 MAX_ITERS=100 \
   ./scripts/run_bc_rsl_pipeline.sh pick_place openarm
 
-# 或分步
-NUM_DEMOS=20 bash scripts/generate_scripted_demos.sh
-python scripts/demos_to_robomimic_hdf5.py --task pick_place --robot openarm
-EPOCHS=50 ./scripts/train_bc.sh pick_place openarm
-python scripts/export_bc_to_rsl.py \
-  --dataset outputs/robomimic/pick_place_openarm/dataset.hdf5 \
-  --out logs/rsl_rl/bc_init/pick_place_openarm/model_bc_init.pt \
-  --task pick_place --robot openarm
-BC_INIT=logs/rsl_rl/bc_init/pick_place_openarm/model_bc_init.pt \
-  ./scripts/train_rsl_rl.sh pick_place openarm --run_name bc_ft_openarm
+# 回放必须走本仓包装（默认 SIMRL_PLAY_STEPS=300，避免官方 play 挂死）
+SIMRL_PLAY_STEPS=300 ./scripts/play_rsl_rl.sh pick_place openarm \
+  --checkpoint logs/rsl_rl/l_infra_pick_place/<run>/model_*.pt
 ```
 
 RLinf Offline 模板仍保留：`simulation_rl_infra/rlinf/configs/train/offline_template.yaml`；Piper 变体：`rlinf/configs/env/*_piper.yaml`。

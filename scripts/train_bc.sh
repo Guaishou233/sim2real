@@ -59,7 +59,21 @@ if [[ -n "${EPOCHS:-}" ]]; then
 fi
 
 cd "$SIMRL_ROOT"
+LOG_ROOT="$SIMRL_ROOT/logs/robomimic/${TASK}_${ROBOT}"
+mkdir -p "$LOG_ROOT"
+START_TS="$(date +%s)"
+set +e
 "$ISAACLAB_PATH/isaaclab.sh" -p "$SIMRL_ROOT/scripts/launch_robomimic_train.py" \
   --task "$GYM_ID" --algo bc --dataset "$DATASET" \
   --log_dir "robomimic/${TASK}_${ROBOT}" \
   "${EPOCH_ARGS[@]}" "$@"
+BC_RC=$?
+set -e
+# isaaclab.sh 偶发对 Python 异常仍返回 0；用新 ckpt mtime 再门禁
+NEW_CKPT="$(find "$LOG_ROOT" -name '*.pth' -newermt "@${START_TS}" 2>/dev/null | head -1 || true)"
+if [[ -z "$NEW_CKPT" ]]; then
+  echo "[train_bc] 未产生新的 .pth（start=$START_TS rc=$BC_RC）。检查 overwrite 提示或训练崩溃。" >&2
+  exit 1
+fi
+echo "[train_bc] new ckpt=$NEW_CKPT"
+exit "$BC_RC"
