@@ -1,0 +1,16 @@
+model_type: "mlp_policy"
+
+# 空路径表示随机初始化。MODEL_PATH 指向 .pt 时，启动脚本把它写到 runner.ckpt_path。
+model_path: ""
+
+# 末端位置 3 + 轴角 3 + 夹爪 1。动作是 7 维末端增量，双手任务由环境展开。
+obs_dim: 7
+action_dim: 7
+num_action_chunks: 1
+
+precision: "32"
+add_value_head: true
+add_q_head: false
+
+is_lora: false
+lora_rank: 32

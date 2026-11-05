@@ -35,10 +35,11 @@ algorithm:
   gae_lambda: 0.95
   clip_ratio_high: 0.2
   clip_ratio_low: 0.2
-  # 可训练入口是 VA / VAL 两份模板：
+  # 可训练入口：
+  #   ./scripts/train_rlinf.sh mlp pick_place piper
   #   ./scripts/train_rlinf.sh va pick_place piper
   #   MODEL_PATH=/path/to/gr00t-checkpoint ./scripts/train_rlinf.sh val pick_place openarm
-  # 换骨干时改对应模板里的 model 包和 actor.model，不要另建 train yaml。
+  # VA / VAL 换骨干时改对应模板里的 model 包和 actor.model。
 
 env:
   group_name: "EnvGroup"

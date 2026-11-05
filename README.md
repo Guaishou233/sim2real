@@ -141,13 +141,14 @@ export RLINF_EXT_MODULE=simulation_rl_infra.rlinf.extension
 python -c "from simulation_rl_infra.rlinf import register; print(register())"
 ```
 
-PPO 走同一套业务环境。训练解释器自动选用已经安装当前 `ISAACLAB_PATH` 和 isaacsim 的环境，不使用缺少仿真器的 RLinf `.venv`。需要指定时设置 `ISAACLAB_PYTHON`。在线训练只有两份模板：`simrl_ppo_va.yaml`（主相机、腕相机、本体状态）和 `simrl_ppo_val.yaml`（再加任务指令）。骨干写在模板的 `actor.model` 里。VAL 当前是 GR00T，换模型时改这份 yaml。`vla` 与 `val` 是同一个入口。日志在 `outputs/rlinf/`。
+PPO 走同一套业务环境。训练解释器自动选用已经安装当前 `ISAACLAB_PATH` 和 isaacsim 的环境，不使用缺少仿真器的 RLinf `.venv`。需要指定时设置 `ISAACLAB_PYTHON`。在线训练有三份模板：`simrl_ppo_mlp.yaml`（7 维本体状态，RLinf 自带 `mlp_policy`，不启相机）、`simrl_ppo_va.yaml`（主相机、腕相机、本体状态）和 `simrl_ppo_val.yaml`（再加任务指令）。VA / VAL 的骨干写在模板的 `actor.model` 里。VAL 当前是 GR00T，换模型时改这份 yaml。`vla` 与 `val` 是同一个入口。日志在 `outputs/rlinf/`。
 
 ```bash
 # 不启动 Isaac，只检查配置并做一次 PPO 反传
-./scripts/train_rlinf.sh va pick_place piper --dry-run
+./scripts/train_rlinf.sh mlp pick_place piper --dry-run
 
 # 单环境短跑。NUM_ENVS、MAX_EPOCHS、MAX_STEPS 可加大。
+./scripts/train_rlinf.sh mlp pick_place piper
 ./scripts/train_rlinf.sh va pick_place piper
 MODEL_PATH=/path/to/gr00t-checkpoint ./scripts/train_rlinf.sh val pick_place openarm
 ```

@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # 用当前 RLinf 环境适配跑 PPO。
-# 训练配置只有两份模板：VA（simrl_ppo_va.yaml）和 VAL（simrl_ppo_val.yaml）。
-# 骨干写在模板里。VAL 当前是 GR00T，要换模型就改那份 yaml，不要再加一份 train 配置。
+# 训练配置三份：MLP（simrl_ppo_mlp.yaml）、VA（simrl_ppo_va.yaml）、VAL（simrl_ppo_val.yaml）。
+# MLP 用 RLinf 自带的 mlp_policy，只读 7 维本体状态。
+# VA / VAL 的骨干写在各自模板里。VAL 当前是 GR00T，要换模型就改那份 yaml。
 #
+#   ./scripts/train_rlinf.sh mlp pick_place piper
 #   ./scripts/train_rlinf.sh va pick_place piper
 #   MODEL_PATH=/path/to/gr00t-checkpoint ./scripts/train_rlinf.sh val pick_place openarm
 #
 # 只检查配置和一条 PPO 反传，不启动 Isaac：
-#   ./scripts/train_rlinf.sh va pick_place piper --dry-run
+#   ./scripts/train_rlinf.sh mlp pick_place piper --dry-run
 #
 # NUM_ENVS、MAX_EPOCHS、MAX_STEPS、NUM_ACTION_CHUNKS、IMAGE_SIZE 可覆盖。
 # 未设置时沿用模板里的值。MAX_STEPS 必须能被动作块长度整除。
@@ -19,17 +21,20 @@ SIMRL_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 usage() {
   cat <<EOF
 用法:
-  ./scripts/train_rlinf.sh <va|val> [task] [robot] [--dry-run] [Hydra 覆盖...]
+  ./scripts/train_rlinf.sh <mlp|va|val> [task] [robot] [--dry-run] [Hydra 覆盖...]
 
 task:  pick_place | bimanual_box | soft_lift | nut_thread
 robot: openarm | piper
 
+mlp  加载 MLP 模板 simrl_ppo_mlp.yaml。只读 7 维本体状态，不启相机。
+     网络是 RLinf 的 mlp_policy。MODEL_PATH 可选，指向 .pt 权重。
 va   加载 VA 模板 simrl_ppo_va.yaml。当前是主相机 + 腕相机 + 本体状态。
 val  加载 VAL 模板 simrl_ppo_val.yaml。vla 相同。当前骨干是 GR00T，
      需要 MODEL_PATH 指向含 config.json 的目录。换骨干请改这份 yaml。
 
 示例:
-  ./scripts/train_rlinf.sh va pick_place piper --dry-run
+  ./scripts/train_rlinf.sh mlp pick_place piper --dry-run
+  ./scripts/train_rlinf.sh mlp pick_place piper
   ./scripts/train_rlinf.sh va pick_place piper
   MODEL_PATH=/path/to/gr00t-checkpoint ./scripts/train_rlinf.sh val pick_place openarm
 EOF
@@ -63,12 +68,7 @@ else
     echo "  MODEL_PATH=/path/to/gr00t-checkpoint ./scripts/train_rlinf.sh val ${ARGS_IN[1]:-pick_place} ${ARGS_IN[2]:-openarm}" >&2
     exit 2
   fi
-  if [[ "$KIND" == "mlp" ]]; then
-    echo "训练入口只有 VA 和 VAL 两份模板。" >&2
-    echo "  ./scripts/train_rlinf.sh va ${ARGS_IN[1]:-pick_place} ${ARGS_IN[2]:-openarm}" >&2
-    exit 2
-  fi
-  if [[ "$KIND" != "va" && "$KIND" != "val" && "$KIND" != "vla" ]]; then
+  if [[ "$KIND" != "mlp" && "$KIND" != "va" && "$KIND" != "val" && "$KIND" != "vla" ]]; then
     echo "未知模板: $KIND" >&2
     usage >&2
     exit 2
@@ -102,6 +102,9 @@ instruction() {
 }
 
 case "$KIND" in
+  mlp)
+    CONFIG_NAME="simrl_ppo_mlp"
+    ;;
   va)
     CONFIG_NAME="simrl_ppo_va"
     ;;
@@ -234,12 +237,17 @@ if [[ -n "${MODEL_PATH:-}" ]]; then
   elif [[ ! -f "$MODEL_PATH" ]]; then
     echo "当前模板的 MODEL_PATH 需要是 .pt 权重文件，当前不是文件: $MODEL_PATH" >&2
     exit 1
+  elif [[ "$MODEL_TYPE" == "mlp_policy" ]]; then
+    # RLinf 的 mlp_policy 不读 model_path，权重在 worker 初始化后从 runner.ckpt_path 载入。
+    HYDRA+=("runner.ckpt_path=$MODEL_PATH")
   else
     HYDRA+=("actor.model.model_path=$MODEL_PATH" "rollout.model.model_path=$MODEL_PATH")
   fi
 fi
 
-if [[ -n "${IMAGE_SIZE:-}" ]]; then
+if [[ -n "${IMAGE_SIZE:-}" && "$MODEL_TYPE" == "mlp_policy" ]]; then
+  echo "[rlinf] MLP 不读图像，忽略 IMAGE_SIZE=$IMAGE_SIZE" >&2
+elif [[ -n "${IMAGE_SIZE:-}" ]]; then
   HYDRA+=(
     "actor.model.image_size=$IMAGE_SIZE"
     "env.train.init_params.front_camera.height=$IMAGE_SIZE"

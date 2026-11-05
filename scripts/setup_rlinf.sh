@@ -31,5 +31,6 @@ echo "  # 按官方 embodiment 脚本启动，env 选择 l_infra_pick_place 等"
 echo
 echo "本地也可直接："
 echo "  python -c 'from simulation_rl_infra.rlinf import register; print(register())'"
+echo "  ./scripts/train_rlinf.sh mlp pick_place piper"
 echo "  ./scripts/train_rlinf.sh va pick_place piper"
 echo "  MODEL_PATH=/path/to/gr00t-checkpoint ./scripts/train_rlinf.sh val pick_place openarm"
