@@ -1,13 +1,13 @@
 env_type: isaaclab
-total_num_envs: 4
+total_num_envs: 64
 
 auto_reset: True
 ignore_terminations: False
 use_rel_reward: False
 seed: 0
 
-max_episode_steps: 400
-max_steps_per_rollout_epoch: 400
+max_episode_steps: 673
+max_steps_per_rollout_epoch: 673
 
 video_cfg:
   save_video: False
@@ -23,6 +23,6 @@ cameras:
 
 init_params:
   id: SimRL-Infra-NutThread-Piper-v0
-  num_envs: 4
+  num_envs: 64
   task_description: "Align the nut onto the bolt with the right arm."
   robot: piper

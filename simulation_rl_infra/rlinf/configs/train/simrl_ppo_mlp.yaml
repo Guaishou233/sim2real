@@ -32,7 +32,7 @@ runner:
     project_name: sim_rl_infra
     experiment_name: simrl_ppo_mlp
     logger_backends: ["tensorboard"]
-  max_epochs: 2
+  max_epochs: 100
   max_steps: -1
   only_eval: false
   val_check_interval: -1
@@ -103,7 +103,15 @@ rollout:
   pipeline_stage_num: 1
   enable_torch_compile: false
   enable_cuda_graph: false
+  # 训练用 actor.model 建网络。纯测评只读这一节，所以结构从 actor 引用过来。
   model:
+    model_type: ${actor.model.model_type}
+    obs_dim: ${actor.model.obs_dim}
+    action_dim: ${actor.model.action_dim}
+    num_action_chunks: ${actor.model.num_action_chunks}
+    add_value_head: ${actor.model.add_value_head}
+    add_q_head: ${actor.model.add_q_head}
+    is_lora: ${actor.model.is_lora}
     model_path: ${actor.model.model_path}
     precision: ${actor.model.precision}
 

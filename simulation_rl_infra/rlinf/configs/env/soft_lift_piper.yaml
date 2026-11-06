@@ -1,13 +1,13 @@
 env_type: isaaclab
-total_num_envs: 4
+total_num_envs: 32
 
 auto_reset: True
 ignore_terminations: False
 use_rel_reward: False
 seed: 0
 
-max_episode_steps: 200
-max_steps_per_rollout_epoch: 200
+max_episode_steps: 336
+max_steps_per_rollout_epoch: 336
 
 video_cfg:
   save_video: False
@@ -23,6 +23,6 @@ cameras:
 
 init_params:
   id: SimRL-Infra-SoftLift-Piper-v0
-  num_envs: 4
+  num_envs: 32
   task_description: "Pinch and lift the soft package with both arms."
   robot: piper

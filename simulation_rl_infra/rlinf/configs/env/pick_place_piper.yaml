@@ -1,13 +1,13 @@
 env_type: isaaclab
-total_num_envs: 4
+total_num_envs: 64
 
 auto_reset: True
 ignore_terminations: False
 use_rel_reward: False
 seed: 0
 
-max_episode_steps: 200
-max_steps_per_rollout_epoch: 200
+max_episode_steps: 526
+max_steps_per_rollout_epoch: 526
 
 video_cfg:
   save_video: False
@@ -24,6 +24,6 @@ cameras:
 
 init_params:
   id: SimRL-Infra-PickPlace-Piper-v0
-  num_envs: 4
+  num_envs: 64
   task_description: "Pick the sugar box and place it into the bin."
   robot: piper
