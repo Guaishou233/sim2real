@@ -6,7 +6,7 @@
 #
 #   ./scripts/train_rlinf.sh mlp pick_place piper
 #   ./scripts/train_rlinf.sh va pick_place piper
-#   MODEL_PATH=/path/to/gr00t-checkpoint ./scripts/train_rlinf.sh val pick_place openarm
+#   ./scripts/train_rlinf.sh val pick_place openarm
 #
 # 只检查配置和一条 PPO 反传，不启动 Isaac：
 #   ./scripts/train_rlinf.sh mlp pick_place piper --dry-run
@@ -29,14 +29,14 @@ robot: openarm | piper
 mlp  加载 MLP 模板 simrl_ppo_mlp.yaml。只读 7 维本体状态，不启相机。
      网络是 RLinf 的 mlp_policy。MODEL_PATH 可选，指向 .pt 权重。
 va   加载 VA 模板 simrl_ppo_va.yaml。当前是主相机 + 腕相机 + 本体状态。
-val  加载 VAL 模板 simrl_ppo_val.yaml。vla 相同。当前骨干是 GR00T，
-     需要 MODEL_PATH 指向含 config.json 的目录。换骨干请改这份 yaml。
+val  加载 VAL 模板 simrl_ppo_val.yaml。vla 相同。骨干在 model/val.yaml，
+     默认用仓库里的 GR00T checkpoint。MODEL_PATH 可改成别的目录。
 
 示例:
   ./scripts/train_rlinf.sh mlp pick_place piper --dry-run
   ./scripts/train_rlinf.sh mlp pick_place piper
   ./scripts/train_rlinf.sh va pick_place piper
-  MODEL_PATH=/path/to/gr00t-checkpoint ./scripts/train_rlinf.sh val pick_place openarm
+  ./scripts/train_rlinf.sh val pick_place openarm
 EOF
 }
 
@@ -126,8 +126,12 @@ MAX_EPOCHS="${MAX_EPOCHS:-$(yaml_value max_epochs)}"
 MAX_STEPS="${MAX_STEPS:-$(yaml_value max_episode_steps)}"
 
 if [[ "$MODEL_TYPE" == "gr00t" ]]; then
-  if [[ -z "${MODEL_PATH:-}" || ! -d "$MODEL_PATH" || ! -f "$MODEL_PATH/config.json" ]]; then
+  if [[ -z "${MODEL_PATH:-}" ]]; then
+    MODEL_PATH="$SIMRL_ROOT/assets/model/RLinf-Gr00t-SFT-Stack-cube"
+  fi
+  if [[ ! -d "$MODEL_PATH" || ! -f "$MODEL_PATH/config.json" ]]; then
     echo "VAL 模板当前骨干是 GR00T，需要本地 checkpoint 目录（含 config.json）。" >&2
+    echo "  默认: $SIMRL_ROOT/assets/model/RLinf-Gr00t-SFT-Stack-cube" >&2
     echo "  MODEL_PATH=/path/to/gr00t-checkpoint ./scripts/train_rlinf.sh val ${TASK} ${ROBOT}" >&2
     exit 1
   fi
