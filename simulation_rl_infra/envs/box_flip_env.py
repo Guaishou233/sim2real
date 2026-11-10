@@ -123,6 +123,15 @@ class BoxFlipEnv:
         self._last_obs = self._observe(poses)
         return self._last_obs, {}
 
+    def refill_boxes(self):
+        """Start the next parcel at the USD infeed pose while the robot keeps moving."""
+        self.runtime.bodies.reset(suffixes=self.box_suffixes)
+        self.runtime.scene.update(0.0)
+        poses = self._read_poses()
+        self.reward_tracker.reset(poses)
+        self._last_obs = self._observe(poses)
+        return self._last_obs
+
     def step(self, action):
         if self.action_adapter is None:
             raise RuntimeError("reset before applying configured joint actions")

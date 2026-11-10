@@ -1,8 +1,13 @@
 """把启动配置里的物理后端和解析器落到 Isaac Lab 的 ``sim.physics``。
 
 RLinf 读 ``simulation_rl_infra/rlinf/configs/physics.yaml``，也可以在命令后追加 Hydra 覆盖。
+<<<<<<< HEAD
 ``./scripts/train_rlinf.sh`` 接受 ``physics_backend=`` / ``physics_parser=``。
 没有命令行覆盖时，也可以读环境变量 ``SIMRL_PHYSICS_BACKEND`` / ``SIMRL_PHYSICS_PARSER``。
+=======
+RSL-RL 读环境变量 ``SIMRL_PHYSICS_BACKEND`` / ``SIMRL_PHYSICS_PARSER``，
+``./scripts/train_rsl_rl.sh`` 也接受同样的 ``physics_backend=`` / ``physics_parser=``。
+>>>>>>> 575071c (修复openarm的urdf补上夹爪的质量和惯量。多后端接通rsl库)
 创建环境前按组合换成对应配置：
 
 - ``physx`` + ``physx``：保留任务自己写好的 PhysX 配置
@@ -242,10 +247,15 @@ def apply_physics_selection(env_cfg: Any, backend: str, parser: str) -> str:
     if kind == _NEWTON:
         from isaaclab_newton.physics import KaminoPADMMSolverCfg, NewtonCfg
 
+<<<<<<< HEAD
         # The warehouse mesh count overestimates simultaneous contacts; unrestricted
         # allocation overflows Warp's 32-bit array dimensions in the Kamino solver.
         env_cfg.sim.physics = NewtonCfg(
             solver_cfg=KaminoPADMMSolverCfg(sparse_jacobian=True, integrator="euler", max_contacts_per_world=2048),
+=======
+        env_cfg.sim.physics = NewtonCfg(
+            solver_cfg=KaminoPADMMSolverCfg(sparse_jacobian=True),
+>>>>>>> 575071c (修复openarm的urdf补上夹爪的质量和惯量。多后端接通rsl库)
             use_cuda_graph=True,
         )
         return kind

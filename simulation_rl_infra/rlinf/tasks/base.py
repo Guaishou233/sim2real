@@ -15,6 +15,14 @@ from simulation_rl_infra.physics_select import (
     apply_physics_selection,
     physics_choice_from_cfg,
     resolve_physics_selection,
+<<<<<<< HEAD
+=======
+)
+from simulation_rl_infra.rlinf.action_interface import (
+    control_spec,
+    expand_policy_action,
+    install_chunk_interface,
+>>>>>>> 575071c (修复openarm的urdf补上夹爪的质量和惯量。多后端接通rsl库)
 )
 
 try:
@@ -56,6 +64,7 @@ class SimRLInfraIsaaclabTaskEnv(IsaaclabBaseEnv):
         seed = getattr(self, "seed", 0)
         self.enable_cameras = _flag(self.cfg, "enable_cameras", True)
         enable_cameras = self.enable_cameras
+<<<<<<< HEAD
         show_viewport = _flag(self.cfg, "show_viewport", False)
         physics_backend, physics_parser = physics_choice_from_cfg(self.cfg)
         resolve_physics_selection(physics_backend, physics_parser)
@@ -69,6 +78,10 @@ class SimRLInfraIsaaclabTaskEnv(IsaaclabBaseEnv):
             raise ValueError("configured camera observations require enable_cameras=true")
         if "reward_config" in task_options:
             task_options["reward_config"]["max_episode_steps"] = int(self.cfg.max_episode_steps)
+=======
+        physics_backend, physics_parser = physics_choice_from_cfg(self.cfg)
+        resolve_physics_selection(physics_backend, physics_parser)
+>>>>>>> 575071c (修复openarm的urdf补上夹爪的质量和惯量。多后端接通rsl库)
 
         def make_env_isaaclab():
             import argparse
@@ -118,6 +131,7 @@ class SimRLInfraIsaaclabTaskEnv(IsaaclabBaseEnv):
                 isaac_env_cfg.num_envs = num_envs
             if hasattr(isaac_env_cfg, "seed"):
                 isaac_env_cfg.seed = seed
+<<<<<<< HEAD
             if hasattr(isaac_env_cfg, "sim"):
                 if isaac_env_cfg.sim is None:
                     from simulation_rl_infra.envs.scene import (
@@ -146,6 +160,18 @@ class SimRLInfraIsaaclabTaskEnv(IsaaclabBaseEnv):
                     "场景物理使用任务 USD 里的 PhysicsScene"
                 )
             env = make_rl_env(env_id, isaac_env_cfg, render_mode="rgb_array")
+=======
+            kind = apply_physics_selection(isaac_env_cfg, physics_backend, physics_parser)
+            physics_cfg = isaac_env_cfg.sim.physics
+            solver_cfg = getattr(physics_cfg, "solver_cfg", None)
+            solver = getattr(solver_cfg, "solver_type", "") if solver_cfg is not None else ""
+            print(
+                f"[simrl] physics backend={physics_backend} parser={physics_parser} "
+                f"selection={kind} cfg={type(physics_cfg).__name__} solver={solver or kind}"
+            )
+            install_chunk_interface(isaac_env_cfg, spec, height, width, enable_cameras=enable_cameras)
+            env = gym.make(env_id, cfg=isaac_env_cfg, render_mode="rgb_array").unwrapped
+>>>>>>> 575071c (修复openarm的urdf补上夹爪的质量和惯量。多后端接通rsl库)
             return env, sim_app
 
         return make_env_isaaclab

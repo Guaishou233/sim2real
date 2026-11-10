@@ -199,3 +199,19 @@ def test_landing_contact_and_elapsed_time_gate_stable_completion():
     assert done.item() and flags["success"].item()
     assert rew.item() == pytest.approx(3.99)
     assert tracker.step(inverted, 1 / 30, landed=torch.tensor([[True]]))[0].item() == 0
+
+
+def test_continuous_playback_scores_a_parcel_after_the_old_time_limit():
+    from simulation_rl_infra.tasks.box_flip.reward import FlipRewardCfg, TensorFlipRewardTracker
+
+    tracker = TensorFlipRewardTracker(FlipRewardCfg(max_episode_steps=None, stable_steps=1))
+    upright = torch.tensor([[[0., 0., .85, 0., 0., 0., 1.]]])
+    tracker.reset(upright)
+    tracker.steps.fill_(720)
+    _, done, timeout, _ = tracker.step(upright, 1 / 30)
+    assert not done.item() and not timeout.item()
+    upside_down = upright.clone()
+    upside_down[..., 3:] = torch.tensor([1., 0., 0., 0.])
+    tracker.step(upside_down, 1 / 30)
+    _, done, timeout, flags = tracker.step(upside_down, 1 / 30)
+    assert done.item() and flags["success"].item() and not timeout.item()

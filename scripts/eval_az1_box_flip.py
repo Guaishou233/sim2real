@@ -74,7 +74,7 @@ def video_writer(path):
     cmd = ["ffmpeg", "-loglevel", "error", "-nostdin", "-n", "-f", "rawvideo", "-pixel_format", "rgb24",
            "-video_size", "960x200", "-framerate", "30", "-i", "-", "-an", "-c:v", "libx264",
            "-pix_fmt", "yuv420p", "-threads", "2", "-movflags", "+faststart", str(path)]
-    with subprocess.Popen(cmd, stdin=subprocess.PIPE) as encoder:
+    with subprocess.Popen(cmd, stdin=subprocess.PIPE, start_new_session=True) as encoder:
         def write(cameras):
             frame = np.concatenate([cv2.resize(cameras[key], (320, 200), interpolation=cv2.INTER_AREA)
                                     for key in CAMERAS], axis=1)

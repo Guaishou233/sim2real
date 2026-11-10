@@ -244,6 +244,18 @@ OMNI_KIT_ACCEPT_EULA=yes OMP_NUM_THREADS=4 "$SIMRL_PYTHON" scripts/eval_az1_dit.
 
 每个种子使用同一 USD 初态。为了与此前的冻结测试比较，显式使用原速、连续夹爪、平滑窗口 7、RTC 20 和 30 Hz；按 65 ms 推理加 40 ms 网络模拟时延。每个种子单独保存三相机视频、逐拍关节目标与实测状态、箱体倾角和接触标记。运行汇总包含模型和源码路径、SHA-256、板端参数、任务成功与掉落结果。
 
+要在 Isaac Sim 里观察 1117Li 持续尝试，可在仓库根目录运行
+
+```bash
+source scripts/lab3_env.sh
+OMNI_KIT_ACCEPT_EULA=yes OMP_NUM_THREADS=4 "$SIMRL_PYTHON" scripts/eval_az1_dit.py \
+  --device cuda:0 --viz kit --continuous
+```
+
+`--continuous` 启动时复位一次。此后，双臂以 30 Hz 执行队列中的关节目标，队列余量降到预取阈值时，模型使用最新的三路相机观测、关节状态及所需的历史头部图像生成下一段动作。只要当前箱子还在场内且未达到翻面成功条件，策略就一直尝试。成功或掉落时，仿真将该箱体放回 USD 定义的来料位作为下一件包裹，并重新计分。双臂保留当时的关节状态，动作队列和模型历史跨包裹延续。
+
+在视口里可暂停或继续播放，在启动终端按 `Ctrl+C` 结束。每次运行使用独立的 `outputs/az1_baseline/dit_continuous_*` 目录，`seed_0/progress.jsonl` 每 10 秒仿真时间及每次补料时记录推理请求数和箱子结果。种子默认为 0，可用 `--seeds 1` 等指定单个种子。需要保存整段三相机录像时加 `--video`。
+
 在加装腕部相机碰撞体之前，以训练集中的遥操录像 `aligned/2026-W46/20261112_175654_soft_sort_packages` 做观测对照时，仿真双臂从录像首帧开始，箱体从 USD 初态开始。直接执行示范关节目标，在第 468 拍满足翻转、松手和落台条件。把同一录像的三路图像及关节状态送入冻结模型、由模型下发动作，在 3 个种子上均超时。录像中的箱子和手臂按原时间线运动，仿真接触造成的偏差不会反映在后续录像帧中。在种子 0 的独立回放中，前 13 秒执行完全相同的示范指令；随后约 2.5 秒仅将右臂 6 维关节目标替换为真机录像输入下的模型输出，箱体最大倾角为 22.8°。仅替换左臂时，仍在第 468 拍成功。采用下文的左腕相机修正后，纯仿真输入的 3 个种子仍超时；对种子 0 仅替换右臂时，翻转窗口内箱子与机器人有接触的拍数为 0。
 
 加装实体后，以同一录像首帧和相同权重重新运行 3 个种子，每轮 720 个控制步。左腕光心进入箱体凸包的帧数从 499/2160 降到 0/2160，最近仍有 13.5 mm 间隙。两组模型都未完成翻包。直接回放同一段遥操关节指令时，旧资产在第 468 拍成功，旧回放中左、右腕光心都曾进入箱体；新资产上箱子最终侧立，24 秒超时。
@@ -260,24 +272,9 @@ OMNI_KIT_ACCEPT_EULA=yes OMP_NUM_THREADS=4 "$SIMRL_PYTHON" scripts/eval_az1_dit.
 
 ## 架构与每步执行
 
-```mermaid
-flowchart TD
-    C["任务 YAML 与场景 USD"] --> B["配置解析与机器人资产适配"]
-    B --> T["UsdTeleopEnv"]
-    B --> U["UsdTaskEnv → BoxFlipEnv"]
-    H["真实主臂 / 本地 ROS / 键盘"] --> T
-    S["脚本 / DummyPolicy"] --> U
-    P["RLinf Rollout 策略"] --> U
-    T --> A["JointActionAdapter"]
-    U --> A
-    A --> R["SceneRuntime：Isaac Lab 与传送带"]
-    R --> O["实测关节 / RGB / 盒子位姿"]
-    O --> T
-    O --> U
-    U --> W["RLinf 环境适配与轨迹"]
-    W --> L["GAE / PPO 参数更新"]
-    L --> P
-```
+[![传送带翻箱项目框架。遥操、脚本播放与 RLinf PPO 经两种环境接口共用关节适配器和仿真场景。](docs/box-flip-architecture.svg)](docs/box-flip-architecture.svg)
+
+[下载高清 PNG](docs/box-flip-architecture.png)
 
 | 模块 | 职责 |
 | --- | --- |

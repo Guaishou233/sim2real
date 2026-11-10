@@ -65,9 +65,11 @@ class SceneRigidBodies:
             if velocities is not None:
                 asset.write_root_com_velocity_to_sim_index(root_velocity=velocities[group][ids], env_ids=ids)
 
-    def reset(self, env_ids=None):
+    def reset(self, env_ids=None, *, suffixes=None):
         selection = slice(None) if env_ids is None else env_ids
-        for i, asset in enumerate(self.assets.values()):
+        for i, (suffix, asset) in enumerate(self.assets.items()):
+            if suffixes is not None and suffix not in suffixes:
+                continue
             pose = self.initial_poses[i * self.num_envs:(i + 1) * self.num_envs][selection]
             if not len(pose):
                 continue

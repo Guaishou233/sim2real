@@ -2,13 +2,14 @@
 from __future__ import annotations
 
 import argparse
-from collections import Counter
+from collections import Counter, deque
 from contextlib import nullcontext
 import hashlib
 import json
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 
 import numpy as np
 
@@ -52,19 +53,55 @@ def predict(model, obs, measured, tick):
     return chunk, info
 
 
+class DuoController:
+    """One uninterrupted stream of camera observations and board targets at 30 Hz."""
+
+    def __init__(self, model, seed, obs):
+        from dit_yuqi.serve_lemo import BoardMirror, NET_MS
+
+        self.model = model
+        model.reset()
+        model.lat_ms = None
+        model.seed = seed
+        settings = model.mirror
+        self.board = BoardMirror(HZ, settings.prefetch, settings.div_max, step_deg=settings.step_deg,
+                                 div_slack_s=settings.div_slack_s, div_cap=settings.div_cap, record=True)
+        self.delay = int(np.ceil((INFERENCE_MS + NET_MS) * HZ / 1000))
+        self.pending = None
+        self.due = self.queue_at_request = 0
+        self.hold = obs["policy"]["joint_state"][0].cpu().numpy().astype(np.float64)
+        self.requests = self.guided = self.lag_hits = 0
+        self.splices = Counter()
+
+    def action(self, obs, tick):
+        board = self.board
+        measured = obs["policy"]["joint_state"][0].cpu().numpy().astype(np.float64)
+        if self.pending is not None and tick == self.due:
+            self.splices[board.splice(self.pending, self.queue_at_request)] += 1
+            self.pending = None
+        if self.pending is None and len(board.queue) <= board.prefetch:
+            self.queue_at_request = len(board.queue)
+            self.pending, info = predict(self.model, obs["policy"], measured, tick)
+            self.due = tick + self.delay
+            self.requests += 1
+            self.guided += int(info["rtc"]["guided"])
+            self.lag_hits += int(info.get("lag_fallback") is False)
+        if board.queue:
+            if board.last_pub is None:
+                board.last_pub = measured.copy()
+            board._pop(1, t0=tick / HZ)
+            self.hold = board.last_pub
+            # _pop uses record=True to apply the board clamp. The published target is consumed now.
+            board._ticks.clear()
+        return self.hold
+
+
 def run_episode(env, model, seed, limit, video_path=None, trace_path=None):
-    from dit_yuqi.serve_lemo import BoardMirror, NET_MS
     from simulation_rl_infra.robots import get_robot_asset
     from simulation_rl_infra.sim_tensors import as_torch
 
     obs, _ = env.reset(seed=seed)
-    model.reset()
-    model.lat_ms = None
-    model.seed = seed
-    b = model.mirror
-    board = BoardMirror(HZ, b.prefetch, b.div_max, step_deg=b.step_deg,
-                        div_slack_s=b.div_slack_s, div_cap=b.div_cap, record=True)
-    delay = int(np.ceil((INFERENCE_MS + NET_MS) * HZ / 1000))
+    controller = DuoController(model, seed, obs)
     robot = env.runtime.robot
     asset = get_robot_asset(env.cfg.robot_asset_id)
     wrists = [robot.body_names.index(asset.ee_body(side)) for side in ("left", "right")]
@@ -72,32 +109,14 @@ def run_episode(env, model, seed, limit, video_path=None, trace_path=None):
         raise ValueError("This experiment scores a single box")
     box = env.runtime.bodies.assets[env.box_suffixes[0]]
     trace = []
-    pending = None
-    requests = guided = lag_hits = contacts = 0
-    splices = Counter()
+    contacts = 0
     nearest_on_table = np.inf
     tilt_at_contact = peak_tilt = task_return = 0.
     success = fallen = False
-    hold = obs["policy"]["joint_state"][0].cpu().numpy().astype(np.float64)
     writer = video_writer(video_path) if video_path else nullcontext()
     with writer as write_frame:
         for k in range(limit):
-            measured = obs["policy"]["joint_state"][0].cpu().numpy().astype(np.float64)
-            if pending is not None and k == due:
-                splices[board.splice(pending, q0)] += 1
-                pending = None
-            if pending is None and len(board.queue) <= board.prefetch:
-                q0 = len(board.queue)
-                pending, info = predict(model, obs["policy"], measured, k)
-                due = k + delay
-                requests += 1
-                guided += int(info["rtc"]["guided"])
-                lag_hits += int(info.get("lag_fallback") is False)
-            if board.queue:
-                if board.last_pub is None:
-                    board.last_pub = measured.copy()
-                board._pop(1, t0=k / HZ)
-                hold = board.last_pub
+            hold = controller.action(obs, k)
             obs, reward, done, timeout, info = env.step(hold)
             if write_frame:
                 write_frame({key: obs["policy"][key][0].cpu().numpy() for key in CAMERAS})
@@ -134,7 +153,44 @@ def run_episode(env, model, seed, limit, video_path=None, trace_path=None):
                 contact_ticks=contacts, max_tilt_deg=float(np.degrees(peak_tilt)),
                 max_tilt_in_contact_deg=float(np.degrees(tilt_at_contact)),
                 closest_wrist_on_table_m=nearest_on_table if np.isfinite(nearest_on_table) else None,
-                requests=requests, rtc_guided=guided, lag_frames=lag_hits, board_splices=dict(splices))
+                requests=controller.requests, rtc_guided=controller.guided, lag_frames=controller.lag_hits,
+                board_splices=dict(controller.splices))
+
+
+def run_continuous(env, model, seed, folder, video_path=None):
+    if len(env.box_suffixes) != 1:
+        raise ValueError("Continuous 1117Li playback expects one parcel at the infeed")
+    obs, _ = env.reset(seed=seed)
+    controller = DuoController(model, seed, obs)
+    # Only the deployment server's end-of-connection diagnostics use this history.
+    model.tracks = deque(maxlen=1)
+    steps = flipped = fallen = 0
+    reason = "window_closed"
+    writer = video_writer(video_path) if video_path else nullcontext()
+    print(f"[continuous] Ready at {HZ} Hz. Ctrl+C to stop. Log: {folder / 'progress.jsonl'}", flush=True)
+    with writer as write_frame, (folder / "progress.jsonl").open("x", buffering=1) as log:
+        try:
+            while env.runtime.sim.is_running():
+                target = controller.action(obs, steps)
+                obs, _, done, _, info = env.step(target)
+                steps += 1
+                if write_frame:
+                    write_frame({key: obs["policy"][key][0].cpu().numpy() for key in CAMERAS})
+                outcome = None
+                if done.item():
+                    outcome = "flipped" if info["success"][0] else "fallen"
+                    flipped += int(info["success"][0])
+                    fallen += int(info["fallen"][0])
+                    obs = env.refill_boxes()
+                if outcome or steps == 1 or steps % (10 * HZ) == 0:
+                    row = dict(steps=steps, seconds=steps / HZ, requests=controller.requests,
+                               outcome=outcome, boxes_flipped=flipped, boxes_fallen=fallen)
+                    print(json.dumps(row), file=log)
+                    print("[continuous]", json.dumps(row), flush=True)
+        except KeyboardInterrupt:
+            reason = "operator_stop"
+    return dict(seed=seed, steps=steps, reason=reason, requests=controller.requests,
+                boxes_flipped=flipped, boxes_fallen=fallen)
 
 
 def main():
@@ -145,12 +201,21 @@ def main():
     parser.add_argument("--checkpoint", type=Path, default=DEFAULT_MODEL)
     parser.add_argument("--variant", type=Path)
     parser.add_argument("--dit-repo", type=Path, default=SOURCE)
-    parser.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2])
-    parser.add_argument("--steps", type=int, default=720)
-    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--seeds", type=int, nargs="+")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--steps", type=int, help="Control steps per evaluation episode (default 720)")
+    mode.add_argument("--continuous", action="store_true",
+                      help="Keep the policy and robot running until stopped, refilling completed or fallen parcels")
+    parser.add_argument("--out", type=Path, help="New output directory (default: unique directory in outputs/az1_baseline)")
     parser.add_argument("--video", action="store_true")
     args = parse_launcher_args(parser)
-    if args.steps <= 0 or len(set(args.seeds)) != len(args.seeds):
+    if not args.continuous and args.steps is None:
+        args.steps = 720
+    if args.seeds is None:
+        args.seeds = [0] if args.continuous else [0, 1, 2]
+    if args.continuous and len(args.seeds) != 1:
+        parser.error("--continuous runs one uninterrupted stream with a single seed")
+    if (args.steps is not None and args.steps <= 0) or len(set(args.seeds)) != len(args.seeds):
         parser.error("steps must be positive and seeds must be distinct")
     args.enable_cameras = True
     args.device = args.device or "cuda:0"
@@ -160,7 +225,12 @@ def main():
     sys.path.insert(0, str(source / "src"))
     with args.checkpoint.open("rb") as weights:
         digest = hashlib.file_digest(weights, "sha256").hexdigest()
-    args.out.mkdir(parents=True, exist_ok=False)
+    if args.out is None:
+        parent = ROOT / "outputs/az1_baseline"
+        parent.mkdir(parents=True, exist_ok=True)
+        args.out = Path(tempfile.mkdtemp(prefix="dit_continuous_" if args.continuous else "dit_eval_", dir=parent))
+    else:
+        args.out.mkdir(parents=True, exist_ok=False)
     with launch_simulation(None, args):
         import torch
         from dit_yuqi import serve_lemo
@@ -176,8 +246,11 @@ def main():
                 for seed in args.seeds:
                     folder = args.out / f"seed_{seed}"
                     folder.mkdir()
-                    row = run_episode(env, model, seed, args.steps, folder / "cameras.mp4" if args.video else None,
-                                      folder / "steps.jsonl")
+                    video = folder / "cameras.mp4" if args.video else None
+                    if args.continuous:
+                        row = run_continuous(env, model, seed, folder, video)
+                    else:
+                        row = run_episode(env, model, seed, args.steps, video, folder / "steps.jsonl")
                     episodes.append(row)
                     (folder / "result.json").write_text(json.dumps(row, allow_nan=False, indent=2) + "\n")
                     print("[frozen Duo]", json.dumps(row), flush=True)
@@ -189,7 +262,8 @@ def main():
             trainable = sum(p.numel() for p in model.policy.parameters() if p.requires_grad)
             if before != after or foreign or trainable:
                 raise RuntimeError(f"Frozen-only verification failed: {before}, {after}, {foreign}, {trainable}")
-            summary = dict(dit_commit=commit, source=str(source), policy_class=type(model).__qualname__,
+            summary = dict(mode="continuous" if args.continuous else "evaluation",
+                           dit_commit=commit, source=str(source), policy_class=type(model).__qualname__,
                            policy_source=str(Path(serve_lemo.__file__).resolve()), scene=env.cfg.usd_path,
                            robot=env.cfg.robot_asset_id, checkpoint=str(args.checkpoint.resolve()),
                            checkpoint_sha256=digest, variant=str(variant.resolve()), speed_or_rlt_modules=foreign,

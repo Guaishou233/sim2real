@@ -5,8 +5,13 @@
 #   MODEL_PATH=/path/to/mlp.pt ./scripts/train_rlinf.sh mlp box_flip piper
 defaults:
   - physics
+<<<<<<< HEAD
   - env/box_flip_piper@env.train
   - env/box_flip_piper@env.eval
+=======
+  - env/pick_place@env.train
+  - env/pick_place@env.eval
+>>>>>>> 575071c (修复openarm的urdf补上夹爪的质量和惯量。多后端接通rsl库)
   - model/mlp@actor.model
   - action@joint_action: dual_joint
   - hybrid_engines/fsdp@actor.fsdp_config
@@ -70,8 +75,11 @@ algorithm:
 env:
   group_name: EnvGroup
   train:
+<<<<<<< HEAD
     init_params:
       action_adapter: ${joint_action}
+=======
+>>>>>>> 575071c (修复openarm的urdf补上夹爪的质量和惯量。多后端接通rsl库)
     physics_backend: ${physics_backend}
     physics_parser: ${physics_parser}
     rollout_epoch: 1
@@ -87,8 +95,11 @@ env:
     use_fixed_reset_state_ids: false
     seed: 0
   eval:
+<<<<<<< HEAD
     init_params:
       action_adapter: ${joint_action}
+=======
+>>>>>>> 575071c (修复openarm的urdf补上夹爪的质量和惯量。多后端接通rsl库)
     physics_backend: ${physics_backend}
     physics_parser: ${physics_parser}
     rollout_epoch: 1

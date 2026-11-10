@@ -19,13 +19,15 @@ class FlipRewardCfg:
     box_bonus: float = 1.0
     success_bonus: float = 3.0
     fall_penalty: float = 3.0
-    max_episode_steps: int = 240
+    max_episode_steps: int | None = 240
     time_cost_per_second: float = 0.0
     landing_surface_paths: tuple[str, ...] = ()
 
     def __post_init__(self):
-        if not -1 <= self.target_up_z <= 1 or self.stable_steps < 1 or self.max_episode_steps < 1:
-            raise ValueError("invalid flip threshold/stable_steps/max_episode_steps")
+        if not -1 <= self.target_up_z <= 1 or self.stable_steps < 1:
+            raise ValueError("invalid flip threshold or stable_steps")
+        if self.max_episode_steps is not None and self.max_episode_steps < 1:
+            raise ValueError("max_episode_steps must be positive or None")
         if min(self.max_linear_speed, self.max_angular_speed, self.progress_weight,
                self.box_bonus, self.success_bonus, self.fall_penalty, self.time_cost_per_second) < 0:
             raise ValueError("reward weights and stability limits must be nonnegative")
@@ -90,7 +92,9 @@ class TensorFlipRewardTracker:
         reward -= active * (dt * c.time_cost_per_second)
         self.steps += active
         done = failure | success
-        timeout = active & ~done & (self.steps >= c.max_episode_steps)
+        timeout = torch.zeros_like(done)
+        if c.max_episode_steps is not None:
+            timeout = active & ~done & (self.steps >= c.max_episode_steps)
         self.ended |= done | timeout
         self.previous.copy_(poses)
         return reward, done, timeout, {"success": success, "fallen": failure, "flipped": (up < c.target_up_z).all(1)}
