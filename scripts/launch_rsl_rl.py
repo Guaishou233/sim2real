@@ -52,6 +52,24 @@ _BC_NEW = '''            runner.add_git_repo_to_log(__file__)
                     f"missing={list(_missing)} unexpected={list(_unexpected)}"
                 )
 '''
+_PHYS_OLD_TRAIN = (
+    "        env_cfg, agent_cfg = resolve_task_config(args_cli.task, args_cli.agent)\n"
+    "        pre_launch_video_config(env_cfg, args_cli)\n"
+)
+_PHYS_NEW_TRAIN = (
+    "        env_cfg, agent_cfg = resolve_task_config(args_cli.task, args_cli.agent)\n"
+    "        _apply_simrl_physics(env_cfg)\n"
+    "        pre_launch_video_config(env_cfg, args_cli)\n"
+)
+_PHYS_OLD_PLAY = (
+    "        env_cfg, agent_cfg = resolve_task_config(args_cli.task, args_cli.agent, play_mode=not args_cli.train_env_cfg)\n"
+    "        pre_launch_video_config(env_cfg, args_cli)\n"
+)
+_PHYS_NEW_PLAY = (
+    "        env_cfg, agent_cfg = resolve_task_config(args_cli.task, args_cli.agent, play_mode=not args_cli.train_env_cfg)\n"
+    "        _apply_simrl_physics(env_cfg)\n"
+    "        pre_launch_video_config(env_cfg, args_cli)\n"
+)
 _PLAY_OLD = "            run_playback(step, dt=env.unwrapped.step_dt, args_cli=args_cli, env_cfg=env_cfg)\n"
 _PLAY_NEW = '''            _simrl_play_steps = int(os.environ.get("SIMRL_PLAY_STEPS", "0") or "0")
             if _simrl_play_steps > 0 and not getattr(args_cli, "video", False):
@@ -67,6 +85,13 @@ _PLAY_NEW = '''            _simrl_play_steps = int(os.environ.get("SIMRL_PLAY_ST
 
 def _repo_root() -> Path:
     return Path(__file__).resolve().parents[1]
+
+
+def _apply_simrl_physics(env_cfg) -> None:
+    """在 Kit / Newton 启动前换成所选物理。启动之后再改配置不会换求解器。"""
+    from simulation_rl_infra.physics_select import apply_physics_from_environ
+
+    apply_physics_from_environ(env_cfg)
 
 
 def _patch(module, fn_name: str, replacements: list[tuple[str, str]]) -> None:
@@ -95,11 +120,13 @@ def main() -> None:
     if mode == "train":
         from isaaclab_rl.entrypoints.backends import train_rsl_rl as backend
 
-        _patch(backend, "_run", [(_LOG_OLD, _LOG_NEW), (_BC_OLD, _BC_NEW)])
+        backend._apply_simrl_physics = _apply_simrl_physics
+        _patch(backend, "_run", [(_PHYS_OLD_TRAIN, _PHYS_NEW_TRAIN), (_LOG_OLD, _LOG_NEW), (_BC_OLD, _BC_NEW)])
     else:
         from isaaclab_rl.entrypoints.backends import play_rsl_rl as backend
 
-        _patch(backend, "run", [(_PLAY_OLD, _PLAY_NEW)])
+        backend._apply_simrl_physics = _apply_simrl_physics
+        _patch(backend, "run", [(_PHYS_OLD_PLAY, _PHYS_NEW_PLAY), (_PLAY_OLD, _PLAY_NEW)])
     backend.run(argv)
 
 

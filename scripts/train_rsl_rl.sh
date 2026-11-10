@@ -11,6 +11,11 @@
 #   MAX_ITERS  覆盖 PPO 迭代次数。不设则用任务配置（pick 1500 / 搬箱与软体 2000 / 拧螺丝 3000）。
 #   HEADLESS=0 打开查看器。默认无头。
 #   BC_INIT    export_bc_to_rsl.py 产出的 model_bc_init.pt（actor.mlp 热启动）。
+# 物理后端和解析器，默认 physx + physx（任务原配置）：
+#   physics_backend=physx|newton
+#   physics_parser=physx|newton|mujoco_warp
+#   newton+newton        Newton 自己的 USD 解析器。刚体用 Kamino，软体自动改用 VBD
+#   newton+mujoco_warp   Newton 后端的 MuJoCo Warp
 # 训练时会在 logs/rsl_rl/<实验>/<时间>_<机型>/train.log 再存一份终端输出。
 set -euo pipefail
 
@@ -25,6 +30,14 @@ usage() {
 
 task:  pick_place | bimanual_box | soft_lift | nut_thread
 robot: openarm | piper
+
+物理（也可写成 --physics-backend / --physics-parser）:
+  physics_backend=physx|newton
+  physics_parser=physx|newton|mujoco_warp
+
+示例:
+  ./scripts/train_rsl_rl.sh pick_place piper physics_backend=newton physics_parser=newton
+  NUM_ENVS=4 MAX_ITERS=1 ./scripts/train_rsl_rl.sh nut_thread openarm physics_backend=newton physics_parser=mujoco_warp
 EOF
 }
 
@@ -49,6 +62,36 @@ if [[ ! -x "${SIMRL_PYTHON:-}" ]]; then
   exit 1
 fi
 export SIMRL_ROOT ISAACLAB_PATH SIMRL_PYTHON
+export OMNI_KIT_ACCEPT_EULA="${OMNI_KIT_ACCEPT_EULA:-YES}"
+
+PHYSICS_BACKEND="${SIMRL_PHYSICS_BACKEND:-physx}"
+PHYSICS_PARSER="${SIMRL_PHYSICS_PARSER:-physx}"
+POSITIONAL=()
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    physics_backend=*) PHYSICS_BACKEND="${1#*=}" ;;
+    physics_parser=*) PHYSICS_PARSER="${1#*=}" ;;
+    --physics-backend)
+      PHYSICS_BACKEND="${2:?缺少 --physics-backend 的值}"
+      shift
+      ;;
+    --physics-backend=*) PHYSICS_BACKEND="${1#*=}" ;;
+    --physics-parser)
+      PHYSICS_PARSER="${2:?缺少 --physics-parser 的值}"
+      shift
+      ;;
+    --physics-parser=*) PHYSICS_PARSER="${1#*=}" ;;
+    *) POSITIONAL+=("$1") ;;
+  esac
+  shift
+done
+if ((${#POSITIONAL[@]})); then
+  set -- "${POSITIONAL[@]}"
+else
+  set --
+fi
+export SIMRL_PHYSICS_BACKEND="$PHYSICS_BACKEND"
+export SIMRL_PHYSICS_PARSER="$PHYSICS_PARSER"
 
 if [[ $# -eq 0 ]]; then
   set -- pick_place openarm
@@ -108,6 +151,9 @@ experiment_for() {
 }
 
 RUN_NAME="$ROBOT_TAG"
+if [[ "$PHYSICS_BACKEND" != "physx" || "$PHYSICS_PARSER" != "physx" ]]; then
+  RUN_NAME="${ROBOT_TAG}_${PHYSICS_PARSER}"
+fi
 _prev=""
 for _arg in "$@"; do
   if [[ "$_prev" == "--run_name" ]]; then
@@ -145,7 +191,7 @@ if [[ -n "${MAX_ITERS:-}" && "$MODE" == "train" ]]; then
   cmd+=(--max_iterations "$MAX_ITERS")
 fi
 if [[ "$MODE" == "train" && " $* " != *" --run_name "* ]]; then
-  cmd+=(--run_name "$ROBOT_TAG")
+  cmd+=(--run_name "$RUN_NAME")
 fi
 cmd+=("$@")
 
@@ -163,6 +209,7 @@ fi
 
 {
   echo "[rsl] $MODE $GYM_ID"
+  echo "[rsl] physics backend=$PHYSICS_BACKEND parser=$PHYSICS_PARSER"
   if [[ -n "$LOGFILE" ]]; then
     echo "[rsl] 日志目录: $RUN_DIR"
     echo "[rsl] 文本日志: $LOGFILE"

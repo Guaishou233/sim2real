@@ -32,8 +32,17 @@ va   加载 VA 模板 simrl_ppo_va.yaml。当前是主相机 + 腕相机 + 本�
 val  加载 VAL 模板 simrl_ppo_val.yaml。vla 相同。骨干在 model/val.yaml，
      默认用仓库里的 GR00T checkpoint。MODEL_PATH 可改成别的目录。
 
+物理后端和解析器写在 simulation_rl_infra/rlinf/configs/physics.yaml。
+也可以在命令后覆盖，train 和 eval 一起换：
+  physics_backend=physx|newton
+  physics_parser=physx|newton|mujoco_warp
+  physx+physx 用任务原有 PhysX。
+  newton+newton 用 Newton 自己的 USD 解析器（Kamino）。
+  newton+mujoco_warp 用 Newton 后端的 MuJoCo Warp。
+
 示例:
   ./scripts/train_rlinf.sh mlp pick_place piper --dry-run
+  ./scripts/train_rlinf.sh mlp pick_place piper physics_backend=newton physics_parser=newton
   ./scripts/train_rlinf.sh mlp pick_place piper
   ./scripts/train_rlinf.sh va pick_place piper
   ./scripts/train_rlinf.sh val pick_place openarm

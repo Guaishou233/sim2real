@@ -78,6 +78,7 @@ def dry_run(argv: list[str]) -> None:
     from rlinf.config import EMBODIED_MODEL, SupportedModel
     from rlinf.models import get_model
 
+    from simulation_rl_infra.physics_select import describe_physics_choice
     from simulation_rl_infra.rlinf.models.policy import exercise_ppo
 
     config_path, config_name, overrides = _split_hydra_args(argv)
@@ -111,10 +112,13 @@ def dry_run(argv: list[str]) -> None:
     )
     cameras = bool(cfg.env.train.get("enable_cameras", True))
     kind = getattr(model, "kind", model_type)
+    train_physics = describe_physics_choice(cfg.env.train)
+    eval_physics = describe_physics_choice(cfg.env.eval)
     print(
         f"[rlinf] dry-run ok model={model_type} kind={kind} "
         f"env={cfg.env.train.init_params.id} cameras={cameras} "
-        f"steps={steps} chunk={chunks} loss={loss:.6f}"
+        f"steps={steps} chunk={chunks} loss={loss:.6f} "
+        f"train_physics=({train_physics}) eval_physics=({eval_physics})"
     )
 
 

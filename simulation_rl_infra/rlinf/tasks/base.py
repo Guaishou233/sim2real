@@ -12,6 +12,11 @@ from typing import Any, Callable
 import gymnasium as gym
 import torch
 
+from simulation_rl_infra.physics_select import (
+    apply_physics_selection,
+    physics_choice_from_cfg,
+    resolve_physics_selection,
+)
 from simulation_rl_infra.rlinf.action_interface import (
     control_spec,
     expand_policy_action,
@@ -60,6 +65,8 @@ class SimRLInfraIsaaclabTaskEnv(IsaaclabBaseEnv):
         seed = getattr(self, "seed", 0)
         self.enable_cameras = _flag(self.cfg, "enable_cameras", True)
         enable_cameras = self.enable_cameras
+        physics_backend, physics_parser = physics_choice_from_cfg(self.cfg)
+        resolve_physics_selection(physics_backend, physics_parser)
 
         def make_env_isaaclab():
             import argparse
@@ -89,6 +96,14 @@ class SimRLInfraIsaaclabTaskEnv(IsaaclabBaseEnv):
             isaac_env_cfg.scene.num_envs = num_envs
             if hasattr(isaac_env_cfg, "seed"):
                 isaac_env_cfg.seed = seed
+            kind = apply_physics_selection(isaac_env_cfg, physics_backend, physics_parser)
+            physics_cfg = isaac_env_cfg.sim.physics
+            solver_cfg = getattr(physics_cfg, "solver_cfg", None)
+            solver = getattr(solver_cfg, "solver_type", "") if solver_cfg is not None else ""
+            print(
+                f"[simrl] physics backend={physics_backend} parser={physics_parser} "
+                f"selection={kind} cfg={type(physics_cfg).__name__} solver={solver or kind}"
+            )
             install_chunk_interface(isaac_env_cfg, spec, height, width, enable_cameras=enable_cameras)
             env = gym.make(env_id, cfg=isaac_env_cfg, render_mode="rgb_array").unwrapped
             return env, sim_app

@@ -4,6 +4,7 @@
 #   ./scripts/train_rlinf.sh mlp pick_place piper
 #   MODEL_PATH=/path/to/mlp.pt ./scripts/train_rlinf.sh mlp pick_place piper
 defaults:
+  - physics
   - env/pick_place@env.train
   - env/pick_place@env.eval
   - model/mlp@actor.model
@@ -68,6 +69,8 @@ algorithm:
 env:
   group_name: EnvGroup
   train:
+    physics_backend: ${physics_backend}
+    physics_parser: ${physics_parser}
     rollout_epoch: 1
     total_num_envs: 1
     group_size: 1
@@ -80,6 +83,8 @@ env:
     use_fixed_reset_state_ids: false
     seed: 0
   eval:
+    physics_backend: ${physics_backend}
+    physics_parser: ${physics_parser}
     rollout_epoch: 1
     total_num_envs: 1
     group_size: 1

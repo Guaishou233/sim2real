@@ -3,6 +3,7 @@
 # 单卡 4090：1 个环境、16 步（等于动作块长度，batch=1）、1 个 epoch。
 #   ./scripts/train_rlinf.sh val pick_place openarm
 defaults:
+  - physics
   - env/pick_place@env.train
   - env/pick_place@env.eval
   - model/val@actor.model
@@ -66,6 +67,8 @@ algorithm:
 env:
   group_name: EnvGroup
   train:
+    physics_backend: ${physics_backend}
+    physics_parser: ${physics_parser}
     rollout_epoch: 1
     total_num_envs: 1
     group_size: 1
@@ -81,6 +84,8 @@ env:
         height: 256
         width: 256
   eval:
+    physics_backend: ${physics_backend}
+    physics_parser: ${physics_parser}
     rollout_epoch: 1
     total_num_envs: 1
     group_size: 1
