@@ -44,6 +44,8 @@ def apply_table_workspace(cfg, *, robot: str = "openarm", stand_top_z: float | N
     """
     import isaaclab.sim as sim_utils
 
+    from simulation_rl_infra.sim_schema import collision_props
+
     piper = robot == "piper"
     table_x = _PIPER_TABLE_X if piper else _OPENARM_TABLE_X
     stand_x, stand_xy = _stand_pose(robot)
@@ -60,7 +62,7 @@ def apply_table_workspace(cfg, *, robot: str = "openarm", stand_top_z: float | N
         init_state=AssetBaseCfg.InitialStateCfg(pos=(table_x, 0.0, 0.04)),
         spawn=sim_utils.CuboidCfg(
             size=(_TABLE_SIZE_XY[0], _TABLE_SIZE_XY[1], 0.08),
-            collision_props=sim_utils.CollisionPropertiesCfg(),
+            collision_props=collision_props(),
             visual_material=sim_utils.PreviewSurfaceCfg(diffuse_color=(0.76, 0.62, 0.45), roughness=0.55),
         ),
     )
@@ -73,7 +75,7 @@ def apply_table_workspace(cfg, *, robot: str = "openarm", stand_top_z: float | N
         init_state=AssetBaseCfg.InitialStateCfg(pos=(stand_x, 0.0, stand_cz)),
         spawn=sim_utils.CuboidCfg(
             size=(stand_xy[0], stand_xy[1], stand_h),
-            collision_props=sim_utils.CollisionPropertiesCfg(),
+            collision_props=collision_props(),
             visual_material=sim_utils.PreviewSurfaceCfg(diffuse_color=(0.92, 0.92, 0.90), roughness=0.45),
         ),
     )

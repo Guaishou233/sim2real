@@ -12,10 +12,10 @@ from isaaclab.markers.visualization_markers import VisualizationMarkersCfg
 
 from simulation_rl_infra.planning.waypoints import workspace_bounds
 
-# 圆柱默认沿局部 Z；转到世界 X / Y
-_QUAT_Z = (1.0, 0.0, 0.0, 0.0)
-_QUAT_X = (0.70710678, 0.0, 0.70710678, 0.0)  # Z→+X（绕 Y +90°）
-_QUAT_Y = (0.70710678, -0.70710678, 0.0, 0.0)  # Z→+Y（绕 X -90°）
+# 圆柱默认沿局部 Z；转到世界 X / Y。Isaac Lab 3 标记朝向是 xyzw。
+_QUAT_Z = (0.0, 0.0, 0.0, 1.0)
+_QUAT_X = (0.0, 0.70710678, 0.0, 0.70710678)  # Z→+X（绕 Y +90°）
+_QUAT_Y = (-0.70710678, 0.0, 0.0, 0.70710678)  # Z→+Y（绕 X -90°）
 
 
 class WorkspaceGuide:

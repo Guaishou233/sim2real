@@ -43,7 +43,7 @@ def _spread_offset(
 
 def reset_root_state_spread(
     env: ManagerBasedEnv,
-    env_ids: torch.Tensor,
+    env_ids: torch.Tensor | slice | None,
     pose_range: dict[str, tuple[float, float]],
     velocity_range: dict[str, tuple[float, float]],
     asset_cfg: SceneEntityCfg = SceneEntityCfg("object"),
@@ -52,22 +52,24 @@ def reset_root_state_spread(
     """复位平移抽在区间外侧，避免种子落在中心附近、画面上看起来几乎没动。"""
     asset: RigidObject | Articulation = env.scene[asset_cfg.name]
     if env_ids is None:
-        env_ids = torch.arange(env.scene.num_envs, device=asset.device)
-    root = asset.data.default_root_state[env_ids].clone()
-    offset = _spread_offset(pose_range, len(env_ids), asset.device, root.dtype, min_fraction)
+        env_ids = slice(None)
+    # Lab 3 复位传入 slice，不能对它取 len。数量以索引后的位姿为准。
+    root = asset.data.default_root_pose.torch[env_ids].clone()
+    count = root.shape[0]
+    offset = _spread_offset(pose_range, count, asset.device, root.dtype, min_fraction)
     pos = root[:, 0:3] + env.scene.env_origins[env_ids] + offset
-    vel = torch.zeros(len(env_ids), 6, device=asset.device, dtype=root.dtype)
+    vel = torch.zeros(count, 6, device=asset.device, dtype=root.dtype)
     for key, index in (("x", 0), ("y", 1), ("z", 2), ("roll", 3), ("pitch", 4), ("yaw", 5)):
         lo, hi = velocity_range.get(key, (0.0, 0.0))
         if hi > lo:
-            vel[:, index] = lo + torch.rand(len(env_ids), device=asset.device, dtype=root.dtype) * (hi - lo)
-    asset.write_root_pose_to_sim(torch.cat([pos, root[:, 3:7]], dim=-1), env_ids=env_ids)
-    asset.write_root_velocity_to_sim(vel, env_ids=env_ids)
+            vel[:, index] = lo + torch.rand(count, device=asset.device, dtype=root.dtype) * (hi - lo)
+    asset.write_root_pose_to_sim_index(root_pose=torch.cat([pos, root[:, 3:7]], dim=-1), env_ids=env_ids)
+    asset.write_root_velocity_to_sim_index(root_velocity=vel, env_ids=env_ids)
 
 
 def reset_nut_with_rest(
     env: ManagerBasedEnv,
-    env_ids: torch.Tensor,
+    env_ids: torch.Tensor | slice | None,
     pose_range: dict[str, tuple[float, float]],
     nut_cfg: SceneEntityCfg = SceneEntityCfg("object"),
     rest_cfg: SceneEntityCfg = SceneEntityCfg("nut_rest"),
@@ -77,12 +79,13 @@ def reset_nut_with_rest(
     nut: RigidObject | Articulation = env.scene[nut_cfg.name]
     rest: RigidObject = env.scene[rest_cfg.name]
     if env_ids is None:
-        env_ids = torch.arange(env.scene.num_envs, device=nut.device)
-    offset = _spread_offset(pose_range, len(env_ids), nut.device, torch.float32, min_fraction)
+        env_ids = slice(None)
+    count = nut.data.default_root_pose.torch[env_ids].shape[0]
+    offset = _spread_offset(pose_range, count, nut.device, torch.float32, min_fraction)
     for asset in (nut, rest):
-        root = asset.data.default_root_state[env_ids].clone()
+        root = asset.data.default_root_pose.torch[env_ids].clone()
         pos = root[:, 0:3] + env.scene.env_origins[env_ids] + offset.to(dtype=root.dtype)
         pose = torch.cat([pos, root[:, 3:7]], dim=-1)
-        vel = torch.zeros(len(env_ids), 6, device=nut.device, dtype=root.dtype)
-        asset.write_root_pose_to_sim(pose, env_ids=env_ids)
-        asset.write_root_velocity_to_sim(vel, env_ids=env_ids)
+        vel = torch.zeros(root.shape[0], 6, device=nut.device, dtype=root.dtype)
+        asset.write_root_pose_to_sim_index(root_pose=pose, env_ids=env_ids)
+        asset.write_root_velocity_to_sim_index(root_velocity=vel, env_ids=env_ids)

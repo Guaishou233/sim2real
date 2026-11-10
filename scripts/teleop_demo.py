@@ -15,9 +15,15 @@ OpenArm 肩关节左右镜像：J1 的 W/↑ 向前、S/↓ 向后，J2 的 A/�
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
 
-from isaaclab.app import AppLauncher
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from simulation_rl_infra.lab3 import install_lab3_cli
+
+install_lab3_cli()
+
+from isaaclab.app import add_launcher_args, launch_simulation
 
 parser = argparse.ArgumentParser(description="SimRL-Infra teleop / demo recorder")
 parser.add_argument("--task", default="pick_place", choices=["pick_place", "bimanual_box", "soft_lift", "nut_thread"])
@@ -54,13 +60,10 @@ parser.add_argument(
     default=True,
     help="是否用前方相机写 mp4（默认开；--no-record 关闭）",
 )
-AppLauncher.add_app_launcher_args(parser)
+add_launcher_args(parser)
 args = parser.parse_args()
-if args.record and not getattr(args, "enable_cameras", False):
+if args.record:
     args.enable_cameras = True
-
-app_launcher = AppLauncher(args)
-simulation_app = app_launcher.app
 
 import time
 
@@ -123,9 +126,10 @@ def main() -> int:
     if hasattr(cfg, "scene"):
         cfg.scene.num_envs = 1
         view = camera_view(args.task, args.robot)
-        if hasattr(cfg, "viewer"):
-            cfg.viewer.eye = view["eye"]
-            cfg.viewer.lookat = view["lookat"]
+        if hasattr(cfg, "sim"):
+            from isaaclab.visualizers import VisualizerCfg
+
+            cfg.sim.default_visualizer_cfg = VisualizerCfg(eye=view["eye"], lookat=view["lookat"])
         if args.record:
             try:
                 attach_camera(cfg, args.task, True, robot=args.robot)
@@ -146,7 +150,7 @@ def main() -> int:
         video_dir = Path("simulation_rl_infra/outputs/videos")
         video_dir.mkdir(parents=True, exist_ok=True)
         video_path = video_dir / f"teleop_{args.task}_{args.robot}_{int(time.time())}.mp4"
-        video_writer = imageio.get_writer(str(video_path), fps=30)
+        video_writer = imageio.get_writer(str(video_path), fps=30, macro_block_size=1)
         view = camera_view(args.task, args.robot)
         print(f"[teleop] recording camera eye={view['eye']} lookat={view['lookat']} -> {video_path}")
     else:
@@ -214,8 +218,11 @@ def main() -> int:
     if keyboard is not None:
         keyboard.add_callback("P", _request_stop)
 
+    import omni.kit.app
+
+    kit_app = omni.kit.app.get_app()
     step_i = 0
-    while simulation_app.is_running():
+    while kit_app.is_running():
         if stop_requested:
             break
         if not args.no_time_limit and step_i >= args.steps:
@@ -294,12 +301,12 @@ def main() -> int:
                 if updated is not None:
                     nodes = bag.data.nodal_pos_w.clone()
                     nodes[0] = torch.as_tensor(updated, device=nodes.device, dtype=nodes.dtype)
-                    bag.write_nodal_pos_to_sim(nodes)
-                    if hasattr(bag, "write_nodal_velocity_to_sim") and hasattr(bag.data, "nodal_vel_w"):
+                    bag.write_nodal_pos_to_sim_index(nodes)
+                    if hasattr(bag, "write_nodal_velocity_to_sim_index") and hasattr(bag.data, "nodal_vel_w"):
                         vel = bag.data.nodal_vel_w.clone()
                         pinned = bag_latch.gripped_indices
                         vel[0, pinned] = 0.0
-                        bag.write_nodal_velocity_to_sim(vel)
+                        bag.write_nodal_velocity_to_sim_index(vel)
                     if float(updated[:, 2].mean()) > 0.30:
                         success = True
         try:
@@ -392,12 +399,11 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    _code = 0
-    try:
-        _code = main()
-    except Exception as _exc:
-        print(f"[err] {_exc}")
-        _code = 1
-    finally:
-        simulation_app.close()
-    raise SystemExit(_code)
+    with launch_simulation(None, args):
+        try:
+            raise SystemExit(main())
+        except SystemExit:
+            raise
+        except Exception as _exc:
+            print(f"[err] {_exc}")
+            raise SystemExit(1) from _exc

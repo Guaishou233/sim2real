@@ -11,6 +11,8 @@ from isaaclab.managers import SceneEntityCfg
 from isaaclab.sensors import FrameTransformer
 from isaaclab.utils.math import combine_frame_transforms
 
+from simulation_rl_infra.sim_tensors import as_torch
+
 if TYPE_CHECKING:
     from isaaclab.envs import ManagerBasedRLEnv
 
@@ -49,7 +51,9 @@ def object_place_distance(
     robot: RigidObject = env.scene[robot_cfg.name]
     object: RigidObject = env.scene[object_cfg.name]
     command = env.command_manager.get_command(command_name)
-    des_pos_w, _ = combine_frame_transforms(robot.data.root_pos_w, robot.data.root_quat_w, command[:, :3])
+    des_pos_w, _ = combine_frame_transforms(
+        as_torch(robot.data.root_pos_w), as_torch(robot.data.root_quat_w), command[:, :3]
+    )
     distance = torch.norm(des_pos_w - object.data.root_pos_w, dim=1)
     lifted = object.data.root_pos_w[:, 2] > minimal_height
     return lifted.float() * (1.0 - torch.tanh(distance / std))
@@ -68,7 +72,9 @@ def release_near_goal(
     robot = env.scene[robot_cfg.name]
     object: RigidObject = env.scene[object_cfg.name]
     command = env.command_manager.get_command(command_name)
-    des_pos_w, _ = combine_frame_transforms(robot.data.root_pos_w, robot.data.root_quat_w, command[:, :3])
+    des_pos_w, _ = combine_frame_transforms(
+        as_torch(robot.data.root_pos_w), as_torch(robot.data.root_quat_w), command[:, :3]
+    )
     near = torch.norm(des_pos_w - object.data.root_pos_w, dim=1) < pos_threshold
     low = object.data.root_pos_w[:, 2] < height_threshold
     joint_ids = [i for i, n in enumerate(robot.joint_names) if gripper_joint_name in n]
@@ -105,8 +111,9 @@ def box_tilt_penalty(
     max_tilt_rad: float = 0.35,
 ) -> torch.Tensor:
     object: RigidObject = env.scene[object_cfg.name]
-    quat = object.data.root_quat_w
-    x, y = quat[:, 1], quat[:, 2]
+    quat = as_torch(object.data.root_quat_w)
+    # xyzw：绕竖轴的倾斜只看 x、y 分量。
+    x, y = quat[:, 0], quat[:, 1]
     up_z = 1.0 - 2.0 * (x * x + y * y)
     tilt = torch.acos(torch.clamp(up_z, -1.0, 1.0))
     return torch.clamp(tilt / max_tilt_rad, 0.0, 2.0)
@@ -122,9 +129,9 @@ def dual_grasp_proxy(
     robot = env.scene["robot"]
     object = env.scene[object_cfg.name]
     if hasattr(object.data, "root_pos_w"):
-        obj = object.data.root_pos_w
+        obj = as_torch(object.data.root_pos_w)
     else:
-        obj = object.data.nodal_pos_w.mean(dim=1)
+        obj = as_torch(object.data.nodal_pos_w).mean(dim=1)
     left = _body_pos(robot, left_body)
     right = _body_pos(robot, right_body)
     left_ok = torch.norm(left - obj, dim=1) < reach_threshold
@@ -135,8 +142,8 @@ def dual_grasp_proxy(
 def _object_xyz(env: ManagerBasedRLEnv, object_cfg: SceneEntityCfg) -> torch.Tensor:
     object = env.scene[object_cfg.name]
     if hasattr(object.data, "root_pos_w"):
-        return object.data.root_pos_w[:, :3]
-    return object.data.nodal_pos_w.mean(dim=1)[:, :3]
+        return as_torch(object.data.root_pos_w)[:, :3]
+    return as_torch(object.data.nodal_pos_w).mean(dim=1)[:, :3]
 
 
 def _gripper_opening(env: ManagerBasedRLEnv, joint_names: list[str]) -> torch.Tensor:

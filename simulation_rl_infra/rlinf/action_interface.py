@@ -163,7 +163,7 @@ def _install_cameras(cfg, spec, height, width, sim_utils, camera_cfg_cls) -> Non
             ),
             offset=camera_cfg_cls.OffsetCfg(
                 pos=(1.15, -0.85, 1.05),
-                rot=(0.5, 0.5, -0.5, -0.5),
+                rot=(0.5, -0.5, -0.5, 0.5),
                 convention="ros",
             ),
         )
@@ -184,7 +184,7 @@ def _install_cameras(cfg, spec, height, width, sim_utils, camera_cfg_cls) -> Non
         ),
         offset=camera_cfg_cls.OffsetCfg(
             pos=(0.06, 0.0, 0.04),
-            rot=(0.5, -0.5, 0.5, -0.5),
+            rot=(-0.5, 0.5, -0.5, 0.5),
             convention="ros",
         ),
     )

@@ -5,10 +5,16 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 import traceback
 from pathlib import Path
 
-from isaaclab.app import AppLauncher
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from simulation_rl_infra.lab3 import install_lab3_cli
+
+install_lab3_cli()
+
+from isaaclab.app import add_launcher_args, launch_simulation
 
 # 任务默认 horizon（≥ 典型 scripted 轨长）
 _DEFAULT_HORIZON = {
@@ -30,11 +36,8 @@ parser.add_argument(
     action="store_true",
     help="success_term 异常时直接失败（full 验证）",
 )
-AppLauncher.add_app_launcher_args(parser)
+add_launcher_args(parser)
 args = parser.parse_args()
-
-app_launcher = AppLauncher(args)
-simulation_app = app_launcher.app
 
 import gymnasium as gym
 import numpy as np
@@ -146,7 +149,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    try:
+    with launch_simulation(None, args):
         main()
-    finally:
-        simulation_app.close()

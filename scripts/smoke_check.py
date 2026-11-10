@@ -2,7 +2,7 @@
 """无仿真冒烟：协议 / 资产适配 / Gym 注册 / RLinf 扩展表 / 物理门禁 / Action 桥。
 
 说明：完整 Gym 注册需要 Isaac/pxr；无 Sim 时仍校验协议与门禁，并跳过 gym.spec。
-可用：./isaaclab.sh -p simulation_rl_infra/scripts/smoke_check.py
+可用：source ~/.venvs/lab3/bin/activate && python scripts/smoke_check.py
 """
 
 from __future__ import annotations

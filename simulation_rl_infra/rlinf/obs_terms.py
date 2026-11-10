@@ -20,25 +20,29 @@ def eef_pos(env, body_name: str):
 
     robot = env.scene["robot"]
     index = _body_index(robot, body_name)
+    from simulation_rl_infra.sim_tensors import as_torch
+
     pos_b, _ = subtract_frame_transforms(
-        robot.data.root_pos_w,
-        robot.data.root_quat_w,
-        robot.data.body_pos_w[:, index],
+        as_torch(robot.data.root_pos_w),
+        as_torch(robot.data.root_quat_w),
+        as_torch(robot.data.body_pos_w)[:, index],
     )
     return pos_b
 
 
 def eef_quat(env, body_name: str):
-    """主臂末端相对机器人根坐标系的四元数，wxyz。"""
+    """主臂末端相对机器人根坐标系的四元数，xyzw。"""
     from isaaclab.utils.math import subtract_frame_transforms
 
     robot = env.scene["robot"]
     index = _body_index(robot, body_name)
+    from simulation_rl_infra.sim_tensors import as_torch
+
     _, quat_b = subtract_frame_transforms(
-        robot.data.root_pos_w,
-        robot.data.root_quat_w,
-        robot.data.body_pos_w[:, index],
-        robot.data.body_quat_w[:, index],
+        as_torch(robot.data.root_pos_w),
+        as_torch(robot.data.root_quat_w),
+        as_torch(robot.data.body_pos_w)[:, index],
+        as_torch(robot.data.body_quat_w)[:, index],
     )
     return quat_b
 

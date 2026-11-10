@@ -8,9 +8,15 @@
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
 
-from isaaclab.app import AppLauncher
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from simulation_rl_infra.lab3 import install_lab3_cli
+
+install_lab3_cli()
+
+from isaaclab.app import add_launcher_args, launch_simulation
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--task", default="Isaac-Factory-NutThread-Direct-v0")
@@ -20,13 +26,9 @@ parser.add_argument("--steps", type=int, default=280)
 parser.add_argument("--fps", type=int, default=30)
 parser.add_argument("--seed", type=int, default=0)
 parser.add_argument("--num_envs", type=int, default=1)
-AppLauncher.add_app_launcher_args(parser)
+add_launcher_args(parser)
 args = parser.parse_args()
-if not getattr(args, "enable_cameras", False):
-    args.enable_cameras = True
-
-app_launcher = AppLauncher(args)
-simulation_app = app_launcher.app
+args.enable_cameras = True
 
 import gymnasium as gym
 import imageio.v2 as imageio
@@ -88,10 +90,13 @@ def main() -> None:
     cfg = load_cfg_from_registry(args.task, "env_cfg_entry_point")
     cfg.scene.num_envs = args.num_envs
     cfg.seed = args.seed
-    # 近距特写相机（Direct 环境用 viewer）
-    if hasattr(cfg, "viewer"):
-        cfg.viewer.eye = (0.95, -0.55, 0.75)
-        cfg.viewer.lookat = (0.55, 0.0, 0.12)
+    if hasattr(cfg, "sim"):
+        from isaaclab.visualizers import VisualizerCfg
+
+        cfg.sim.default_visualizer_cfg = VisualizerCfg(
+            eye=(0.95, -0.55, 0.75),
+            lookat=(0.55, 0.0, 0.12),
+        )
 
     env = gym.make(args.task, cfg=cfg, render_mode="rgb_array").unwrapped
     obs, _ = env.reset(seed=args.seed)
@@ -124,7 +129,7 @@ def main() -> None:
         # 回退：用零画布占位并提示
         frames = [np.zeros((480, 640, 3), dtype=np.uint8) for _ in range(12)]
         print("[warn] no frames from render(); wrote placeholder")
-    imageio.mimsave(out_path, frames, fps=args.fps)
+    imageio.mimsave(out_path, frames, fps=args.fps, macro_block_size=1)
     print(f"[ok] {out_path} frames={len(frames)} success_hint={success}")
     env.close()
 
@@ -132,19 +137,12 @@ def main() -> None:
 if __name__ == "__main__":
     import os as _os
 
-    _code = 0
-    try:
-        main()
-    except Exception as _exc:
-        import traceback
+    with launch_simulation(None, args):
+        try:
+            main()
+        except Exception as _exc:
+            import traceback
 
-        traceback.print_exc()
-        print(f"[err] {_exc}")
-        _code = 1
-    if _code != 0:
-        _os._exit(_code)
-    try:
-        simulation_app.close()
-    except Exception:
-        pass
-    _os._exit(0)
+            traceback.print_exc()
+            print(f"[err] {_exc}")
+            _os._exit(1)

@@ -143,13 +143,13 @@ EVAL_BC="$SIMRL_ROOT/outputs/eval_bc_${TASK}_${ROBOT}.json"
 echo "[pipe] play_bc horizon=$HORIZON rollouts=$BC_ROLLOUTS"
 PLAY_BC_ARGS=(
   --task "$GYM" --checkpoint "$CKPT" --num_rollouts "$BC_ROLLOUTS"
-  --horizon "$HORIZON" --headless --out "$EVAL_BC"
+  --horizon "$HORIZON" --out "$EVAL_BC"
 )
 if [[ "$STRICT_BC" == "1" ]]; then
   PLAY_BC_ARGS+=(--strict_success_term)
 fi
 set +e
-"$ISAACLAB_PATH/isaaclab.sh" -p "$SIMRL_ROOT/scripts/play_bc.py" "${PLAY_BC_ARGS[@]}"
+"$SIMRL_PYTHON" "$SIMRL_ROOT/scripts/play_bc.py" "${PLAY_BC_ARGS[@]}"
 PLAY_BC_RC=$?
 set -e
 

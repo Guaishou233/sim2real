@@ -10,6 +10,8 @@ from isaaclab.assets import RigidObject
 from isaaclab.managers import SceneEntityCfg
 from isaaclab.utils.math import combine_frame_transforms
 
+from simulation_rl_infra.sim_tensors import as_torch
+
 if TYPE_CHECKING:
     from isaaclab.envs import ManagerBasedRLEnv
 
@@ -25,7 +27,9 @@ def object_placed_at_goal(
     robot: RigidObject = env.scene[robot_cfg.name]
     object: RigidObject = env.scene[object_cfg.name]
     command = env.command_manager.get_command(command_name)
-    des_pos_w, _ = combine_frame_transforms(robot.data.root_pos_w, robot.data.root_quat_w, command[:, :3])
+    des_pos_w, _ = combine_frame_transforms(
+        as_torch(robot.data.root_pos_w), as_torch(robot.data.root_quat_w), command[:, :3]
+    )
     near = torch.norm(des_pos_w - object.data.root_pos_w, dim=1) < pos_threshold
     height_ok = object.data.root_pos_w[:, 2] < height_max
     return near & height_ok
@@ -120,7 +124,7 @@ def bimanual_box_success(
 ) -> torch.Tensor:
     robot = env.scene["robot"]
     object: RigidObject = env.scene[object_cfg.name]
-    obj = object.data.root_pos_w
+    obj = as_torch(object.data.root_pos_w)
     origin = env.scene.env_origins
     left = _body_pos(robot, left_body)
     right = _body_pos(robot, right_body)
@@ -131,8 +135,9 @@ def bimanual_box_success(
     local = obj - origin
     target_xy = torch.tensor([target_x, target_y], device=obj.device)
     xy_ok = torch.norm(local[:, :2] - target_xy, dim=1) < xy_threshold
-    quat = object.data.root_quat_w
-    x, y = quat[:, 1], quat[:, 2]
+    quat = as_torch(object.data.root_quat_w)
+    # xyzw：绕竖轴的倾斜只看 x、y 分量。
+    x, y = quat[:, 0], quat[:, 1]
     up_z = 1.0 - 2.0 * (x * x + y * y)
     tilt = torch.acos(torch.clamp(up_z, -1.0, 1.0))
     tilt_ok = tilt < max_tilt_rad

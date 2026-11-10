@@ -31,7 +31,7 @@
 ```bash
 python scripts/prepare_piper_dual_urdf.py
 # 在 Isaac Lab 运行时：
-./isaaclab.sh -p /path/to/simulation_rl_infra/scripts/convert_piper_usd.py --headless
+~/.venvs/lab3/bin/python /path/to/simulation_rl_infra/scripts/convert_piper_usd.py
 ```
 
 `assets/robots/piper/config.yaml` 已改为相对路径，可随仓库移动。

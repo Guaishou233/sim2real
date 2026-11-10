@@ -45,6 +45,8 @@ from simulation_rl_infra.assets.objects import (
     ObjectSpec,
     sugar_box_spec_for_arm,
 )
+from simulation_rl_infra.planning.quat_order import wxyz_to_xyzw, xyzw_to_wxyz
+from simulation_rl_infra.sim_tensors import as_torch
 from simulation_rl_infra.planning.ee_ik import (
     _body_index,
     _joint_ids,
@@ -350,7 +352,8 @@ class ScriptedBimanualDemo:
 
     def _ee_pose(self, robot, side: str) -> tuple[torch.Tensor, torch.Tensor]:
         idx = _body_index(robot, self._ee_name(side))
-        return robot.data.body_pos_w[0, idx], robot.data.body_quat_w[0, idx]
+        # 仿真数据是 xyzw 的 ProxyArray，后面的 IK 仍按 wxyz 张量计算。
+        return as_torch(robot.data.body_pos_w)[0, idx], xyzw_to_wxyz(as_torch(robot.data.body_quat_w)[0, idx])
 
     def _jaw_pos(self, robot, side: str) -> torch.Tensor:
         if self._wrist_track:
@@ -361,7 +364,7 @@ class ScriptedBimanualDemo:
             pad = jaw_position(robot, self.robot, side)
             if pad is not None:
                 device = robot.device
-                dtype = robot.data.body_pos_w.dtype
+                dtype = as_torch(robot.data.body_pos_w).dtype
                 return torch.as_tensor(pad, device=device, dtype=dtype)
         pts = []
         for name in self._finger_names[side]:
@@ -391,7 +394,11 @@ class ScriptedBimanualDemo:
         # Isaac Lab 的 DeformableObjectData 也暴露 root_pos_w（节点均值），
         # 不能用 "没有 root_pos_w" 判断；以可写节点为准。
         obj = self._get_object()
-        return obj is not None and hasattr(obj, "write_nodal_pos_to_sim") and hasattr(obj.data, "nodal_pos_w")
+        return (
+            obj is not None
+            and hasattr(obj, "write_nodal_pos_to_sim_index")
+            and hasattr(obj.data, "nodal_pos_w")
+        )
 
     def _object_pos(self) -> torch.Tensor | None:
         obj = self._get_object()
@@ -411,14 +418,14 @@ class ScriptedBimanualDemo:
         device = pos.device if pos is not None else self.env.device
         dtype = pos.dtype if pos is not None else torch.float32
         if obj is not None and hasattr(obj.data, "root_quat_w"):
-            return obj.data.root_quat_w[0]
+            return xyzw_to_wxyz(as_torch(obj.data.root_quat_w)[0])
         return torch.tensor([1.0, 0.0, 0.0, 0.0], device=device, dtype=dtype)
 
     def _capture_bolt(self) -> None:
         try:
             bolt = self.env.scene["bolt"]
             self._bolt_pos = bolt.data.root_pos_w[0].detach().clone()
-            self._bolt_quat = bolt.data.root_quat_w[0].detach().clone()
+            self._bolt_quat = xyzw_to_wxyz(as_torch(bolt.data.root_quat_w)[0]).detach().clone()
         except Exception:
             self._bolt_pos = None
             self._bolt_quat = None
@@ -499,25 +506,21 @@ class ScriptedBimanualDemo:
     def _write_root(self, asset, pos: torch.Tensor, quat: torch.Tensor, lin_vel: torch.Tensor | None = None) -> None:
         if asset is None:
             return
-        pose = torch.cat([pos.reshape(3), quat.reshape(4)]).view(1, 7)
+        pose = torch.cat([pos.reshape(3), wxyz_to_xyzw(quat.reshape(4))]).view(1, 7)
         vel = torch.zeros(1, 6, device=pos.device, dtype=pos.dtype)
         if lin_vel is not None:
             vel[0, :3] = lin_vel
-        if hasattr(asset, "write_root_pose_to_sim"):
-            asset.write_root_pose_to_sim(pose)
-            if hasattr(asset, "write_root_velocity_to_sim"):
-                asset.write_root_velocity_to_sim(vel)
-        elif hasattr(asset, "write_root_state_to_sim"):
-            asset.write_root_state_to_sim(torch.cat([pose, vel], dim=-1))
+        asset.write_root_pose_to_sim_index(root_pose=pose)
+        asset.write_root_velocity_to_sim_index(root_velocity=vel)
         self._wrote = True
 
     def _restore_frozen(self) -> None:
         """仅供 soft_lift / deformable：合爪前把袋节点拉回冻结快照，避免被顶飞。"""
         if self._deformable and self._frozen_nodes is not None:
             obj = self._get_object()
-            obj.write_nodal_pos_to_sim(self._frozen_nodes.clone())
-            if hasattr(obj, "write_nodal_velocity_to_sim"):
-                obj.write_nodal_velocity_to_sim(torch.zeros_like(self._frozen_nodes))
+            obj.write_nodal_pos_to_sim_index(self._frozen_nodes.clone())
+            if hasattr(obj, "write_nodal_velocity_to_sim_index"):
+                obj.write_nodal_velocity_to_sim_index(torch.zeros_like(self._frozen_nodes))
             self._wrote = True
             return
         if self._frozen_pos is None:
@@ -644,7 +647,7 @@ class ScriptedBimanualDemo:
             import omni.usd
 
             stage = omni.usd.get_context().get_stage()
-            paths = list(getattr(obj.root_physx_view, "prim_paths", []) or [])
+            paths = list(getattr(obj.root_view, "prim_paths", []) or [])
             if not paths and hasattr(obj, "cfg"):
                 paths = [str(obj.cfg.prim_path).replace("{ENV_REGEX_NS}", ".*")]
             n = 0
@@ -1624,7 +1627,7 @@ class ScriptedBimanualDemo:
         seat 停在螺栓顶端。press 先把指尖和螺母套上螺杆，再转关节 6，
         同时让指尖带着螺母沿螺纹下降。
         """
-        dtype = robot.data.joint_pos.dtype
+        dtype = as_torch(robot.data.joint_pos).dtype
         device = robot.device
         pressing = self.phase in ("press", "done")
         base_name = "seat" if pressing else (self.phase if self.phase in _PIPER_NUT_ARM else "done")
@@ -1706,7 +1709,7 @@ class ScriptedBimanualDemo:
 
     def _servo_openarm_nut(self, robot) -> None:
         """右臂沿关节路点走。到位后才慢慢修指腹，避免边走边积分把手臂晃起来。"""
-        dtype = robot.data.joint_pos.dtype
+        dtype = as_torch(robot.data.joint_pos).dtype
         device = robot.device
         side = "right"
         pressing = self.phase in ("press", "done")
@@ -2139,14 +2142,14 @@ class ScriptedBimanualDemo:
         nodes[0] = nodes[0] + step
         floor = float(self.env.scene.env_origins[0, 2]) + 0.18 + 0.002
         nodes[0, :, 2] = torch.clamp(nodes[0, :, 2], min=floor)
-        obj.write_nodal_pos_to_sim(nodes)
-        if hasattr(obj, "write_nodal_velocity_to_sim"):
+        obj.write_nodal_pos_to_sim_index(nodes)
+        if hasattr(obj, "write_nodal_velocity_to_sim_index"):
             dt = float(getattr(self.env, "step_dt", 1.0 / 30.0))
             vel = torch.zeros_like(nodes)
             if dt > 1e-6:
                 v = (step / dt).clamp(-0.55, 0.55)
                 vel[0] = v.unsqueeze(0).expand_as(nodes[0])
-            obj.write_nodal_velocity_to_sim(vel)
+            obj.write_nodal_velocity_to_sim_index(vel)
         self._follow_prev = desired.detach().clone()
         self._wrote = True
 

@@ -4,11 +4,17 @@
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
 
-from isaaclab.app import AppLauncher
-
 _REPO_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(_REPO_ROOT))
+from simulation_rl_infra.lab3 import install_lab3_cli
+
+install_lab3_cli()
+
+from isaaclab.app import add_launcher_args, launch_simulation
+
 parser = argparse.ArgumentParser()
 parser.add_argument("--task", required=True)
 parser.add_argument("--robot", required=True, choices=["openarm", "piper"])
@@ -56,13 +62,10 @@ parser.add_argument(
     help="成功轨写入 outputs/demos（默认开）",
 )
 parser.add_argument("--demo_dir", type=str, default=str(_REPO_ROOT / "outputs" / "demos"))
-AppLauncher.add_app_launcher_args(parser)
+add_launcher_args(parser)
 args = parser.parse_args()
-if not getattr(args, "enable_cameras", False) and "--enable_cameras" in __import__("sys").argv:
-    args.enable_cameras = True
-
-app_launcher = AppLauncher(args)
-simulation_app = app_launcher.app
+# 本脚本只做录像。Lab 3 没有 --enable_cameras，渲染开关写在启动参数上。
+args.enable_cameras = True
 
 import gymnasium as gym
 import imageio.v2 as imageio
@@ -245,7 +248,7 @@ def main() -> None:
     if not frames:
         frames = [np.zeros((360, 640, 3), dtype=np.uint8) for _ in range(12)]
         print("[warn] no camera frames; wrote placeholder")
-    imageio.mimsave(out_path, frames, fps=args.fps)
+    imageio.mimsave(out_path, frames, fps=args.fps, macro_block_size=1)
     if result is not None:
         print(
             f"[ok] {out_path} frames={len(frames)} success={result.success} "
@@ -303,18 +306,14 @@ def main() -> None:
 if __name__ == "__main__":
     import os as _os
 
-    _code = 0
-    try:
-        main()
-    except Exception as _exc:
-        print(f"[err] {_exc}")
-        _code = 1
-    # 切勿在失败路径调用 simulation_app.close()：Kit 内可能 os._exit(0) 掩盖红灯
-    if _code != 0:
-        print(f"[exit] non-zero={_code}", flush=True)
-        _os._exit(_code)
-    try:
-        simulation_app.close()
-    except Exception:
-        pass
-    _os._exit(0)
+    with launch_simulation(None, args):
+        try:
+            main()
+        except Exception as _exc:
+            import traceback
+
+            traceback.print_exc()
+            print(f"[err] {_exc}")
+            print("[exit] non-zero=1", flush=True)
+            # Kit 的 close() 可能 os._exit(0)，失败时先带着退出码离开进程。
+            _os._exit(1)

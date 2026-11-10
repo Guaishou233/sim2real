@@ -1,22 +1,26 @@
 #!/usr/bin/env python3
-"""按 config.yaml 重导 Piper dual USD（instanceable + convex_hull）。需 Isaac Sim。
+"""按 config.yaml 重导 Piper dual USD。需 Isaac Sim / Lab 3。
 
 用法：
-  ./isaaclab.sh -p simulation_rl_infra/scripts/convert_piper_usd.py --headless
+  ~/.venvs/lab3/bin/python scripts/convert_piper_usd.py
 """
 
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
 
-from isaaclab.app import AppLauncher
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from simulation_rl_infra.lab3 import install_lab3_cli
+
+install_lab3_cli()
+
+from isaaclab.app import add_launcher_args, launch_simulation
 
 parser = argparse.ArgumentParser(description="Re-convert Piper dual URDF → USD")
-AppLauncher.add_app_launcher_args(parser)
+add_launcher_args(parser)
 args = parser.parse_args()
-app_launcher = AppLauncher(args)
-simulation_app = app_launcher.app
 
 from isaaclab.sim.converters import UrdfConverter, UrdfConverterCfg
 
@@ -32,16 +36,14 @@ def main() -> int:
     cfg = UrdfConverterCfg(
         asset_path=str(URDF),
         usd_dir=str(USD_DIR),
-        usd_file_name="piper_dual.usd",
         force_usd_conversion=True,
-        make_instanceable=True,
         fix_base=True,
         joint_drive=UrdfConverterCfg.JointDriveCfg(
             drive_type="force",
             target_type="position",
             gains=UrdfConverterCfg.JointDriveCfg.PDGainsCfg(stiffness=100.0, damping=1.0),
         ),
-        collider_type="convex_hull",
+        collision_type="Convex Hull",
         self_collision=False,
         merge_fixed_joints=False,
     )
@@ -51,7 +53,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    try:
+    with launch_simulation(None, args):
         raise SystemExit(main())
-    finally:
-        simulation_app.close()

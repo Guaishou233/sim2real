@@ -36,7 +36,14 @@ def isaaclab_path() -> Path | None:
     env = os.environ.get("ISAACLAB_PATH")
     if env:
         return Path(env).expanduser().resolve()
-    parent = repo_root().parent
-    if (parent / "isaaclab.sh").is_file():
-        return parent
+    root = repo_root()
+    candidates = (
+        root / "third_party" / "IsaacLab",
+        root.parent / "platform" / "IsaacLab",
+        root.parent / "IsaacLab",
+        root.parent,
+    )
+    for path in candidates:
+        if (path / "source" / "isaaclab").is_dir():
+            return path.resolve()
     return None

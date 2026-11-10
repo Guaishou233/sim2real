@@ -9,6 +9,9 @@ import math
 
 import torch
 
+from simulation_rl_infra.planning.quat_order import xyzw_to_wxyz
+from simulation_rl_infra.sim_tensors import as_torch
+
 
 def _body_index(robot, substr: str) -> int:
     if substr in robot.body_names:
@@ -342,19 +345,28 @@ def point_jacobian_6d(jac_ee: torch.Tensor, r_w: torch.Tensor) -> torch.Tensor:
     return out
 
 
+def _jacobian_torch(jac_all) -> torch.Tensor:
+    """Lab 3 的 Jacobian 是 Warp 数组。列表下标会在 ``start < 0`` 处把 list 和 int 比较。"""
+    if isinstance(jac_all, torch.Tensor):
+        return jac_all
+    import warp as wp
+
+    if isinstance(jac_all, wp.array):
+        return wp.to_torch(jac_all)
+    return as_torch(jac_all)
+
+
 def extract_ee_jacobian_6d(robot, ee_idx: int, j_ids: list[int], jac_idx: int | None = None) -> torch.Tensor:
     """取出 6×n 几何雅可比（线速度 + 角速度，世界系）。"""
-    jac_all = robot.root_physx_view.get_jacobians()
+    jac_all = _jacobian_torch(robot.root_view.get_jacobians())
     if jac_idx is None:
         jac_idx = _jacobi_body_idx(robot, ee_idx)
-    if getattr(robot, "is_fixed_base", True):
-        jac = jac_all[0, jac_idx, 0:6, :][:, j_ids]
-    else:
-        cols = [i + 6 for i in j_ids]
-        jac = jac_all[0, jac_idx, 0:6, :][:, cols]
+    cols = j_ids if getattr(robot, "is_fixed_base", True) else [i + 6 for i in j_ids]
+    col_index = torch.tensor(cols, device=jac_all.device, dtype=torch.long)
+    jac = jac_all[0, jac_idx, :, col_index]
     if float(jac.norm()) < 1e-4:
         for bi in range(jac_all.shape[1]):
-            cand = jac_all[0, bi, 0:6, :][:, j_ids]
+            cand = jac_all[0, bi, :, col_index]
             if float(cand.norm()) > 0.2:
                 return cand
     return jac
@@ -382,8 +394,8 @@ def drive_ee_pose(
     ee_idx = _body_index(robot, ee_body_substr)
     j_ids = _joint_ids(robot, arm_joint_names)
     device = robot.device
-    ee_pos = robot.data.body_pos_w[0, ee_idx]
-    ee_quat = robot.data.body_quat_w[0, ee_idx]
+    ee_pos = as_torch(robot.data.body_pos_w)[0, ee_idx]
+    ee_quat = xyzw_to_wxyz(as_torch(robot.data.body_quat_w)[0, ee_idx])
     pos_err = float(torch.norm(target_pos_w.to(device) - ee_pos))
     rot_err = float(torch.norm(quat_error_axis_angle(ee_quat, target_quat_w.to(device))))
     if pos_err < 1e-4 and rot_err < 1e-3:
@@ -403,12 +415,12 @@ def drive_ee_pose(
         dq = torch.clamp(dls_dq(jac, err6, damping), -max_dq, max_dq)
     except Exception:
         q = robot.data.joint_pos[0, j_ids]
-        robot.set_joint_position_target(q.unsqueeze(0), joint_ids=j_ids)
+        robot.actuators.target_command.set_position_index(value=q.unsqueeze(0), joint_ids=j_ids)
         return pos_err, rot_err
     q = robot.data.joint_pos[0, j_ids] + dq
     if hasattr(robot.data, "soft_joint_pos_limits"):
         lo = robot.data.soft_joint_pos_limits[0, j_ids, 0]
         hi = robot.data.soft_joint_pos_limits[0, j_ids, 1]
         q = torch.clamp(q, lo, hi)
-    robot.set_joint_position_target(q.unsqueeze(0), joint_ids=j_ids)
+    robot.actuators.target_command.set_position_index(value=q.unsqueeze(0), joint_ids=j_ids)
     return pos_err, rot_err

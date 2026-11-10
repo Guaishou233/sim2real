@@ -46,7 +46,7 @@ class NutThreadMigrationSpec:
 
 def make_forge_nut_thread_cfg():
     """返回可被 Direct 环境使用的 FORGE NutThread 配置（需 Isaac 环境）。"""
-    from isaaclab_tasks.direct.forge.forge_env_cfg import ForgeTaskNutThreadCfg
+    from isaaclab_tasks.contrib.forge.forge_env_cfg import ForgeTaskNutThreadCfg
 
     return ForgeTaskNutThreadCfg()
 

@@ -26,24 +26,52 @@
 
 ## 安装
 
+克隆仓库后，在仓库根执行一键脚本。它会安装 [uv](https://docs.astral.sh/uv/)（若本机还没有）、准备 Isaac Lab `v3.0.0` 源码、创建 Python 3.12 的 uv 环境 `~/.venvs/lab3`，并一次装上本仓库要用的依赖：Isaac Sim 6.2、录像（moviepy）、Robomimic、RLinf、软体四面体网格（pytetwild）和 pytest。本仓库以可编辑方式装进去。RLinf 源码会复用仓库旁边已有的 `RLinf`，否则克隆到 `third_party/RLinf`，再以不改写 torch / hydra 的方式装进同一环境。
+
 ```bash
-# 在仓库根执行
+./scripts/setup_lab3.sh
+```
+
+已有 Isaac Lab 源码时直接复用，也可显式指定：
+
+```bash
+ISAACLAB_PATH=/path/to/IsaacLab ./scripts/setup_lab3.sh
+```
+
+找不到 Isaac Lab 源码时，脚本会把 `https://github.com/isaac-sim/IsaacLab.git` 的 `v3.0.0` 克隆到 `third_party/IsaacLab`（该目录已加入 `.gitignore`）。环境里已经能导入 Isaac Sim、Robomimic、Ray 和 pytetwild 时，再次运行只补本仓库、RLinf 和还缺的录像包；要按 `uv.lock` 重装依赖加 `--force`。
+
+首次运行需要网络。Isaac Sim 轮子体积大，请预留几十 GB 磁盘。系统要求：Ubuntu 22.04+（glibc ≥ 2.35）、NVIDIA 驱动 `580.65.06` 或更新。建议先安装编译依赖：
+
+```bash
+sudo apt install git git-lfs build-essential cmake
+```
+
+日常进入环境：
+
+```bash
+source ~/.venvs/lab3/bin/activate
+source scripts/env_paths.sh
+# SIMRL_ROOT、ISAACLAB_PATH、SIMRL_PYTHON、PYTHONPATH
+# 无界面第一次启动 Isaac Sim：
+export OMNI_KIT_ACCEPT_EULA=yes
+```
+
+`ISAACLAB_PATH` 按以下顺序探测：`third_party/IsaacLab`、仓库上一级的 `platform/IsaacLab`、仓库上一级的 `IsaacLab`、以及本仓库就放在 Isaac Lab 根目录里的情况。解释器优先用已经激活的虚拟环境，否则用 `~/.venvs/lab3`（`LAB3_VENV` 可改这个路径）。
+
+环境已经建好、只想把本仓库装进当前解释器时：
+
+```bash
 ./scripts/install.sh
-# 或
-pip install -e .
 ```
 
-设置 Isaac Lab 根路径（独立检出时必填）：
-
-```bash
-export SIMRL_ROOT=$PWD
-export ISAACLAB_PATH=/path/to/IsaacLab   # 若嵌在 IsaacLab/simulation_rl_infra 可省略
-```
+OpenArm、Factory、YCB、KLT 仍从 Nucleus 解析，见 [`docs/STANDALONE.md`](docs/STANDALONE.md)、[`docs/ASSET_MANIFEST.md`](docs/ASSET_MANIFEST.md)。
 
 ## 快速验证
 
 ```bash
-python scripts/smoke_check.py
+source ~/.venvs/lab3/bin/activate
+source scripts/env_paths.sh
+"$SIMRL_PYTHON" scripts/smoke_check.py
 python scripts/eval_task.py --task pick_place --episodes 10
 python scripts/eval_task.py --task pick_place --mode physics
 ```
@@ -51,18 +79,19 @@ python scripts/eval_task.py --task pick_place --mode physics
 ## 仿真 Rollout / 完成态视频
 
 ```bash
-conda activate env_isaaclab
-export PYTHONPATH=$SIMRL_ROOT:$ISAACLAB_PATH/source/isaaclab:$ISAACLAB_PATH/source/isaaclab_tasks:$ISAACLAB_PATH/source/isaaclab_assets:$ISAACLAB_PATH/source/isaaclab_rl:$PYTHONPATH
+source ~/.venvs/lab3/bin/activate
+source scripts/env_paths.sh
 
 # 单条：脚本策略完成任务并录制（默认 1440×840 @ 30fps，物理门禁硬失败）
-"$ISAACLAB_PATH/isaaclab.sh" -p "$SIMRL_ROOT/scripts/record_one_video.py" \
+# Lab 3 不传 --viz 就是无界面；录像脚本自己打开相机渲染。
+"$SIMRL_PYTHON" "$SIMRL_ROOT/scripts/record_one_video.py" \
   --task pick_place --robot piper --policy scripted \
-  --headless --enable_cameras --require_physics --save_trajectory
+  --require_physics --save_trajectory
 
 # 核对 _WS_* 裁剪盒，并显示物体/目标/末端坐标轴；不传 --workspace_guide 则两者都不画
-"$ISAACLAB_PATH/isaaclab.sh" -p "$SIMRL_ROOT/scripts/record_one_video.py" \
+"$SIMRL_PYTHON" "$SIMRL_ROOT/scripts/record_one_video.py" \
   --task pick_place --robot piper --policy scripted \
-  --headless --enable_cameras --workspace_guide --steps 80
+  --workspace_guide --steps 80
 # 只要裁剪盒、不要坐标轴：再加 --no_pose_guide
 # 仅线框（无填充）：再加 --no-workspace_guide_fill
 
@@ -80,7 +109,7 @@ bash scripts/record_all_videos.sh
 ## 采集 → 训练
 
 ```bash
-"$ISAACLAB_PATH/isaaclab.sh" -p "$SIMRL_ROOT/scripts/teleop_demo.py" \
+"$SIMRL_PYTHON" "$SIMRL_ROOT/scripts/teleop_demo.py" \
   --task pick_place --robot openarm --steps 400
 ```
 

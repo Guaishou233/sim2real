@@ -162,25 +162,16 @@ export SIMRL_RLINF_CONFIG="$SIMRL_ROOT/simulation_rl_infra/rlinf/configs"
 export EMBODIED_PATH="${EMBODIED_PATH:-$RLINF_DIR/examples/embodiment}"
 export RLINF_EXT_MODULE=simulation_rl_infra.rlinf.extension
 
-if [[ -z "${ISAACLAB_PATH:-}" ]]; then
-  if [[ -x "$SIMRL_ROOT/../IsaacLab/isaaclab.sh" ]]; then
-    ISAACLAB_PATH="$(cd "$SIMRL_ROOT/../IsaacLab" && pwd)"
-  elif [[ -x "$SIMRL_ROOT/../isaaclab.sh" ]]; then
-    ISAACLAB_PATH="$(cd "$SIMRL_ROOT/.." && pwd)"
-  fi
-fi
-
-PY_PATH="$SIMRL_ROOT:$RLINF_DIR"
-if [[ -n "${ISAACLAB_PATH:-}" ]]; then
-  PY_PATH="$PY_PATH:$ISAACLAB_PATH/source/isaaclab:$ISAACLAB_PATH/source/isaaclab_tasks:$ISAACLAB_PATH/source/isaaclab_assets:$ISAACLAB_PATH/source/isaaclab_rl"
-fi
-export PYTHONPATH="$PY_PATH${PYTHONPATH:+:$PYTHONPATH}"
-export ISAACLAB_PATH="${ISAACLAB_PATH:-}"
+# shellcheck disable=SC1091
+source "$SIMRL_ROOT/scripts/lab3_env.sh"
+export PYTHONPATH="$SIMRL_ROOT:$RLINF_DIR${PYTHONPATH:+:$PYTHONPATH}"
 export OMNI_KIT_ACCEPT_EULA="${OMNI_KIT_ACCEPT_EULA:-YES}"
 
 # 选用已经装上这份 Isaac Lab，并且带 isaacsim 的解释器。
 # RLinf 自带的 .venv 只有算法依赖，没有这套仿真器。
 python_for_isaaclab() {
+  local picked
+  picked="$(simrl_python_for_isaaclab "${1:-}")" && { echo "$picked"; return 0; }
   local root="$1"
   [[ -n "$root" ]] || return 1
   local env site finder
@@ -299,8 +290,8 @@ fi
 if [[ "$DRY" == "1" && -x "$RLINF_DIR/.venv/bin/python" ]]; then
   exec "$RLINF_DIR/.venv/bin/python" "${LAUNCH[@]}"
 fi
-if [[ -n "${ISAACLAB_PATH:-}" && -x "$ISAACLAB_PATH/isaaclab.sh" ]]; then
-  exec "$ISAACLAB_PATH/isaaclab.sh" -p "${LAUNCH[@]}"
+if [[ -n "${SIMRL_PYTHON:-}" && -x "$SIMRL_PYTHON" ]]; then
+  exec "$SIMRL_PYTHON" "${LAUNCH[@]}"
 fi
 echo "没有找到带这份 Isaac Lab 和 isaacsim 的 Python。" >&2
 echo "Isaac Lab: ${ISAACLAB_PATH:-未设置}" >&2

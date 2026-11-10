@@ -1,3 +1,5 @@
+# 已停用。运行时改为 uv 环境 ~/.venvs/lab3（Isaac Lab 3 / Python 3.12）。
+# 一键创建：./scripts/setup_lab3.sh
 name: py311
 channels:
   - defaults

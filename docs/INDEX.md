@@ -3,6 +3,7 @@
 | 路径 | 说明 |
 | --- | --- |
 | [`../README.md`](../README.md) | 安装、录制、RL / RLinf 入口 |
+| [`../scripts/setup_lab3.sh`](../scripts/setup_lab3.sh) | 一键创建 Isaac Lab 3 的 uv 环境 `~/.venvs/lab3` |
 | [`一期方案_V1.0.md`](一期方案_V1.0.md) | 《强化学习及后训练仿真基建一期方案 V1.0》全文 |
 | [`三期建设计划与目标_V0.5.md`](三期建设计划与目标_V0.5.md) | 《强化学习及后训练仿真基建 — 三期建设计划与目标 V0.5》全文 |
 | [`STANDALONE.md`](STANDALONE.md) | 独立仓库目录约定与环境变量 |

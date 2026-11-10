@@ -6,13 +6,10 @@
 set -euo pipefail
 
 SIMRL_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-if [[ -z "${ISAACLAB_PATH:-}" ]]; then
-  if [[ -x "$SIMRL_ROOT/../isaaclab.sh" ]]; then
-    ISAACLAB_PATH="$(cd "$SIMRL_ROOT/.." && pwd)"
-  fi
-fi
-if [[ -z "${ISAACLAB_PATH:-}" || ! -x "$ISAACLAB_PATH/isaaclab.sh" ]]; then
-  echo "未找到 Isaac Lab。请设置 ISAACLAB_PATH。" >&2
+# shellcheck disable=SC1091
+source "$SIMRL_ROOT/scripts/lab3_env.sh"
+if [[ -z "${ISAACLAB_PATH:-}" || ! -x "${SIMRL_PYTHON:-}" ]]; then
+  echo "未找到 Isaac Lab 3 或 lab3 Python。请设置 ISAACLAB_PATH / SIMRL_PYTHON。" >&2
   exit 1
 fi
 
@@ -48,8 +45,7 @@ fi
 
 export TERM="${TERM:-xterm-256color}"
 if [[ "$TERM" == "dumb" ]]; then export TERM=xterm-256color; fi
-export SIMRL_ROOT ISAACLAB_PATH
-export PYTHONPATH="$SIMRL_ROOT:$ISAACLAB_PATH/source/isaaclab:$ISAACLAB_PATH/source/isaaclab_tasks:$ISAACLAB_PATH/source/isaaclab_assets:$ISAACLAB_PATH/source/isaaclab_rl${PYTHONPATH:+:$PYTHONPATH}"
+export SIMRL_ROOT ISAACLAB_PATH SIMRL_PYTHON
 export SIMRL_REGISTER_TASKS=1
 
 # Lab train.py 在 import 后才读 gym；通过包装脚本先注册本仓任务
@@ -63,13 +59,13 @@ LOG_ROOT="$SIMRL_ROOT/logs/robomimic/${TASK}_${ROBOT}"
 mkdir -p "$LOG_ROOT"
 START_TS="$(date +%s)"
 set +e
-"$ISAACLAB_PATH/isaaclab.sh" -p "$SIMRL_ROOT/scripts/launch_robomimic_train.py" \
+"$SIMRL_PYTHON" "$SIMRL_ROOT/scripts/launch_robomimic_train.py" \
   --task "$GYM_ID" --algo bc --dataset "$DATASET" \
   --log_dir "robomimic/${TASK}_${ROBOT}" \
   "${EPOCH_ARGS[@]}" "$@"
 BC_RC=$?
 set -e
-# isaaclab.sh 偶发对 Python 异常仍返回 0；用新 ckpt mtime 再门禁
+# 训练进程偶发对 Python 异常仍返回 0；用新 ckpt mtime 再门禁
 NEW_CKPT="$(find "$LOG_ROOT" -name '*.pth' -newermt "@${START_TS}" 2>/dev/null | head -1 || true)"
 if [[ -z "$NEW_CKPT" ]]; then
   echo "[train_bc] 未产生新的 .pth（start=$START_TS rc=$BC_RC）。检查 overwrite 提示或训练崩溃。" >&2

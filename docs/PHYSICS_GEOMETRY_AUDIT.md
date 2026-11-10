@@ -43,7 +43,7 @@ python simulation_rl_infra/scripts/eval_task.py --task pick_place --mode physics
 ```bash
 python simulation_rl_infra/scripts/record_one_video.py \
   --task pick_place --robot openarm --policy scripted \
-  --headless --enable_cameras --require_physics
+  --require_physics
 ```
 
 ## 对照 juyue 参考视频的流程（逐帧）

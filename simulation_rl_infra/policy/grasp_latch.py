@@ -14,6 +14,9 @@ from typing import Any
 
 import numpy as np
 
+from simulation_rl_infra.planning.quat_order import xyzw_to_wxyz
+from simulation_rl_infra.sim_tensors import as_torch
+
 _FINGERS = {
     "openarm": {
         "left": ("openarm_left_left_finger", "openarm_left_right_finger", "openarm_left_hand"),
@@ -160,7 +163,7 @@ def finger_gap(robot: Any, robot_name: str, side: str):
     base = 0.5 * (pts[0] + pts[1])
     if robot_name != "openarm" or spec[2] not in names:
         return base, base.copy()
-    quat = _vec(robot.data.body_quat_w[0, names.index(spec[2])])
+    quat = _vec(xyzw_to_wxyz(as_torch(robot.data.body_quat_w)[0, names.index(spec[2])]))
     pad = base + _hand_forward(quat) * OPENARM_PAD_OFFSET
     return base, pad
 

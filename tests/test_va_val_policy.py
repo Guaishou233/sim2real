@@ -15,6 +15,13 @@ from simulation_rl_infra.rlinf.models.policy import ChunkVisionPolicy, build_pol
 from simulation_rl_infra.rlinf.tasks.base import SimRLInfraIsaaclabTaskEnv
 
 
+def test_xyzw_identity_is_zero_axis_angle() -> None:
+    from simulation_rl_infra.rlinf.utils import quat_xyzw_to_axis_angle
+
+    axis_angle = quat_xyzw_to_axis_angle(torch.tensor([[0.0, 0.0, 0.0, 1.0]]))
+    assert torch.allclose(axis_angle, torch.zeros(1, 3), atol=1e-5)
+
+
 def test_control_spec_and_expand() -> None:
     pick = control_spec("SimRL-Infra-PickPlace-OpenArm-v0")
     assert pick.active_side == "right"
@@ -47,7 +54,7 @@ def test_wrap_obs_matches_rlinf_keys() -> None:
             "front_camera": torch.zeros(2, 4, 5, 3),
             "wrist_camera": torch.ones(2, 4, 5, 3),
             "eef_pos": torch.tensor([[0.1, 0.2, 0.3], [0.0, 0.0, 0.0]]),
-            "eef_quat": torch.tensor([[1.0, 0.0, 0.0, 0.0], [1.0, 0.0, 0.0, 0.0]]),
+            "eef_quat": torch.tensor([[0.0, 0.0, 0.0, 1.0], [0.0, 0.0, 0.0, 1.0]]),
             "gripper_pos": torch.zeros(2, 2),
         }
     }
@@ -148,7 +155,7 @@ def test_cameras_off_keeps_states_only() -> None:
     obs = {
         "policy": {
             "eef_pos": torch.zeros(1, 3),
-            "eef_quat": torch.tensor([[1.0, 0.0, 0.0, 0.0]]),
+            "eef_quat": torch.tensor([[0.0, 0.0, 0.0, 1.0]]),
             "gripper_pos": torch.zeros(1, 1),
         }
     }

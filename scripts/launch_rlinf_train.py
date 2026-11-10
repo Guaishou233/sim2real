@@ -9,6 +9,34 @@ import sys
 from pathlib import Path
 
 
+def _relax_hydra_version_base() -> None:
+    """Hydra 1.4 不再接受 1.2 及更早的 version_base，RLinf 仍传入 1.1。"""
+    import hydra.version as hydra_version
+
+    minimum = getattr(hydra_version, "_MIN_SUPPORTED_VERSION_BASE", None)
+    parse = getattr(hydra_version, "_parse_version", None)
+    current = getattr(hydra_version, "_get_version", None)
+    original = getattr(hydra_version, "setbase", None)
+    if minimum is None or parse is None or current is None or original is None:
+        return
+    if getattr(original, "_simrl_relaxed", False):
+        return
+    floor = parse(minimum)
+    unspecified = getattr(hydra_version, "_UNSPECIFIED_", None)
+
+    def setbase(ver):
+        if ver is not None and ver is not unspecified:
+            try:
+                if parse(current(str(ver))) < floor:
+                    ver = None
+            except (TypeError, ValueError):
+                ver = None
+        return original(ver)
+
+    setbase._simrl_relaxed = True  # type: ignore[attr-defined]
+    hydra_version.setbase = setbase
+
+
 def _split_hydra_args(argv: list[str]) -> tuple[Path, str, list[str]]:
     config_path = None
     config_name = None
@@ -53,8 +81,9 @@ def dry_run(argv: list[str]) -> None:
     from simulation_rl_infra.rlinf.models.policy import exercise_ppo
 
     config_path, config_name, overrides = _split_hydra_args(argv)
+    _relax_hydra_version_base()
     GlobalHydra.instance().clear()
-    with initialize_config_dir(config_dir=str(config_path), version_base="1.1"):
+    with initialize_config_dir(config_dir=str(config_path)):
         cfg = compose(config_name=config_name, overrides=overrides)
     model_type = str(cfg.actor.model.model_type)
     if SupportedModel(model_type) not in EMBODIED_MODEL:
@@ -96,6 +125,7 @@ def main() -> None:
     sys.path.insert(0, str(rlinf))
     os.environ.setdefault("RLINF_EXT_MODULE", "simulation_rl_infra.rlinf.extension")
 
+    _relax_hydra_version_base()
     from simulation_rl_infra.rlinf.extension import register
 
     registered = register()

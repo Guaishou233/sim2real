@@ -55,9 +55,9 @@ if [[ "$SKIP_SOFT_SMOKE" != "1" ]]; then
   echo "######## soft_lift smoke record_one_video ########"
   for robot in openarm piper; do
     set +e
-    "$ISAACLAB_PATH/isaaclab.sh" -p "$SIMRL_ROOT/scripts/record_one_video.py" \
+    "$SIMRL_PYTHON" "$SIMRL_ROOT/scripts/record_one_video.py" \
       --task soft_lift --robot "$robot" --policy scripted \
-      --headless --enable_cameras --require_physics \
+      --require_physics \
       >"$SIMRL_ROOT/outputs/smoke_soft_lift_${robot}.log" 2>&1
     rc=$?
     set -e

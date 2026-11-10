@@ -4,9 +4,15 @@
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
 
-from isaaclab.app import AppLauncher
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from simulation_rl_infra.lab3 import install_lab3_cli
+
+install_lab3_cli()
+
+from isaaclab.app import add_launcher_args, launch_simulation
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--out_dir", type=str, default="simulation_rl_infra/outputs/videos")
@@ -19,14 +25,9 @@ parser.add_argument(
     default="",
     help="可选：task:robot，如 pick_place:piper；逗号分隔多个",
 )
-AppLauncher.add_app_launcher_args(parser)
+add_launcher_args(parser)
 args = parser.parse_args()
-# 视频需要相机
-if not getattr(args, "enable_cameras", False):
-    args.enable_cameras = True
-
-app_launcher = AppLauncher(args)
-simulation_app = app_launcher.app
+args.enable_cameras = True
 
 import gymnasium as gym
 import imageio.v2 as imageio
@@ -65,7 +66,7 @@ def _attach_front_camera(cfg) -> None:
             ),
             offset=CameraCfg.OffsetCfg(
                 pos=(1.2, 0.5, 0.7),
-                rot=(0.35355, -0.61237, -0.61237, 0.35355),
+                rot=(-0.61237, -0.61237, 0.35355, 0.35355),
                 convention="ros",
             ),
         )
@@ -141,7 +142,7 @@ def record_one(task: str, robot: str, out_dir: Path) -> Path:
         # 写占位黑帧，避免中断整批
         frames = [np.zeros((256, 384, 3), dtype=np.uint8) for _ in range(max(10, args.steps // 4))]
         print(f"[warn] no frames for {task}/{robot}, wrote placeholder")
-    imageio.mimsave(out_path, frames, fps=args.fps)
+    imageio.mimsave(out_path, frames, fps=args.fps, macro_block_size=1)
     print(f"[ok] {out_path} ({len(frames)} frames)")
     return out_path
 
@@ -158,7 +159,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    try:
+    with launch_simulation(None, args):
         main()
-    finally:
-        simulation_app.close()

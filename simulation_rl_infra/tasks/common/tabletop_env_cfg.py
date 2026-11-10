@@ -16,7 +16,8 @@ from isaaclab.managers import SceneEntityCfg
 from isaaclab.managers import TerminationTermCfg as DoneTerm
 from isaaclab.scene import InteractiveSceneCfg
 from isaaclab.utils import configclass
-from isaaclab.utils.noise import AdditiveUniformNoiseCfg as Unoise
+from isaaclab.visualizers import VisualizerCfg
+from isaaclab.utils.noise import UniformNoiseCfg as Unoise
 
 from simulation_rl_infra.tasks import mdp as l_mdp
 
@@ -138,4 +139,4 @@ class BimanualTabletopEnvCfg(ManagerBasedRLEnvCfg):
         self.decimation = 2
         self.sim.dt = 1.0 / 60.0
         self.sim.render_interval = self.decimation
-        self.viewer.eye = (3.5, 3.5, 3.5)
+        self.sim.default_visualizer_cfg = VisualizerCfg(eye=(3.5, 3.5, 3.5), lookat=(0.0, 0.0, 0.0))

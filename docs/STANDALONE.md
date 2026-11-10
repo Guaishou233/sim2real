@@ -20,7 +20,7 @@ simulation_rl_infra/          # 仓库根
 
 1. **Isaac Sim + Isaac Lab**（含 `isaaclab` / `isaaclab_tasks` / `isaaclab_assets` / `isaaclab_rl`）
 2. **Nucleus 资产**：OpenArm、Factory M16、YCB、KLT（见 `ASSET_MANIFEST.md`）
-3. 可选：**RLinf / RSL-RL**（Online RL）
+3. **RLinf / RSL-RL**（Online RL；`./scripts/setup_lab3.sh` 会一并装上）
 
 本仓库自带 Piper 网格、脚本演示策略、任务配置、评测与视频产物；**不**内嵌完整 Isaac Sim。
 
@@ -29,19 +29,21 @@ simulation_rl_infra/          # 仓库根
 | 变量 | 含义 | 默认 |
 | --- | --- | --- |
 | `SIMRL_ROOT` | 本仓库根目录 | 自动按脚本位置推断 |
-| `ISAACLAB_PATH` | Isaac Lab 安装根（含 `isaaclab.sh` / `source/`） | 若本仓库位于 `IsaacLab/simulation_rl_infra` 则取上一级 |
+| `ISAACLAB_PATH` | Isaac Lab 3 源码根（含 `source/isaaclab`） | `third_party/IsaacLab`，或仓库旁的 `platform/IsaacLab`、`IsaacLab` |
+| `SIMRL_PYTHON` | 已安装 Isaac Lab 3 的解释器 | `~/.venvs/lab3/bin/python`（`LAB3_VENV` 可改） |
+| `LAB3_VENV` | setup 脚本创建的 uv 环境目录 | `~/.venvs/lab3` |
 
 ## 快速启动
 
 ```bash
-export SIMRL_ROOT=/path/to/simulation_rl_infra
-export ISAACLAB_PATH=/path/to/IsaacLab   # 或本机 Isaac Lab 路径
-cd "$SIMRL_ROOT"
-pip install -e .
-export PYTHONPATH="$SIMRL_ROOT:$ISAACLAB_PATH/source/isaaclab:$ISAACLAB_PATH/source/isaaclab_tasks:$ISAACLAB_PATH/source/isaaclab_assets:$ISAACLAB_PATH/source/isaaclab_rl:$PYTHONPATH"
+cd /path/to/simulation_rl_infra
+./scripts/setup_lab3.sh
+source ~/.venvs/lab3/bin/activate
+source scripts/env_paths.sh
+export OMNI_KIT_ACCEPT_EULA=yes
 
-"$ISAACLAB_PATH/isaaclab.sh" -p "$SIMRL_ROOT/scripts/record_one_video.py" \
-  --task pick_place --robot openarm --headless --enable_cameras
+"$SIMRL_PYTHON" "$SIMRL_ROOT/scripts/record_one_video.py" \
+  --task pick_place --robot openarm
 ```
 
 批量录制：`bash scripts/record_all_videos.sh`（脚本会探测 `ISAACLAB_PATH`）。

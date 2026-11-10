@@ -9,6 +9,8 @@ from isaaclab.utils import configclass
 import isaaclab.sim as sim_utils
 from isaaclab.assets import AssetBaseCfg
 
+from simulation_rl_infra.sim_schema import collision_props
+
 from simulation_rl_infra.assets.objects import (
     BOLT_INIT_POS_OPENARM,
     BOLT_PEDESTAL_OPENARM,
@@ -71,7 +73,7 @@ class OpenArmNutThreadEnvCfg(BimanualTabletopEnvCfg):
             init_state=AssetBaseCfg.InitialStateCfg(pos=(px, py, pz - 0.5 * sz)),
             spawn=sim_utils.CuboidCfg(
                 size=(sx, sy, sz),
-                collision_props=sim_utils.CollisionPropertiesCfg(),
+                collision_props=collision_props(),
                 visual_material=sim_utils.PreviewSurfaceCfg(diffuse_color=(0.88, 0.88, 0.86), roughness=0.5),
             ),
         )
@@ -83,7 +85,7 @@ class OpenArmNutThreadEnvCfg(BimanualTabletopEnvCfg):
         self.scene.bolt.init_state.pos = list(BOLT_INIT_POS_OPENARM)
         self.scene.object = make_nut_target()
         self.scene.object.init_state.pos = list(NUT_INIT_POS_OPENARM)
-        self.scene.object.init_state.rot = (1.0, 0.0, 0.0, 0.0)
+        self.scene.object.init_state.rot = (0.0, 0.0, 0.0, 1.0)
         if hasattr(self.scene, "bolt_head"):
             self.scene.bolt_head = None  # type: ignore
         # 抓取路点按螺母平移重算。托台用同一次平移，对准和旋入仍对着固定螺栓。

@@ -6,24 +6,30 @@ from dataclasses import dataclass, replace
 
 import isaaclab.sim as sim_utils
 from isaaclab.assets import ArticulationCfg, DeformableObjectCfg, RigidObjectCfg
-from isaaclab.sim.schemas.schemas_cfg import MassPropertiesCfg, RigidBodyPropertiesCfg
 from isaaclab.sim.spawners.from_files.from_files_cfg import UsdFileCfg
 from isaaclab.utils.assets import ISAAC_NUCLEUS_DIR, ISAACLAB_NUCLEUS_DIR
+from isaaclab_physx.sim.schemas import PhysxDeformableBodyCfg
+from isaaclab_physx.sim.spawners.materials import PhysxDeformableBodyMaterialCfg
+
+from simulation_rl_infra.sim_schema import collision_props, mass_props, rigid_body_props, rigid_material
+
+# Isaac Lab 3 四元数是 xyzw。单位四元数是 (0, 0, 0, 1)。
+_IDENTITY = (0.0, 0.0, 0.0, 1.0)
 
 # 高摩擦，保证侧抓/捏取在物理上可产生静摩擦（避免未接触就靠特权态“吸”走）
-_HIGH_FRICTION = sim_utils.RigidBodyMaterialCfg(
+_HIGH_FRICTION = rigid_material(
     static_friction=1.8,
     dynamic_friction=1.5,
     restitution=0.0,
 )
-_RIGID = RigidBodyPropertiesCfg(
+_RIGID = rigid_body_props(
     solver_position_iteration_count=16,
     solver_velocity_iteration_count=1,
     max_depenetration_velocity=1.0,
     disable_gravity=False,
 )
 # 纸箱被两侧夹住时，过大的分离速度会把一只手臂弹开，箱子跟着抖。
-_BOX_RIGID = RigidBodyPropertiesCfg(
+_BOX_RIGID = rigid_body_props(
     solver_position_iteration_count=16,
     solver_velocity_iteration_count=4,
     max_depenetration_velocity=0.4,
@@ -32,7 +38,7 @@ _BOX_RIGID = RigidBodyPropertiesCfg(
     angular_damping=2.5,
 )
 # 略增 contact_offset，减轻穿透与接触抖动（对齐 USD/PhysX 调优习惯）
-_COLLISION = sim_utils.CollisionPropertiesCfg(contact_offset=0.002, rest_offset=0.0)
+_COLLISION = collision_props(contact_offset=0.002, rest_offset=0.0)
 
 _FACTORY = f"{ISAACLAB_NUCLEUS_DIR}/Factory"
 _YCB = f"{ISAAC_NUCLEUS_DIR}/Props/YCB/Axis_Aligned_Physics"
@@ -41,7 +47,7 @@ _YCB = f"{ISAAC_NUCLEUS_DIR}/Props/YCB/Axis_Aligned_Physics"
 _STAND_TOP = 0.18
 # 004_sugar_box.usd 本地尺寸约 (0.093, 0.176, 0.045)。
 # 绕 Y +90° 后：17×5 cm 面贴台（世界 AABB ≈ 0.045×0.176×0.093），竖放。
-_SUGAR_STAND_ROT = (0.70710678, 0.0, 0.70710678, 0.0)  # wxyz
+_SUGAR_STAND_ROT = (0.0, 0.70710678, 0.0, 0.70710678)  # xyzw，绕 Y +90°
 _SUGAR_HALF_Z = 0.0465  # 竖放半高
 # small_KLT 原点在几何中心，底面约 -0.073（scale z=1）；坐在垫台顶上避免穿模
 _KLT_BOTTOM_OFFSET = 0.073
@@ -259,11 +265,11 @@ def make_logistics_box(
     sx, sy, sz = spec.size_xyz
     return RigidObjectCfg(
         prim_path=prim_path,
-        init_state=RigidObjectCfg.InitialStateCfg(pos=list(spec.init_pos), rot=[1, 0, 0, 0]),
+        init_state=RigidObjectCfg.InitialStateCfg(pos=list(spec.init_pos), rot=list(_IDENTITY)),
         spawn=sim_utils.CuboidCfg(
             size=(sx, sy, sz),
             rigid_props=_BOX_RIGID,
-            mass_props=MassPropertiesCfg(mass=spec.mass),
+            mass_props=mass_props(spec.mass),
             collision_props=_COLLISION,
             physics_material=_HIGH_FRICTION,
             visual_material=sim_utils.PreviewSurfaceCfg(diffuse_color=(0.93, 0.88, 0.70), roughness=0.50),
@@ -295,7 +301,7 @@ def make_sugar_box(
             usd_path=f"{_YCB}/004_sugar_box.usd",
             scale=(1.0, 1.0, 1.0),
             rigid_props=_RIGID,
-            mass_props=MassPropertiesCfg(mass=spec.mass),
+            mass_props=mass_props(spec.mass),
             collision_props=_COLLISION,
         ),
     )
@@ -311,16 +317,16 @@ def make_place_bin(
     bin_pos = pos if pos is not None else (PICK_BIN_XY[0], PICK_BIN_XY[1], PICK_BIN_Z)
     return RigidObjectCfg(
         prim_path=prim_path,
-        init_state=RigidObjectCfg.InitialStateCfg(pos=list(bin_pos), rot=[1, 0, 0, 0]),
+        init_state=RigidObjectCfg.InitialStateCfg(pos=list(bin_pos), rot=list(_IDENTITY)),
         spawn=UsdFileCfg(
             usd_path=f"{ISAAC_NUCLEUS_DIR}/Props/KLT_Bin/small_KLT.usd",
             scale=(1.2, 1.2, 1.0),
-            rigid_props=RigidBodyPropertiesCfg(
+            rigid_props=rigid_body_props(
                 disable_gravity=True,
                 kinematic_enabled=True,
                 max_depenetration_velocity=1.0,
             ),
-            mass_props=MassPropertiesCfg(mass=0.4),
+            mass_props=mass_props(0.4),
             collision_props=_COLLISION,
         ),
     )
@@ -333,12 +339,12 @@ def make_bottle(
     """YCB 芥末瓶（官方瓶子资产，带碰撞）。"""
     return RigidObjectCfg(
         prim_path=prim_path,
-        init_state=RigidObjectCfg.InitialStateCfg(pos=list(spec.init_pos), rot=[1, 0, 0, 0]),
+        init_state=RigidObjectCfg.InitialStateCfg(pos=list(spec.init_pos), rot=list(_IDENTITY)),
         spawn=UsdFileCfg(
             usd_path=f"{_YCB}/006_mustard_bottle.usd",
             scale=(0.9, 0.9, 0.9),
             rigid_props=_RIGID,
-            mass_props=MassPropertiesCfg(mass=spec.mass),
+            mass_props=mass_props(spec.mass),
             collision_props=_COLLISION,
         ),
     )
@@ -360,18 +366,14 @@ def make_soft_bag(
     sx, sy, sz = spec.size_xyz
     return DeformableObjectCfg(
         prim_path=prim_path,
-        init_state=DeformableObjectCfg.InitialStateCfg(pos=spec.init_pos, rot=(1, 0, 0, 0)),
+        init_state=DeformableObjectCfg.InitialStateCfg(pos=spec.init_pos, rot=_IDENTITY),
         spawn=sim_utils.MeshCuboidCfg(
             size=(sx, sy, sz),
-            deformable_props=sim_utils.DeformableBodyPropertiesCfg(
-                rest_offset=0.0,
-                # 略增接触缓冲，指腹压入时更柔顺，减少「顶一下就弹开」。
-                contact_offset=0.005,
-                simulation_hexahedral_resolution=14,
-                solver_position_iteration_count=20,
-            ),
+            # 体积可变形。接触偏移写在仿真网格的碰撞片段上；六面体分辨率由 PhysX 自己决定。
+            volume_deformable_props=[PhysxDeformableBodyCfg(solver_position_iteration_count=20)],
+            collision_props=collision_props(rest_offset=0.0, contact_offset=0.005),
             visual_material=sim_utils.PreviewSurfaceCfg(diffuse_color=(0.92, 0.35, 0.12), roughness=0.45),
-            physics_material=sim_utils.DeformableBodyMaterialCfg(
+            physics_material=PhysxDeformableBodyMaterialCfg(
                 # 介于过软穿模与过硬弹开之间：可见压扁并保持贴合。
                 youngs_modulus=9.0e3,
                 poissons_ratio=0.42,
@@ -394,16 +396,16 @@ def make_nut_rest(
     """托螺母的小台。做成运动学刚体，复位时才能和螺母一起平移。"""
     return RigidObjectCfg(
         prim_path=prim_path,
-        init_state=RigidObjectCfg.InitialStateCfg(pos=list(pos), rot=(1.0, 0.0, 0.0, 0.0)),
+        init_state=RigidObjectCfg.InitialStateCfg(pos=list(pos), rot=_IDENTITY),
         spawn=sim_utils.CuboidCfg(
             size=size,
-            rigid_props=RigidBodyPropertiesCfg(
+            rigid_props=rigid_body_props(
                 kinematic_enabled=True,
                 disable_gravity=True,
                 max_depenetration_velocity=0.2,
             ),
-            mass_props=MassPropertiesCfg(mass=0.2),
-            collision_props=sim_utils.CollisionPropertiesCfg(contact_offset=0.001, rest_offset=0.0),
+            mass_props=mass_props(0.2),
+            collision_props=collision_props(contact_offset=0.001, rest_offset=0.0),
             visual_material=sim_utils.PreviewSurfaceCfg(diffuse_color=(0.88, 0.88, 0.86), roughness=0.5),
         ),
     )
@@ -419,7 +421,7 @@ def make_nut_target(
         spawn=UsdFileCfg(
             usd_path=FACTORY_NUT_USD,
             activate_contact_sensors=True,
-            rigid_props=RigidBodyPropertiesCfg(
+            rigid_props=rigid_body_props(
                 disable_gravity=True,
                 # 分离速度 5 m/s 时，指腹和螺纹的穿模会在一帧里把螺母弹出指缝。
                 max_depenetration_velocity=0.05,
@@ -432,13 +434,13 @@ def make_nut_target(
                 solver_velocity_iteration_count=1,
                 max_contact_impulse=1e32,
             ),
-            mass_props=MassPropertiesCfg(mass=spec.mass),
+            mass_props=mass_props(spec.mass),
             # 接触偏移太大时，指腹还没碰到对边就会被当成穿透。
-            collision_props=sim_utils.CollisionPropertiesCfg(contact_offset=0.0005, rest_offset=0.0),
+            collision_props=collision_props(contact_offset=0.0005, rest_offset=0.0),
         ),
         init_state=ArticulationCfg.InitialStateCfg(
             pos=list(spec.init_pos),
-            rot=(1.0, 0.0, 0.0, 0.0),
+            rot=_IDENTITY,
             joint_pos={},
             joint_vel={},
         ),
@@ -455,7 +457,7 @@ def make_bolt_fixture(
         spawn=UsdFileCfg(
             usd_path=FACTORY_BOLT_USD,
             activate_contact_sensors=True,
-            rigid_props=RigidBodyPropertiesCfg(
+            rigid_props=rigid_body_props(
                 disable_gravity=False,
                 max_depenetration_velocity=0.2,
                 linear_damping=1.0,
@@ -467,12 +469,12 @@ def make_bolt_fixture(
                 solver_velocity_iteration_count=1,
                 max_contact_impulse=1e32,
             ),
-            mass_props=MassPropertiesCfg(mass=0.05),
-            collision_props=sim_utils.CollisionPropertiesCfg(contact_offset=0.005, rest_offset=0.0),
+            mass_props=mass_props(0.05),
+            collision_props=collision_props(contact_offset=0.005, rest_offset=0.0),
         ),
         init_state=ArticulationCfg.InitialStateCfg(
             pos=list(BOLT_INIT_POS),
-            rot=(1.0, 0.0, 0.0, 0.0),
+            rot=_IDENTITY,
             joint_pos={},
             joint_vel={},
         ),

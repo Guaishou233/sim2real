@@ -10,8 +10,17 @@ from simulation_rl_infra.paths import piper_asset_dir
 
 from .types import RobotAssetConfig
 
-_PIPER_USD = str(piper_asset_dir() / "piper.usd")
-_PIPER_DUAL_USD = str(piper_asset_dir() / "piper_dual.usd")
+def _piper_usd(stem: str) -> str:
+    """Lab 3 的 URDF 导入写 ``<stem>/<stem>.usda``；旧的扁平 ``.usd`` 仍可用。"""
+    root = piper_asset_dir()
+    layered = root / stem / f"{stem}.usda"
+    if layered.is_file():
+        return str(layered)
+    return str(root / f"{stem}.usd")
+
+
+_PIPER_USD = _piper_usd("piper")
+_PIPER_DUAL_USD = _piper_usd("piper_dual")
 
 _UNI_JOINT_POS = {
     "joint1": 0.0,
@@ -142,14 +151,16 @@ def _unimanual_articulation():
     from isaaclab.actuators import ImplicitActuatorCfg
     from isaaclab.assets.articulation import ArticulationCfg
 
+    from simulation_rl_infra.sim_schema import articulation_props, rigid_body_props
+
     return ArticulationCfg(
         spawn=sim_utils.UsdFileCfg(
             usd_path=_PIPER_USD,
-            rigid_props=sim_utils.RigidBodyPropertiesCfg(
+            rigid_props=rigid_body_props(
                 disable_gravity=False,
                 max_depenetration_velocity=5.0,
             ),
-            articulation_props=sim_utils.ArticulationRootPropertiesCfg(
+            articulation_props=articulation_props(
                 enabled_self_collisions=True,
                 solver_position_iteration_count=12,
                 solver_velocity_iteration_count=1,
@@ -162,22 +173,22 @@ def _unimanual_articulation():
         actuators={
             "piper_shoulder": ImplicitActuatorCfg(
                 joint_names_expr=["joint[1-3]"],
-                effort_limit_sim=80.0,
-                velocity_limit_sim=3.0,
+                joint_effort_limit=80.0,
+                joint_velocity_limit=3.0,
                 stiffness=80.0,
                 damping=4.0,
             ),
             "piper_forearm": ImplicitActuatorCfg(
                 joint_names_expr=["joint[4-6]"],
-                effort_limit_sim=40.0,
-                velocity_limit_sim=3.0,
+                joint_effort_limit=40.0,
+                joint_velocity_limit=3.0,
                 stiffness=60.0,
                 damping=3.0,
             ),
             "piper_gripper": ImplicitActuatorCfg(
                 joint_names_expr=["joint[7-8]"],
-                effort_limit_sim=25.0,
-                velocity_limit_sim=1.0,
+                joint_effort_limit=25.0,
+                joint_velocity_limit=1.0,
                 stiffness=280.0,
                 damping=28.0,
             ),
@@ -191,14 +202,16 @@ def _bimanual_articulation():
     from isaaclab.actuators import ImplicitActuatorCfg
     from isaaclab.assets.articulation import ArticulationCfg
 
+    from simulation_rl_infra.sim_schema import articulation_props, rigid_body_props
+
     return ArticulationCfg(
         spawn=sim_utils.UsdFileCfg(
             usd_path=_PIPER_DUAL_USD,
-            rigid_props=sim_utils.RigidBodyPropertiesCfg(
+            rigid_props=rigid_body_props(
                 disable_gravity=False,
                 max_depenetration_velocity=5.0,
             ),
-            articulation_props=sim_utils.ArticulationRootPropertiesCfg(
+            articulation_props=articulation_props(
                 enabled_self_collisions=False,
                 solver_position_iteration_count=12,
                 solver_velocity_iteration_count=1,
@@ -212,22 +225,22 @@ def _bimanual_articulation():
         actuators={
             "left_arm": ImplicitActuatorCfg(
                 joint_names_expr=["left_joint[1-6]"],
-                effort_limit_sim=80.0,
-                velocity_limit_sim=3.0,
+                joint_effort_limit=80.0,
+                joint_velocity_limit=3.0,
                 stiffness=80.0,
                 damping=4.0,
             ),
             "right_arm": ImplicitActuatorCfg(
                 joint_names_expr=["right_joint[1-6]"],
-                effort_limit_sim=80.0,
-                velocity_limit_sim=3.0,
+                joint_effort_limit=80.0,
+                joint_velocity_limit=3.0,
                 stiffness=80.0,
                 damping=4.0,
             ),
             "grippers": ImplicitActuatorCfg(
                 joint_names_expr=["left_joint[7-8]", "right_joint[7-8]"],
-                effort_limit_sim=25.0,
-                velocity_limit_sim=1.0,
+                joint_effort_limit=25.0,
+                joint_velocity_limit=1.0,
                 stiffness=280.0,
                 damping=28.0,
             ),
@@ -237,8 +250,10 @@ def _bimanual_articulation():
 
 
 def _apply_unimanual_high_pd(cfg) -> None:
-    cfg.spawn.rigid_props.disable_gravity = True
-    cfg.spawn.articulation_props.solver_position_iteration_count = 12
+    from simulation_rl_infra.sim_schema import set_articulation_position_iterations, set_disable_gravity
+
+    set_disable_gravity(cfg.spawn, True)
+    set_articulation_position_iterations(cfg.spawn, 12)
     cfg.actuators["piper_shoulder"].stiffness = 400.0
     cfg.actuators["piper_shoulder"].damping = 40.0
     cfg.actuators["piper_forearm"].stiffness = 300.0
@@ -248,8 +263,10 @@ def _apply_unimanual_high_pd(cfg) -> None:
 
 
 def _apply_bimanual_high_pd(cfg) -> None:
-    cfg.spawn.rigid_props.disable_gravity = True
-    cfg.spawn.articulation_props.solver_position_iteration_count = 12
+    from simulation_rl_infra.sim_schema import set_articulation_position_iterations, set_disable_gravity
+
+    set_disable_gravity(cfg.spawn, True)
+    set_articulation_position_iterations(cfg.spawn, 12)
     cfg.actuators["left_arm"].stiffness = 450.0
     cfg.actuators["left_arm"].damping = 45.0
     cfg.actuators["right_arm"].stiffness = 450.0

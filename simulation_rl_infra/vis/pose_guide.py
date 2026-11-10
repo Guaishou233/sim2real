@@ -9,6 +9,8 @@ import torch
 from isaaclab.markers import VisualizationMarkers
 from isaaclab.markers.config import FRAME_MARKER_CFG
 
+from simulation_rl_infra.sim_tensors import as_torch
+
 
 class PoseGuide:
     """在录制画面中绘制物体位姿、目标位姿与双臂末端坐标系。"""
@@ -21,7 +23,7 @@ class PoseGuide:
             cfg.markers["frame"].scale = (scale, scale, scale)
         self._marker = VisualizationMarkers(cfg)
         self._device = device
-        self._identity = torch.tensor([1.0, 0.0, 0.0, 0.0], device=device)
+        self._identity = torch.tensor([0.0, 0.0, 0.0, 1.0], device=device)
 
     def update(
         self,
@@ -75,8 +77,8 @@ def collect_pose_guide_from_demo(env: Any, demo: Any) -> dict[str, torch.Tensor 
     try:
         obj = env.scene["object"]
         if hasattr(obj.data, "root_pos_w"):
-            out["object_pos_w"] = obj.data.root_pos_w[0]
-            out["object_quat_w"] = obj.data.root_quat_w[0]
+            out["object_pos_w"] = as_torch(obj.data.root_pos_w)[0]
+            out["object_quat_w"] = as_torch(obj.data.root_quat_w)[0]
         elif hasattr(obj.data, "nodal_pos_w"):
             out["object_pos_w"] = obj.data.nodal_pos_w[0].mean(dim=0)
     except Exception:
@@ -94,9 +96,9 @@ def collect_pose_guide_from_demo(env: Any, demo: Any) -> dict[str, torch.Tensor 
         li_i = _body_index(robot, li)
         ri_i = _body_index(robot, ri)
         out["left_ee_pos_w"] = robot.data.body_pos_w[0, li_i]
-        out["left_ee_quat_w"] = robot.data.body_quat_w[0, li_i]
+        out["left_ee_quat_w"] = as_torch(robot.data.body_quat_w)[0, li_i]
         out["right_ee_pos_w"] = robot.data.body_pos_w[0, ri_i]
-        out["right_ee_quat_w"] = robot.data.body_quat_w[0, ri_i]
+        out["right_ee_quat_w"] = as_torch(robot.data.body_quat_w)[0, ri_i]
     except Exception:
         pass
     return out

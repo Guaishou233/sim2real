@@ -121,24 +121,15 @@ export SIMRL_RLINF_CONFIG="$SIMRL_ROOT/simulation_rl_infra/rlinf/configs"
 export EMBODIED_PATH="${EMBODIED_PATH:-$RLINF_DIR/examples/embodiment}"
 export RLINF_EXT_MODULE=simulation_rl_infra.rlinf.extension
 
-if [[ -z "${ISAACLAB_PATH:-}" ]]; then
-  if [[ -x "$SIMRL_ROOT/../IsaacLab/isaaclab.sh" ]]; then
-    ISAACLAB_PATH="$(cd "$SIMRL_ROOT/../IsaacLab" && pwd)"
-  elif [[ -x "$SIMRL_ROOT/../isaaclab.sh" ]]; then
-    ISAACLAB_PATH="$(cd "$SIMRL_ROOT/.." && pwd)"
-  fi
-fi
-
-PY_PATH="$SIMRL_ROOT:$RLINF_DIR"
-if [[ -n "${ISAACLAB_PATH:-}" ]]; then
-  PY_PATH="$PY_PATH:$ISAACLAB_PATH/source/isaaclab:$ISAACLAB_PATH/source/isaaclab_tasks:$ISAACLAB_PATH/source/isaaclab_assets:$ISAACLAB_PATH/source/isaaclab_rl"
-fi
-export PYTHONPATH="$PY_PATH${PYTHONPATH:+:$PYTHONPATH}"
-export ISAACLAB_PATH="${ISAACLAB_PATH:-}"
+# shellcheck disable=SC1091
+source "$SIMRL_ROOT/scripts/lab3_env.sh"
+export PYTHONPATH="$SIMRL_ROOT:$RLINF_DIR${PYTHONPATH:+:$PYTHONPATH}"
 export OMNI_KIT_ACCEPT_EULA="${OMNI_KIT_ACCEPT_EULA:-YES}"
 export TERM="${TERM:-xterm-256color}"
 
 python_for_isaaclab() {
+  local picked
+  picked="$(simrl_python_for_isaaclab "${1:-}")" && { echo "$picked"; return 0; }
   local root="$1"
   [[ -n "$root" ]] || return 1
   local env site finder

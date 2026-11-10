@@ -6,13 +6,8 @@
 set -uo pipefail
 
 SIMRL_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-if [[ -z "${ISAACLAB_PATH:-}" ]]; then
-  if [[ -x "$SIMRL_ROOT/../isaaclab.sh" ]]; then
-    ISAACLAB_PATH="$(cd "$SIMRL_ROOT/.." && pwd)"
-  else
-    ISAACLAB_PATH=""
-  fi
-fi
+# shellcheck disable=SC1091
+source "$SIMRL_ROOT/scripts/lab3_env.sh"
 
 OUT="${OUT_DIR:-$SIMRL_ROOT/outputs/demos/full}"
 FAILED="${FAILED_DIR:-$SIMRL_ROOT/outputs/demos/failed}"
@@ -22,23 +17,11 @@ SEED0="${SEED0:-0}"
 MIN_KEPT="${MIN_KEPT:-1}"
 export TERM=xterm-256color
 export PYTHONUNBUFFERED=1
-export SIMRL_ROOT
-export ISAACLAB_PATH
-
-PY_PATH="$SIMRL_ROOT"
-if [[ -n "$ISAACLAB_PATH" ]]; then
-  PY_PATH="$SIMRL_ROOT:$ISAACLAB_PATH/source/isaaclab:$ISAACLAB_PATH/source/isaaclab_tasks:$ISAACLAB_PATH/source/isaaclab_assets:$ISAACLAB_PATH/source/isaaclab_rl"
-fi
-export PYTHONPATH="$PY_PATH${PYTHONPATH:+:$PYTHONPATH}"
 
 mkdir -p "$OUT" "$FAILED"
 cd "$SIMRL_ROOT"
 
-if [[ -n "$ISAACLAB_PATH" && -x "$ISAACLAB_PATH/isaaclab.sh" ]]; then
-  PY=("$ISAACLAB_PATH/isaaclab.sh" -p)
-else
-  PY=(python -u)
-fi
+PY=("$SIMRL_PYTHON" -u)
 
 if [[ -n "${TASKS:-}" ]]; then
   read -r -a TASK_ARR <<< "$TASKS"
@@ -59,12 +42,12 @@ for task in "${TASK_ARR[@]}"; do
       seed=$((SEED0 + i))
       echo "======== ${task} / ${robot} seed=${seed} ========"
       set +e
-      # isaaclab.sh 可能吞掉 Python 非零码；以落盘 kept 为准（A13）
+      # 以落盘 kept 为准（A13）
       log_one="$SIMRL_ROOT/outputs/_demo_${task}_${robot}_${seed}.log"
       "${PY[@]}" "$SIMRL_ROOT/scripts/teleop_demo.py" \
         --task "$task" --robot "$robot" --policy scripted \
         --seed "$seed" --out_dir "$OUT" --failed_dir "$FAILED" \
-        --headless --no-record >"$log_one" 2>&1
+        --no-record >"$log_one" 2>&1
       rc=$?
       set +e
       kept_line="$(grep -E 'kept=(True|False)' "$log_one" | tail -1 || true)"

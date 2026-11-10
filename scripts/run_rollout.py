@@ -4,9 +4,15 @@
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
 
-from isaaclab.app import AppLauncher
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from simulation_rl_infra.lab3 import install_lab3_cli
+
+install_lab3_cli()
+
+from isaaclab.app import add_launcher_args, launch_simulation
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--task", default="pick_place", choices=["pick_place", "bimanual_box", "soft_lift", "nut_thread", "pick_place_ik"])
@@ -14,11 +20,8 @@ parser.add_argument("--num_envs", type=int, default=1)
 parser.add_argument("--steps", type=int, default=50)
 parser.add_argument("--seed", type=int, default=0)
 parser.add_argument("--out", type=str, default="simulation_rl_infra/outputs/trajectories")
-AppLauncher.add_app_launcher_args(parser)
+add_launcher_args(parser)
 args = parser.parse_args()
-
-app_launcher = AppLauncher(args)
-simulation_app = app_launcher.app
 
 import gymnasium as gym
 import torch
@@ -84,7 +87,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    try:
+    with launch_simulation(None, args):
         main()
-    finally:
-        simulation_app.close()

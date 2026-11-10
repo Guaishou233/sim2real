@@ -1,5 +1,6 @@
 outputs/
 logs/
+third_party/
 *.egg-info/
 __pycache__/
 *.pyc

@@ -38,32 +38,17 @@ if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
   exit 0
 fi
 
-if [[ -z "${ISAACLAB_PATH:-}" ]]; then
-  if [[ -x "$SIMRL_ROOT/../isaaclab.sh" ]]; then
-    ISAACLAB_PATH="$(cd "$SIMRL_ROOT/.." && pwd)"
-  elif [[ -x "$SIMRL_ROOT/../IsaacLab/isaaclab.sh" ]]; then
-    ISAACLAB_PATH="$(cd "$SIMRL_ROOT/../IsaacLab" && pwd)"
-  fi
-fi
-if [[ -z "${ISAACLAB_PATH:-}" || ! -x "$ISAACLAB_PATH/isaaclab.sh" ]]; then
-  echo "未找到 Isaac Lab。请设置 ISAACLAB_PATH。" >&2
+# shellcheck disable=SC1091
+source "$SIMRL_ROOT/scripts/lab3_env.sh"
+if [[ -z "${ISAACLAB_PATH:-}" || ! -d "$ISAACLAB_PATH/source/isaaclab" ]]; then
+  echo "未找到 Isaac Lab 3。请设置 ISAACLAB_PATH。" >&2
   exit 1
 fi
-# isaaclab.sh 在已激活的 conda/venv 里找 Python。未激活时，用能 import isaaclab 的 conda 环境。
-if [[ -z "${CONDA_PREFIX:-}" && -z "${VIRTUAL_ENV:-}" ]]; then
-  for _py in "${HOME}/miniconda3/envs/"*/bin/python "${HOME}/anaconda3/envs/"*/bin/python; do
-    if [[ -x "${_py}" ]] && "${_py}" -c "import isaaclab" >/dev/null 2>&1; then
-      export CONDA_PREFIX="$(cd "$(dirname "${_py}")/.." && pwd)"
-      export PATH="${CONDA_PREFIX}/bin:${PATH}"
-      echo "[rsl] 使用 ${CONDA_PREFIX}"
-      break
-    fi
-  done
+if [[ ! -x "${SIMRL_PYTHON:-}" ]]; then
+  echo "未找到 lab3 Python。请先运行 ./scripts/setup_lab3.sh，或设置 SIMRL_PYTHON。" >&2
+  exit 1
 fi
-export SIMRL_ROOT ISAACLAB_PATH
-
-PY_PATH="$SIMRL_ROOT:$ISAACLAB_PATH/source/isaaclab:$ISAACLAB_PATH/source/isaaclab_tasks:$ISAACLAB_PATH/source/isaaclab_assets:$ISAACLAB_PATH/source/isaaclab_rl"
-export PYTHONPATH="$PY_PATH${PYTHONPATH:+:$PYTHONPATH}"
+export SIMRL_ROOT ISAACLAB_PATH SIMRL_PYTHON
 
 if [[ $# -eq 0 ]]; then
   set -- pick_place openarm
@@ -132,7 +117,6 @@ for _arg in "$@"; do
 done
 
 cd "$SIMRL_ROOT"
-# isaaclab.sh 开头会执行 tabs；非交互终端的 TERM=dumb 会让它直接退出。
 if [[ -z "${TERM:-}" || "$TERM" == "dumb" ]]; then
   export TERM=xterm
 fi
@@ -149,9 +133,10 @@ if [[ "$MODE" == "play" ]]; then
   export SIMRL_PLAY_STEPS="${SIMRL_PLAY_STEPS:-300}"
   echo "[rsl] SIMRL_PLAY_STEPS=$SIMRL_PLAY_STEPS"
 fi
-cmd=("$ISAACLAB_PATH/isaaclab.sh" -p "$SIMRL_ROOT/scripts/launch_rsl_rl.py" "$MODE" --task "$GYM_ID")
-if [[ "${HEADLESS:-1}" == "1" ]]; then
-  cmd+=(--headless)
+cmd=("$SIMRL_PYTHON" "$SIMRL_ROOT/scripts/launch_rsl_rl.py" "$MODE" --task "$GYM_ID")
+# Lab 3 默认无界面。HEADLESS=0 才打开 Kit 视口。
+if [[ "${HEADLESS:-1}" == "0" ]]; then
+  cmd+=(--viz kit)
 fi
 if [[ -n "${NUM_ENVS:-}" ]]; then
   cmd+=(--num_envs "$NUM_ENVS")

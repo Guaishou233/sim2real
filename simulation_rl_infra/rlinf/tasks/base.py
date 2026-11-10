@@ -17,7 +17,7 @@ from simulation_rl_infra.rlinf.action_interface import (
     expand_policy_action,
     install_chunk_interface,
 )
-from simulation_rl_infra.rlinf.utils import quat_wxyz_to_axis_angle
+from simulation_rl_infra.rlinf.utils import quat_xyzw_to_axis_angle
 
 try:
     from rlinf.envs.sim.isaaclab.isaaclab_env import IsaaclabBaseEnv  # type: ignore
@@ -62,12 +62,24 @@ class SimRLInfraIsaaclabTaskEnv(IsaaclabBaseEnv):
         enable_cameras = self.enable_cameras
 
         def make_env_isaaclab():
+            import argparse
             import os
 
             os.environ.pop("DISPLAY", None)
-            from isaaclab.app import AppLauncher
+            from isaaclab.app import add_launcher_args, launch_simulation
 
-            sim_app = AppLauncher(headless=True, enable_cameras=enable_cameras).app
+            parser = argparse.ArgumentParser()
+            add_launcher_args(parser)
+            launch_args = parser.parse_args([])
+            launch_args.enable_cameras = enable_cameras
+            # 上下文要活过这次返回，否则生成器被回收时会关掉 Kit。
+            # Lab 3 在进入 launch_simulation 之后才有 omni.kit。
+            launch = launch_simulation(None, launch_args)
+            launch.__enter__()
+            self._launch = launch
+            import omni.kit.app
+
+            sim_app = omni.kit.app.get_app()
             import simulation_rl_infra
 
             simulation_rl_infra.register_tasks()
@@ -124,7 +136,7 @@ class SimRLInfraIsaaclabTaskEnv(IsaaclabBaseEnv):
                 grip = grip.unsqueeze(-1)
             elif grip.shape[-1] != 1:
                 grip = grip.mean(dim=-1, keepdim=True)
-            return torch.cat([pos, quat_wxyz_to_axis_angle(quat), grip], dim=-1)
+            return torch.cat([pos, quat_xyzw_to_axis_angle(quat), grip], dim=-1)
         if "joint_pos" in policy:
             return policy["joint_pos"]
         parts = [policy[key] for key in ("object_position", "target_object_position", "actions") if key in policy]

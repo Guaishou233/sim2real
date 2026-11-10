@@ -35,4 +35,4 @@ description: >-
 - 演示禁止未接触远距吸物体；默认物理门禁硬失败
 - Piper 资产路径走 `simulation_rl_infra.paths.piper_asset_dir()`，禁止写死本机绝对路径
 - OpenArm / Factory / YCB / KLT 仍依赖 Isaac Nucleus，见 `docs/ASSET_MANIFEST.md`
-- 独立运行需 `SIMRL_ROOT` + `ISAACLAB_PATH`（`scripts/env_paths.sh`）
+- 独立运行先 `./scripts/setup_lab3.sh`（uv 环境默认 `~/.venvs/lab3`，一次装上 Isaac Lab `v3.0.0`、Isaac Sim、Robomimic、RLinf、软体网格和 pytest）。然后 `source ~/.venvs/lab3/bin/activate`，再 `source scripts/env_paths.sh`（`SIMRL_ROOT` / `ISAACLAB_PATH` / `SIMRL_PYTHON`）

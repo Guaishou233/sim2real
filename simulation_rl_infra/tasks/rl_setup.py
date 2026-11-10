@@ -10,6 +10,7 @@ from isaaclab.managers import ObservationTermCfg as ObsTerm
 from isaaclab.managers import RewardTermCfg as RewTerm
 from isaaclab.managers import SceneEntityCfg
 from isaaclab.managers import TerminationTermCfg as DoneTerm
+from isaaclab_physx.physics import PhysxCfg
 
 from simulation_rl_infra.assets.objects import (
     BOLT_TIP_OFFSET_Z,
@@ -275,7 +276,11 @@ def _setup_nut_thread(cfg, robot: str, arm: dict) -> None:
     # Factory 螺纹网格的窄相位接触很多。默认碰撞栈是 2**26（约 64MB），
     # 256 个环境训练时 PhysX 要求至少约 2.91e8 字节，不够就会丢接触。
     # 2**28 仍低于该峰值，这里用 2**30。
-    cfg.sim.physx.gpu_collision_stack_size = 2**30
+    physics = cfg.sim.physics
+    if not isinstance(physics, PhysxCfg):
+        physics = PhysxCfg()
+        cfg.sim.physics = physics
+    physics.gpu_collision_stack_size = 2**30
     rest_z = _init_xyz(cfg)[2]
     bolt_z = float(cfg.scene.bolt.init_state.pos[2]) + BOLT_TIP_OFFSET_Z
     ee_body = arm["active_ee"]

@@ -7,6 +7,7 @@ import torch
 
 import isaaclab.sim as sim_utils
 from isaaclab.sensors import CameraCfg
+from isaaclab.visualizers import VisualizerCfg
 
 _CAMERA_VIEWS: dict[str, dict[str, tuple[float, float, float]]] = {
     "pick_place": {"eye": (0.95, -0.55, 1.25), "lookat": (0.28, 0.0, 0.22)},
@@ -46,9 +47,8 @@ def attach_camera(
         return
     view = camera_view(task, robot)
     eye, lookat = view["eye"], view["lookat"]
-    if hasattr(cfg, "viewer"):
-        cfg.viewer.eye = eye
-        cfg.viewer.lookat = lookat
+    if hasattr(cfg, "sim"):
+        cfg.sim.default_visualizer_cfg = VisualizerCfg(eye=eye, lookat=lookat)
     cfg.scene.front_camera = CameraCfg(
         prim_path="{ENV_REGEX_NS}/front_camera",
         update_period=0.0,
@@ -61,7 +61,7 @@ def attach_camera(
             horizontal_aperture=20.955,
             clipping_range=(0.05, 12.0),
         ),
-        offset=CameraCfg.OffsetCfg(pos=eye, rot=(0.5, 0.5, -0.5, -0.5), convention="ros"),
+        offset=CameraCfg.OffsetCfg(pos=eye, rot=(0.5, -0.5, -0.5, 0.5), convention="ros"),
     )
 
 
