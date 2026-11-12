@@ -142,14 +142,15 @@ def bind_arm_observations(cfg, left_joints: list[str], right_joints: list[str]) 
         params={"asset_cfg": SceneEntityCfg("robot", joint_names=right_joints)},
         noise=cfg.observations.policy.right_joint_vel.noise,
     )
-    if hasattr(cfg.rewards, "left_joint_vel"):
-        cfg.rewards.left_joint_vel = RewTerm(
+    rewards = getattr(cfg, "rewards", None)
+    if rewards is not None and hasattr(rewards, "left_joint_vel"):
+        rewards.left_joint_vel = RewTerm(
             func=l_mdp.joint_vel_l2,
             weight=-0.0001,
             params={"asset_cfg": SceneEntityCfg("robot", joint_names=left_joints)},
         )
-    if hasattr(cfg.rewards, "right_joint_vel"):
-        cfg.rewards.right_joint_vel = RewTerm(
+    if rewards is not None and hasattr(rewards, "right_joint_vel"):
+        rewards.right_joint_vel = RewTerm(
             func=l_mdp.joint_vel_l2,
             weight=-0.0001,
             params={"asset_cfg": SceneEntityCfg("robot", joint_names=right_joints)},

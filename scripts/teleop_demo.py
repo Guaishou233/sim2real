@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """遥操 / 演示采集入口。
 
+键盘遥操走 ``ManagerBasedTeleEnv``，脚本策略走 ``ManagerBasedScriptedEnv``。
+两条线都不实例化 RL 的 ``ManagerBasedRLEnv``。
+
 - `--policy keyboard`：双手关节键盘，按住持续转动，松开停住
 - `--policy scripted`：无头无键盘时用脚本策略落完整轨（joint / gripper / 7D / success）
 
@@ -9,12 +12,14 @@ Piper 右臂：J1 ↑/↓，J2 ←/→，J3 PageUp/PageDown，J4 8/2，J5 4/6，
 OpenArm 肩关节左右镜像：J1 的 W/↑ 向前、S/↓ 向后，J2 的 A/→ 向外、D/← 向内。
 另加第 7 关节：左臂 J7 O/L、夹爪 ;，右臂 J7 1/3、夹爪 0。
 每组前一个键正向。夹爪键切换开合。软体袋子在合爪后的指缝中心进入袋内时闩住，夹爪打开后松开。
-功能测试加 `--no_time_limit`。录像默认开启，`--no-record` 关闭 mp4。按 P 或关闭窗口后写出轨迹。
+键盘遥操默认打开 Kit 视口，没有步数上限。先点击仿真窗口再按键，按 P 或关闭窗口后写出轨迹。
+录像默认开启，`--no-record` 关闭 mp4。`--steps` 只限制脚本策略。
 """
 
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -28,7 +33,7 @@ from isaaclab.app import add_launcher_args, launch_simulation
 parser = argparse.ArgumentParser(description="SimRL-Infra teleop / demo recorder")
 parser.add_argument("--task", default="pick_place", choices=["pick_place", "bimanual_box", "soft_lift", "nut_thread"])
 parser.add_argument("--robot", default="openarm", choices=["openarm", "piper"])
-parser.add_argument("--steps", type=int, default=400)
+parser.add_argument("--steps", type=int, default=400, help="脚本策略的步数上限。键盘遥操不使用这个上限")
 parser.add_argument("--seed", type=int, default=0)
 parser.add_argument("--side", default="left", choices=["left", "right"], help="脚本策略记录 7D 时的主臂；键盘遥操始终双手")
 _REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -52,7 +57,7 @@ _TASK_STEPS: dict[tuple[str, str], int] = {
 parser.add_argument(
     "--no_time_limit",
     action="store_true",
-    help="键盘功能测试：关闭环境超时和 --steps 上限，按 P 或关闭仿真窗口后保存轨迹；开启录像时同时保存视频",
+    help="兼容旧命令。键盘遥操现在本来就没有步数上限",
 )
 parser.add_argument(
     "--record",
@@ -64,19 +69,28 @@ add_launcher_args(parser)
 args = parser.parse_args()
 if args.record:
     args.enable_cameras = True
+if args.policy == "keyboard":
+    # Lab 3 不传 --viz 就是无界面。遥操必须能看见并点击仿真窗口。
+    if getattr(args, "visualizer", None) is None:
+        args.visualizer = ["kit"]
+    if os.environ.get("HEADLESS") == "1":
+        os.environ["HEADLESS"] = "0"
+        print("[teleop] 已忽略 HEADLESS=1，否则 Kit 窗口不会出现。", flush=True)
+    if "kit" in (args.visualizer or []):
+        print(
+            "[teleop] 正在打开 Kit 视口。窗口出现后先点击它，再按键。"
+            "按 P 或关闭窗口保存，没有步数上限。",
+            flush=True,
+        )
 
 import time
 
-import gymnasium as gym
 import imageio.v2 as imageio
 import numpy as np
 import torch
 
-import simulation_rl_infra
-
-simulation_rl_infra.register_tasks()
-from isaaclab_tasks.utils import load_cfg_from_registry
 from simulation_rl_infra.data import EpisodeRecord, TrajectoryStep, TrajectoryWriter
+from simulation_rl_infra.envs import build_scripted_cfg, build_teleop_cfg, make_scripted_env, make_teleop_env
 from simulation_rl_infra.policy import ActionChunkBridge, HoldJointTeleop, build_scripted_demo
 from simulation_rl_infra.policy.dual_arm_keyboard import DualArmKeyboard, control_help
 from simulation_rl_infra.policy.grasp_latch import DeformableGraspLatch, finger_gap
@@ -112,30 +126,28 @@ def _policy_vec(obs) -> list[float]:
 
 def main() -> int:
     env_id = resolve_env_id(args.task, args.robot)
-    cfg = load_cfg_from_registry(env_id, "env_cfg_entry_point")
     if args.no_time_limit and args.policy != "keyboard":
         raise ValueError("--no_time_limit 只用于 --policy keyboard")
     if args.policy == "scripted" and "--steps" not in __import__("sys").argv:
         args.steps = _TASK_STEPS.get((args.task, args.robot), max(args.steps, 360))
-    if hasattr(cfg, "terminations") and hasattr(cfg.terminations, "success"):
-        cfg.terminations.success = None
-    if args.no_time_limit and hasattr(cfg, "terminations") and hasattr(cfg.terminations, "time_out"):
-        cfg.terminations.time_out = None
-    if hasattr(cfg, "episode_length_s") and args.policy == "scripted":
-        cfg.episode_length_s = max(float(cfg.episode_length_s), args.steps / 30.0 + 5.0)
-    if hasattr(cfg, "scene"):
-        cfg.scene.num_envs = 1
-        view = camera_view(args.task, args.robot)
-        if hasattr(cfg, "sim"):
-            from isaaclab.visualizers import VisualizerCfg
+    if args.policy == "keyboard":
+        cfg = build_teleop_cfg(args.task, args.robot)
+    else:
+        cfg = build_scripted_cfg(args.task, args.robot)
+    view = camera_view(args.task, args.robot)
+    if hasattr(cfg, "sim"):
+        from isaaclab.visualizers import VisualizerCfg
 
-            cfg.sim.default_visualizer_cfg = VisualizerCfg(eye=view["eye"], lookat=view["lookat"])
-        if args.record:
-            try:
-                attach_camera(cfg, args.task, True, robot=args.robot)
-            except Exception as exc:
-                print(f"[warn] camera attach skipped: {exc}")
-    env = gym.make(env_id, cfg=cfg).unwrapped
+        cfg.sim.default_visualizer_cfg = VisualizerCfg(eye=view["eye"], lookat=view["lookat"])
+    if args.record:
+        try:
+            attach_camera(cfg, args.task, True, robot=args.robot)
+        except Exception as exc:
+            print(f"[warn] camera attach skipped: {exc}")
+    if args.policy == "keyboard":
+        env = make_teleop_env(cfg, seed=args.seed)
+    else:
+        env = make_scripted_env(cfg, seed=args.seed)
     obs, _ = env.reset(seed=args.seed)
     expected_act = int(env.action_space.shape[-1])
     if args.robot == "openarm" and expected_act != 16:
@@ -173,15 +185,14 @@ def main() -> int:
         hold_limits = (lim_l, lim_r)
         keyboard = DualArmKeyboard(sensitivity=args.pos_sensitivity, arm_dof=hold.arm_dof)
         keyboard.reset()
-        print(f"[teleop] keyboard env={env_id} arm_dof={hold.arm_dof}")
+        print(f"[teleop] line=teleop env={type(env).__name__} task={env_id} arm_dof={hold.arm_dof}")
         print(control_help(hold.arm_dof), end="")
-        if args.no_time_limit:
-            saved = "trajectory and video" if args.record else "trajectory"
-            print(f"[teleop] no time limit. Press P or close the window to save the {saved} and exit.")
+        saved = "trajectory and video" if args.record else "trajectory"
+        print(f"[teleop] 视口已打开，没有步数上限。先点击仿真窗口。按 P 或关闭窗口后保存{saved}。")
     else:
         demo = build_scripted_demo(env, args.task, args.robot)
         demo.reset()
-        print(f"[teleop] scripted full-trajectory export env={env_id}")
+        print(f"[teleop] line=scripted env={type(env).__name__} task={env_id}")
 
     episode = EpisodeRecord(
         task_name=args.task,
@@ -190,6 +201,7 @@ def main() -> int:
         instruction=getattr(cfg, "default_instruction", args.task),
         seed=args.seed,
         source="teleop" if args.policy == "keyboard" else "scripted",
+        metrics={"env_line": "teleop" if args.policy == "keyboard" else "scripted"},
     )
 
     success = False
@@ -225,7 +237,8 @@ def main() -> int:
     while kit_app.is_running():
         if stop_requested:
             break
-        if not args.no_time_limit and step_i >= args.steps:
+        # 键盘遥操只在按 P 或关闭窗口时结束。--steps 只截断脚本策略。
+        if args.policy != "keyboard" and step_i >= args.steps:
             break
         if args.record and step_i % 25 == 0:
             aim_camera(env, args.task, robot=args.robot)
@@ -356,7 +369,7 @@ def main() -> int:
         step_i += 1
         if demo is not None and demo.phase == "done" and step_i - demo._phase_t0 > 12:
             break
-        if done and not args.no_time_limit:
+        if done and args.policy != "keyboard":
             break
 
     if demo is not None:

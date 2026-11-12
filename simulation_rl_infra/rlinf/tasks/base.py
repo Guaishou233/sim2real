@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
-import gymnasium as gym
 import torch
 
 from simulation_rl_infra.physics_select import (
@@ -90,9 +89,9 @@ class SimRLInfraIsaaclabTaskEnv(IsaaclabBaseEnv):
             import simulation_rl_infra
 
             simulation_rl_infra.register_tasks()
-            from isaaclab_tasks.utils import load_cfg_from_registry
+            from simulation_rl_infra.envs import load_rl_cfg, make_rl_env
 
-            isaac_env_cfg = load_cfg_from_registry(env_id, "env_cfg_entry_point")
+            isaac_env_cfg = load_rl_cfg(env_id)
             isaac_env_cfg.scene.num_envs = num_envs
             if hasattr(isaac_env_cfg, "seed"):
                 isaac_env_cfg.seed = seed
@@ -105,7 +104,7 @@ class SimRLInfraIsaaclabTaskEnv(IsaaclabBaseEnv):
                 f"selection={kind} cfg={type(physics_cfg).__name__} solver={solver or kind}"
             )
             install_chunk_interface(isaac_env_cfg, spec, height, width, enable_cameras=enable_cameras)
-            env = gym.make(env_id, cfg=isaac_env_cfg, render_mode="rgb_array").unwrapped
+            env = make_rl_env(env_id, isaac_env_cfg, render_mode="rgb_array")
             return env, sim_app
 
         return make_env_isaaclab

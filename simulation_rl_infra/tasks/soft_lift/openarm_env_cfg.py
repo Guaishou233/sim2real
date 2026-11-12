@@ -18,6 +18,31 @@ from simulation_rl_infra.tasks.common.tabletop_env_cfg import BimanualTabletopEn
 from simulation_rl_infra.tasks.rl_setup import apply_task_rl
 
 
+def install_openarm_soft_lift_scene(cfg) -> None:
+    """场景和复位。不安装奖励或成功终止。"""
+    cfg.task_name = "soft_lift"
+    cfg.robot_asset_id = "openarm_bi"
+    cfg.default_instruction = "Use both arms to grasp the soft packaging bag and lift it carefully."
+    spawn_robot(cfg, cfg.robot_asset_id)
+    cfg.scene.env_spacing = 2.5
+    # deformable 不支持 replicate physics
+    cfg.scene.replicate_physics = False
+    install_arm_control(cfg, cfg.robot_asset_id)
+
+    # 与 Piper 相同：软袋摆在中线近端，scripted 双臂侧夹不再额外特权拉近
+    iz = float(SOFT_BAG_SPEC.init_pos[2])
+    cfg.scene.object = make_soft_bag(spec=replace(SOFT_BAG_SPEC, init_pos=(0.32, 0.0, iz)))
+    cfg.events.reset_object_position = EventTerm(
+        func=base_mdp.reset_nodal_state_uniform,
+        mode="reset",
+        params={
+            "position_range": {"x": (-0.01, 0.01), "y": (-0.01, 0.01), "z": (0.0, 0.0)},
+            "velocity_range": {},
+            "asset_cfg": SceneEntityCfg("object"),
+        },
+    )
+
+
 @configclass
 class OpenArmSoftLiftEnvCfg(BimanualTabletopEnvCfg):
     """双臂协同抓取可变形软包装袋并抬升。"""
@@ -28,26 +53,9 @@ class OpenArmSoftLiftEnvCfg(BimanualTabletopEnvCfg):
 
     def __post_init__(self):
         super().__post_init__()
-        spawn_robot(self, self.robot_asset_id)
+        install_openarm_soft_lift_scene(self)
         self.scene.num_envs = 16
-        self.scene.env_spacing = 2.5
         self.episode_length_s = 18.0
-        # deformable 不支持 replicate physics
-        self.scene.replicate_physics = False
-        install_arm_control(self, self.robot_asset_id)
-
-        # 与 Piper 相同：软袋摆在中线近端，scripted 双臂侧夹不再额外特权拉近
-        iz = float(SOFT_BAG_SPEC.init_pos[2])
-        self.scene.object = make_soft_bag(spec=replace(SOFT_BAG_SPEC, init_pos=(0.32, 0.0, iz)))
-        self.events.reset_object_position = EventTerm(
-            func=base_mdp.reset_nodal_state_uniform,
-            mode="reset",
-            params={
-                "position_range": {"x": (-0.01, 0.01), "y": (-0.01, 0.01), "z": (0.0, 0.0)},
-                "velocity_range": {},
-                "asset_cfg": SceneEntityCfg("object"),
-            },
-        )
         apply_task_rl(self, task="soft_lift", robot="openarm")
 
 

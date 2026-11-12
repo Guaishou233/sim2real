@@ -29,7 +29,6 @@ add_launcher_args(parser)
 args = parser.parse_args()
 args.enable_cameras = True
 
-import gymnasium as gym
 import imageio.v2 as imageio
 import numpy as np
 import torch
@@ -39,9 +38,9 @@ import simulation_rl_infra
 
 simulation_rl_infra.register_tasks()
 from isaaclab.sensors import CameraCfg
+from simulation_rl_infra.envs import load_rl_cfg, make_rl_env
 from simulation_rl_infra.policy import DummyPolicy
 from simulation_rl_infra.tasks.registry import ROBOTS, TASKS, resolve_env_id
-from isaaclab_tasks.utils import load_cfg_from_registry
 
 
 def _attach_front_camera(cfg) -> None:
@@ -113,11 +112,11 @@ def _pairs_from_args() -> list[tuple[str, str]]:
 
 def record_one(task: str, robot: str, out_dir: Path) -> Path:
     env_id = resolve_env_id(task, robot)
-    cfg = load_cfg_from_registry(env_id, "env_cfg_entry_point")
+    cfg = load_rl_cfg(env_id)
     if hasattr(cfg, "scene"):
         cfg.scene.num_envs = 1
         _attach_front_camera(cfg)
-    env = gym.make(env_id, cfg=cfg, render_mode="rgb_array").unwrapped
+    env = make_rl_env(env_id, cfg, render_mode="rgb_array")
     policy = DummyPolicy(chunk_size=1, noise=0.08, seed=args.seed)
 
     obs, _ = env.reset(seed=args.seed)

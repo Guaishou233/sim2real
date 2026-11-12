@@ -108,9 +108,11 @@ bash scripts/record_all_videos.sh
 
 ## 采集 → 训练
 
+键盘遥操、策略脚本演示和 RL 各自构建环境。遥操是 `ManagerBasedTeleEnv`，脚本演示是 `ManagerBasedScriptedEnv`，训练、BC 评测和 RLinf 仍用 Gym 注册的 `ManagerBasedRLEnv`。前两条没有奖励和成功终止。键盘遥操默认打开 Kit 视口，没有步数上限；先点击仿真窗口，按 P 或关闭窗口后落盘。
+
 ```bash
 "$SIMRL_PYTHON" "$SIMRL_ROOT/scripts/teleop_demo.py" \
-  --task pick_place --robot openarm --steps 400
+  --task pick_place --robot openarm
 ```
 
 ### Scripted → Robomimic BC → RSL（本仓主串通，暂不依赖 RLinf Offline）

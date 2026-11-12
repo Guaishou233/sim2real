@@ -39,7 +39,6 @@ parser.add_argument(
 add_launcher_args(parser)
 args = parser.parse_args()
 
-import gymnasium as gym
 import numpy as np
 import robomimic.utils.file_utils as FileUtils
 import robomimic.utils.torch_utils as TorchUtils
@@ -48,7 +47,7 @@ import torch
 import simulation_rl_infra
 
 simulation_rl_infra.register_tasks()
-from isaaclab_tasks.utils import parse_env_cfg
+from simulation_rl_infra.envs import load_rl_cfg, make_rl_env
 
 
 def _horizon_for_task(task: str, override: int) -> int:
@@ -107,7 +106,7 @@ def rollout(policy, env, success_term, horizon: int, device, *, strict: bool) ->
 
 def main() -> None:
     horizon = _horizon_for_task(args.task, args.horizon)
-    env_cfg = parse_env_cfg(args.task, device=args.device, num_envs=1)
+    env_cfg = load_rl_cfg(args.task, device=args.device, num_envs=1)
     if hasattr(env_cfg, "observations") and hasattr(env_cfg.observations, "policy"):
         env_cfg.observations.policy.concatenate_terms = True
     if hasattr(env_cfg, "terminations") and hasattr(env_cfg.terminations, "time_out"):
@@ -115,7 +114,7 @@ def main() -> None:
     success_term = getattr(getattr(env_cfg, "terminations", None), "success", None)
     if hasattr(env_cfg, "terminations"):
         env_cfg.terminations.success = None
-    env = gym.make(args.task, cfg=env_cfg).unwrapped
+    env = make_rl_env(args.task, env_cfg)
     torch.manual_seed(args.seed)
     np.random.seed(args.seed)
     device = TorchUtils.get_torch_device(try_to_use_cuda=True)

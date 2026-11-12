@@ -30,13 +30,12 @@ add_launcher_args(parser)
 args = parser.parse_args()
 args.enable_cameras = True
 
-import gymnasium as gym
 import imageio.v2 as imageio
 import numpy as np
 import torch
 
 import isaaclab_tasks  # noqa: F401
-from isaaclab_tasks.utils import load_cfg_from_registry
+from simulation_rl_infra.envs import load_rl_cfg, make_rl_env
 
 
 def _scripted_action(obs: torch.Tensor, step: int) -> torch.Tensor:
@@ -87,7 +86,7 @@ def _grab_frame(env) -> np.ndarray | None:
 
 
 def main() -> None:
-    cfg = load_cfg_from_registry(args.task, "env_cfg_entry_point")
+    cfg = load_rl_cfg(args.task)
     cfg.scene.num_envs = args.num_envs
     cfg.seed = args.seed
     if hasattr(cfg, "sim"):
@@ -98,7 +97,7 @@ def main() -> None:
             lookat=(0.55, 0.0, 0.12),
         )
 
-    env = gym.make(args.task, cfg=cfg, render_mode="rgb_array").unwrapped
+    env = make_rl_env(args.task, cfg, render_mode="rgb_array")
     obs, _ = env.reset(seed=args.seed)
     frames: list[np.ndarray] = []
     success = False

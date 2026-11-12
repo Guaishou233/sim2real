@@ -23,23 +23,22 @@ parser.add_argument("--out", type=str, default="simulation_rl_infra/outputs/traj
 add_launcher_args(parser)
 args = parser.parse_args()
 
-import gymnasium as gym
 import torch
 
 import simulation_rl_infra
 
 simulation_rl_infra.register_tasks()
 from simulation_rl_infra.data import EpisodeRecord, TrajectoryStep, TrajectoryWriter
+from simulation_rl_infra.envs import load_rl_cfg, make_rl_env
 from simulation_rl_infra.policy import DummyPolicy
 from simulation_rl_infra.tasks import TASK_ENV_IDS
-from isaaclab_tasks.utils import load_cfg_from_registry
 
 
 def main() -> None:
     env_id = TASK_ENV_IDS[args.task]
-    cfg = load_cfg_from_registry(env_id, "env_cfg_entry_point")
+    cfg = load_rl_cfg(env_id)
     cfg.scene.num_envs = args.num_envs
-    env = gym.make(env_id, cfg=cfg).unwrapped
+    env = make_rl_env(env_id, cfg)
     policy = DummyPolicy(chunk_size=1, noise=0.05, seed=args.seed)
 
     obs, _ = env.reset(seed=args.seed)

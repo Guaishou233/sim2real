@@ -39,15 +39,33 @@ _REACH_COMMANDS = ("left_ee_pose", "right_ee_pose")
 _REACH_CURRICULUM = ("action_rate", "joint_vel", "left_joint_vel", "right_joint_vel")
 
 
-def apply_task_rl(cfg, *, task: str, robot: str) -> None:
-    """安装该任务的策略观测、奖励和掉落终止。成功阈值与原先的 DoneTerm 一致。"""
+def apply_task_observations(cfg, *, task: str, robot: str) -> None:
+    """安装与训练同源的策略观测。
+
+    遥操和脚本演示只调用这一段，用来记录 BC 用的 policy 向量。
+    奖励、成功终止和训练用的碰撞栈留在 ``apply_task_rl``。
+    """
     if task not in {"pick_place", "bimanual_box", "soft_lift", "nut_thread"}:
-        raise ValueError(f"Unknown RL task {task!r}")
+        raise ValueError(f"Unknown task {task!r}")
     if robot not in {"openarm", "piper"}:
-        raise ValueError(f"Unknown RL robot {robot!r}")
+        raise ValueError(f"Unknown robot {robot!r}")
     _disable_reach_objective(cfg)
     arm = _arm_spec(robot)
     _add_arm_observations(cfg, arm)
+    if task == "pick_place":
+        _observe_pick_place(cfg)
+    elif task == "bimanual_box":
+        _observe_bimanual_box(cfg, robot)
+    elif task == "soft_lift":
+        _observe_soft_lift(cfg)
+    else:
+        _observe_nut_thread(cfg)
+
+
+def apply_task_rl(cfg, *, task: str, robot: str) -> None:
+    """安装该任务的策略观测、奖励和掉落终止。成功阈值与原先的 DoneTerm 一致。"""
+    apply_task_observations(cfg, task=task, robot=robot)
+    arm = _arm_spec(robot)
     if task == "pick_place":
         _setup_pick_place(cfg, robot, arm)
     elif task == "bimanual_box":
@@ -72,8 +90,9 @@ def _arm_spec(robot: str) -> dict:
 
 
 def _disable_reach_objective(cfg) -> None:
-    _clear(cfg.rewards, _REACH_REWARDS)
-    _clear(cfg.observations.policy, _REACH_OBSERVATIONS)
+    _clear(getattr(cfg, "rewards", None), _REACH_REWARDS)
+    observations = getattr(cfg, "observations", None)
+    _clear(getattr(observations, "policy", None), _REACH_OBSERVATIONS)
     _clear(getattr(cfg, "commands", None), _REACH_COMMANDS)
     _clear(getattr(cfg, "curriculum", None), _REACH_CURRICULUM)
 
@@ -124,12 +143,15 @@ def _init_xyz(cfg) -> tuple[float, float, float]:
     return float(pos[0]), float(pos[1]), float(pos[2])
 
 
+def _observe_pick_place(cfg) -> None:
+    _add_goal_observation(cfg, (PICK_BIN_XY[0], PICK_BIN_XY[1], PICK_PLACE_Z))
+    _add_object_quat(cfg)
+
+
 def _setup_pick_place(cfg, robot: str, arm: dict) -> None:
     xy_threshold = 0.16 if robot == "openarm" else 0.18
     height_max = 0.45
     goal = (PICK_BIN_XY[0], PICK_BIN_XY[1], PICK_PLACE_Z)
-    _add_goal_observation(cfg, goal)
-    _add_object_quat(cfg)
     _clear(cfg.rewards, ("place_bonus",))
     cfg.rewards.reach = RewTerm(
         func=l_mdp.ee_object_distance_reward,
@@ -173,13 +195,19 @@ def _setup_pick_place(cfg, robot: str, arm: dict) -> None:
     _drop_if_fallen(cfg)
 
 
+def _observe_bimanual_box(cfg, robot: str) -> None:
+    spec = OPENARM_LOGISTICS_BOX_SPEC if robot == "openarm" else PIPER_LOGISTICS_BOX_SPEC
+    target_height = 0.46 if robot == "openarm" else 0.42
+    goal = (spec.place_pos[0], spec.place_pos[1], target_height)
+    _add_goal_observation(cfg, goal)
+    _add_object_quat(cfg)
+
+
 def _setup_bimanual_box(cfg, robot: str, arm: dict) -> None:
     spec = OPENARM_LOGISTICS_BOX_SPEC if robot == "openarm" else PIPER_LOGISTICS_BOX_SPEC
     target_height = 0.46 if robot == "openarm" else 0.42
     rest_z = _init_xyz(cfg)[2]
     goal = (spec.place_pos[0], spec.place_pos[1], target_height)
-    _add_goal_observation(cfg, goal)
-    _add_object_quat(cfg)
     cfg.rewards.approach = RewTerm(
         func=l_mdp.dual_ee_distance_reward,
         weight=1.5,
@@ -236,10 +264,14 @@ def _setup_bimanual_box(cfg, robot: str, arm: dict) -> None:
     _drop_if_fallen(cfg)
 
 
+def _observe_soft_lift(cfg) -> None:
+    x, y, _rest_z = _init_xyz(cfg)
+    _add_goal_observation(cfg, (x, y, 0.30))
+
+
 def _setup_soft_lift(cfg, arm: dict) -> None:
-    x, y, rest_z = _init_xyz(cfg)
+    _x, _y, rest_z = _init_xyz(cfg)
     goal_z = 0.30
-    _add_goal_observation(cfg, (x, y, goal_z))
     cfg.rewards.approach = RewTerm(
         func=l_mdp.dual_ee_distance_reward,
         weight=2.0,
@@ -285,9 +317,6 @@ def _setup_nut_thread(cfg, robot: str, arm: dict) -> None:
     bolt_z = float(cfg.scene.bolt.init_state.pos[2]) + BOLT_TIP_OFFSET_Z
     ee_body = arm["active_ee"]
     distance_threshold = 0.12 if robot == "openarm" else 0.08
-    _add_object_quat(cfg)
-    cfg.observations.policy.bolt_tip = ObsTerm(func=l_mdp.bolt_tip_in_robot_root)
-    cfg.observations.policy.insertion_goal = ObsTerm(func=l_mdp.nut_insertion_goal_in_robot_root)
     cfg.rewards.reach = RewTerm(
         func=l_mdp.ee_object_distance_reward,
         weight=2.0,
@@ -316,3 +345,9 @@ def _setup_nut_thread(cfg, robot: str, arm: dict) -> None:
     )
     cfg.terminations.success = DoneTerm(func=l_mdp.nut_align_success, params=success_params)
     _drop_if_fallen(cfg)
+
+
+def _observe_nut_thread(cfg) -> None:
+    _add_object_quat(cfg)
+    cfg.observations.policy.bolt_tip = ObsTerm(func=l_mdp.bolt_tip_in_robot_root)
+    cfg.observations.policy.insertion_goal = ObsTerm(func=l_mdp.nut_insertion_goal_in_robot_root)

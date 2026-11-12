@@ -67,7 +67,6 @@ args = parser.parse_args()
 # 本脚本只做录像。Lab 3 没有 --enable_cameras，渲染开关写在启动参数上。
 args.enable_cameras = True
 
-import gymnasium as gym
 import imageio.v2 as imageio
 import numpy as np
 import torch
@@ -75,6 +74,7 @@ import torch
 import simulation_rl_infra
 
 simulation_rl_infra.register_tasks()
+from simulation_rl_infra.envs import build_scripted_cfg, load_rl_cfg, make_rl_env, make_scripted_env
 from simulation_rl_infra.policy import DummyPolicy, build_scripted_demo
 from simulation_rl_infra.recording.front_camera import aim_camera, attach_camera, grab
 from simulation_rl_infra.tasks.registry import resolve_env_id
@@ -85,7 +85,6 @@ from simulation_rl_infra.vis import (
     collect_pose_guide_from_demo,
     collect_workspace_waypoints_from_demo,
 )
-from isaaclab_tasks.utils import load_cfg_from_registry
 
 # 按 schedule 总和留余量，避免 Piper 长程任务被默认 220 截断
 _TASK_STEPS: dict[tuple[str, str], int] = {
@@ -119,26 +118,31 @@ def disable_debug_vis(cfg) -> None:
 
 def main() -> None:
     env_id = resolve_env_id(args.task, args.robot)
-    cfg = load_cfg_from_registry(env_id, "env_cfg_entry_point")
     use_cam = bool(getattr(args, "enable_cameras", False))
     # 未显式传 --steps 时按任务×机型自动拉满 schedule
     if "--steps" not in __import__("sys").argv:
         args.steps = _TASK_STEPS.get((args.task, args.robot), max(args.steps, 360))
-    disable_debug_vis(cfg)
-    if hasattr(cfg, "scene"):
+    if args.policy == "scripted":
+        cfg = build_scripted_cfg(args.task, args.robot)
+    else:
+        cfg = load_rl_cfg(env_id)
         cfg.scene.num_envs = 1
-        try:
-            attach_camera(cfg, args.task, use_cam, robot=args.robot, width=args.width, height=args.height)
-        except Exception as e:
-            print(f"[warn] camera attach skipped: {e}")
-    # 录制关闭成功终止，避免抬升途中打断脚本相位
-    if hasattr(cfg, "terminations") and hasattr(cfg.terminations, "success"):
-        cfg.terminations.success = None
-    # 脚本相位可能长于默认 20 s（约 30 Hz），避免录到一半被 episode 截断
-    if hasattr(cfg, "episode_length_s"):
-        cfg.episode_length_s = max(float(cfg.episode_length_s), args.steps / 30.0 + 5.0)
+        if hasattr(cfg, "terminations") and hasattr(cfg.terminations, "success"):
+            cfg.terminations.success = None
+        if hasattr(cfg, "episode_length_s"):
+            cfg.episode_length_s = max(float(cfg.episode_length_s), args.steps / 30.0 + 5.0)
+    disable_debug_vis(cfg)
+    try:
+        attach_camera(cfg, args.task, use_cam, robot=args.robot, width=args.width, height=args.height)
+    except Exception as e:
+        print(f"[warn] camera attach skipped: {e}")
 
-    env = gym.make(env_id, cfg=cfg, render_mode="rgb_array").unwrapped
+    if args.policy == "scripted":
+        print(f"[record] line=scripted env=ManagerBasedScriptedEnv task={env_id}")
+        env = make_scripted_env(cfg, seed=args.seed, render_mode="rgb_array")
+    else:
+        print(f"[record] line=rl env=ManagerBasedRLEnv task={env_id}")
+        env = make_rl_env(env_id, cfg, render_mode="rgb_array")
     obs, _ = env.reset(seed=args.seed)
     if use_cam:
         aim_camera(env, args.task, robot=args.robot)
