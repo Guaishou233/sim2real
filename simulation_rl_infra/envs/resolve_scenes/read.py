@@ -1,7 +1,4 @@
-"""从场景 USD 读取物理事实，并把遥操动作换成关节目标。
-
-这里不创建仿真、不改 USD。关节刚度和阻尼只读出来做对照，不会写回。
-"""
+"""只读场景 USD。不创建仿真，不改文件。"""
 
 from __future__ import annotations
 
@@ -9,29 +6,19 @@ import math
 from dataclasses import dataclass
 from pathlib import Path
 
-import numpy as np
-
 from simulation_rl_infra.paths import assets_dir
-from simulation_rl_infra.robots.piper import bimanual_config
-
-_PIPER = bimanual_config()
-ARM_ACTION_SCALE = _PIPER.joint_action_scale()
-LEFT_ARM_JOINTS = list(_PIPER.left_arm_joints)
-RIGHT_ARM_JOINTS = list(_PIPER.right_arm_joints)
-GRIPPER_OPEN = dict(_PIPER.gripper_open)
-GRIPPER_CLOSE = dict(_PIPER.gripper_close)
-ACTION_DIM = len(LEFT_ARM_JOINTS) + len(RIGHT_ARM_JOINTS) + 2
 
 
-def default_teleop_usd() -> Path:
-    """和 Isaac Sim 里直接打开后点 Play 的那份场景。"""
+def default_scene_usd() -> Path:
+    """当前可直接打开并点 Play 的场景。"""
     return assets_dir() / "Sences" / "ConveyorBeltdemo.usd"
 
 
-def resolve_teleop_usd(usd_path: str | Path | None = None) -> Path:
-    path = Path(usd_path).expanduser() if usd_path else default_teleop_usd()
+def resolve_scene_usd(usd_path: str | Path | None = None) -> Path:
+    """解析场景 USD。省略路径时用 :func:`default_scene_usd`。"""
+    path = Path(usd_path).expanduser() if usd_path else default_scene_usd()
     if not path.is_file():
-        raise FileNotFoundError(f"遥操场景 USD 不存在: {path}")
+        raise FileNotFoundError(f"场景 USD 不存在: {path}")
     return path.resolve()
 
 
@@ -55,6 +42,16 @@ class DriveJoint:
     target: float
 
 
+@dataclass(frozen=True)
+class SceneReadout:
+    """一份场景 USD 里已经写好的物理事实。"""
+
+    usd_path: str
+    physics: PhysicsSceneFacts
+    drives: tuple[DriveJoint, ...]
+    robot_prim_path: str | None
+
+
 def physics_scene_facts(stage) -> PhysicsSceneFacts:
     from pxr import UsdPhysics
 
@@ -75,12 +72,13 @@ def physics_scene_facts(stage) -> PhysicsSceneFacts:
     )
 
 
-def load_physics_scene(usd_path: str | Path) -> PhysicsSceneFacts:
+def load_physics_scene(usd_path: str | Path | None = None) -> PhysicsSceneFacts:
     from pxr import Usd
 
-    stage = Usd.Stage.Open(str(resolve_teleop_usd(usd_path)))
+    path = resolve_scene_usd(usd_path)
+    stage = Usd.Stage.Open(str(path))
     if stage is None:
-        raise RuntimeError(f"无法打开场景 USD: {usd_path}")
+        raise RuntimeError(f"无法打开场景 USD: {path}")
     return physics_scene_facts(stage)
 
 
@@ -100,16 +98,17 @@ def _si_limit(value, motion: str) -> float:
     return number
 
 
-def load_robot_drives(usd_path: str | Path, robot_prim: str = "/World/piper_dual") -> list[DriveJoint]:
+def load_robot_drives(usd_path: str | Path | None = None, robot_prim: str = "/World/piper_dual") -> list[DriveJoint]:
     """读取已经写在关节上的驱动。返回值用弧度或米，和 PhysX 运行时一致。"""
     from pxr import Usd
 
-    stage = Usd.Stage.Open(str(resolve_teleop_usd(usd_path)))
+    path = resolve_scene_usd(usd_path)
+    stage = Usd.Stage.Open(str(path))
     if stage is None:
-        raise RuntimeError(f"无法打开场景 USD: {usd_path}")
+        raise RuntimeError(f"无法打开场景 USD: {path}")
     joints = stage.GetPrimAtPath(f"{robot_prim}/joints")
     if not joints.IsValid():
-        raise RuntimeError(f"{robot_prim}/joints 不存在，这份 USD 不能当作遥操场景打开")
+        raise RuntimeError(f"{robot_prim}/joints 不存在，这份 USD 不能当作可播放场景打开")
     drives: list[DriveJoint] = []
     for prim in joints.GetChildren():
         motion = _drive_motion(prim)
@@ -131,7 +130,7 @@ def load_robot_drives(usd_path: str | Path, robot_prim: str = "/World/piper_dual
             )
         )
     if not drives:
-        raise RuntimeError(f"{robot_prim} 上没有关节驱动，打开后点 Play 也不会有可遥操的机械臂")
+        raise RuntimeError(f"{robot_prim} 上没有关节驱动，打开后点 Play 也不会有可驱动的机械臂")
     return drives
 
 
@@ -188,26 +187,13 @@ def zero_mass_collision_bodies(stage) -> list[str]:
     return sorted(paths)
 
 
-def position_targets(action: np.ndarray, defaults: dict[str, float], drives: list[DriveJoint]) -> dict[str, float]:
-    """把 14 维关节动作换成位置目标。不返回、不修改刚度或阻尼。"""
-    raw = np.asarray(action, dtype=np.float32).reshape(-1)
-    if raw.shape[0] != ACTION_DIM:
-        raise ValueError(f"遥操动作应为 {ACTION_DIM} 维，收到 {raw.shape[0]}")
-    by_name = {drive.name: drive for drive in drives}
-    targets = {name: float(value) for name, value in defaults.items()}
-    arm_names = LEFT_ARM_JOINTS + RIGHT_ARM_JOINTS
-    for index, name in enumerate(arm_names):
-        drive = by_name[name]
-        target = float(defaults[name]) + ARM_ACTION_SCALE * float(raw[index])
-        targets[name] = float(np.clip(target, drive.lower, drive.upper))
-    side_commands = (
-        ("left_", GRIPPER_OPEN if float(raw[-2]) >= 0.0 else GRIPPER_CLOSE),
-        ("right_", GRIPPER_OPEN if float(raw[-1]) >= 0.0 else GRIPPER_CLOSE),
+def read_scene(usd_path: str | Path | None = None, robot_prim_path: str | None = None) -> SceneReadout:
+    """读取场景 USD 的物理场景；给出机器人根时再读关节驱动。不启动仿真。"""
+    path = resolve_scene_usd(usd_path)
+    drives = tuple(load_robot_drives(path, robot_prim_path)) if robot_prim_path else ()
+    return SceneReadout(
+        usd_path=str(path),
+        physics=load_physics_scene(path),
+        drives=drives,
+        robot_prim_path=robot_prim_path,
     )
-    for prefix, command in side_commands:
-        for name, value in command.items():
-            if not name.startswith(prefix) or name not in by_name:
-                continue
-            drive = by_name[name]
-            targets[name] = float(np.clip(float(value), drive.lower, drive.upper))
-    return targets

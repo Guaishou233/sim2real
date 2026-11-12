@@ -11,14 +11,13 @@ import numpy as np
 from simulation_rl_infra.envs.build import build_teleop_cfg
 from pxr import Usd
 
-from simulation_rl_infra.envs.usd_scene import (
-    ACTION_DIM,
+from simulation_rl_infra.envs.resolve_scenes import (
     load_physics_scene,
     load_robot_drives,
-    position_targets,
-    resolve_teleop_usd,
+    resolve_scene_usd,
     zero_mass_collision_bodies,
 )
+from simulation_rl_infra.envs.usd_teleop_env import ACTION_DIM, position_targets
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -30,17 +29,24 @@ def test_teleop_cfg_points_at_the_playable_usd() -> None:
     assert Path(cfg.usd_path).is_file()
     assert not hasattr(cfg, "scene")
     assert "install_task_scene" not in inspect.getsource(build_teleop_cfg)
-    source = (ROOT / "simulation_rl_infra" / "envs" / "usd_teleop_env.py").read_text(encoding="utf-8")
-    assert "SimulationContext(" not in source
-    assert "isaaclab.sim" not in source
-    assert "install_task_scene" not in source
-    assert "set_dof_stiffnesses" not in source
-    assert "write_parsed_mass" not in source
-    assert "set_masses" not in source
+    teleop_source = (ROOT / "simulation_rl_infra" / "envs" / "usd_teleop_env.py").read_text(encoding="utf-8")
+    play_source = (ROOT / "simulation_rl_infra" / "envs" / "resolve_scenes" / "play.py").read_text(encoding="utf-8")
+    assert "ResolvedScene" in teleop_source
+    assert "open_stage" not in teleop_source
+    assert "attach_stage" not in teleop_source
+    for source in (teleop_source, play_source):
+        assert "SimulationContext(" not in source
+        assert "isaaclab.sim" not in source
+        assert "install_task_scene" not in source
+        assert "set_dof_stiffnesses" not in source
+        assert "write_parsed_mass" not in source
+        assert "set_masses" not in source
+    assert "open_stage" in play_source
+    assert "attach_stage" in play_source
 
 
 def test_zero_mass_boxes_go_to_the_parser() -> None:
-    stage = Usd.Stage.Open(str(resolve_teleop_usd(None)))
+    stage = Usd.Stage.Open(str(resolve_scene_usd(None)))
     paths = zero_mass_collision_bodies(stage)
     assert paths == [
         "/World/longbox_a10",
@@ -54,7 +60,7 @@ def test_zero_mass_boxes_go_to_the_parser() -> None:
 
 
 def test_usd_physics_scene_and_drives_stay_authored() -> None:
-    path = resolve_teleop_usd(None)
+    path = resolve_scene_usd(None)
     physics = load_physics_scene(path)
     assert physics.prim_path == "/PhysicsScene"
     assert physics.gpu_dynamics is True

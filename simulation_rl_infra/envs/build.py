@@ -4,6 +4,7 @@
 - ``build_scripted_cfg`` / ``make_scripted_env``：``ManagerBasedScriptedEnv``，按配置安装场景。
 - ``build_teleop_cfg`` / ``make_teleop_env``：直接打开场景 USD，不再按配置重搭场景。
 
+已写好的场景 USD 由 ``resolve_scenes`` 读取，并按 Isaac Sim 里点 Play 的方式播放。
 脚本演示复用场景安装和策略观测，不实例化 RL 配置。
 """
 
@@ -12,7 +13,7 @@ from __future__ import annotations
 from typing import Any
 
 from simulation_rl_infra.envs.interaction_cfg import ScriptedTabletopEnvCfg
-from simulation_rl_infra.envs.usd_scene import resolve_teleop_usd
+from simulation_rl_infra.envs.resolve_scenes import resolve_scene_usd
 from simulation_rl_infra.envs.usd_teleop_env import UsdTeleopCfg
 from simulation_rl_infra.tasks.rl_setup import apply_task_observations
 from simulation_rl_infra.tasks.scene_install import install_task_scene
@@ -58,7 +59,7 @@ def make_scripted_env(cfg: ScriptedTabletopEnvCfg, *, seed: int | None = None, r
 def build_teleop_cfg(task: str, robot: str, usd_path: str | None = None) -> UsdTeleopCfg:
     """遥操：打开场景 USD。``task`` / ``robot`` 不参与搭场景。"""
     del task, robot
-    path = resolve_teleop_usd(usd_path)
+    path = resolve_scene_usd(usd_path)
     return UsdTeleopCfg(usd_path=str(path))
 
 
