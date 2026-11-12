@@ -10,4 +10,10 @@ from simulation_rl_infra.envs.interaction_env import ManagerBasedInteractionEnv
 
 
 class ManagerBasedTeleEnv(ManagerBasedInteractionEnv):
-    """键盘或真机遥操使用的环境。"""
+    """旧的配置重搭入口。键盘遥操已改为直接打开场景 USD。"""
+
+    def __init__(self, cfg, render_mode: str | None = None):
+        del cfg, render_mode
+        raise RuntimeError(
+            "键盘遥操不再按配置重搭场景。请使用 make_teleop_env，它会打开场景 USD 后直接播放。"
+        )

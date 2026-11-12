@@ -23,7 +23,7 @@
 ## 改动约定
 
 - 机型切换只动 Robot Asset Adapter / Gym ID，不改 Policy 主接口（7D Action Chunk）
-- 遥操、策略脚本演示、RL 各自构建环境（`ManagerBasedTeleEnv` / `ManagerBasedScriptedEnv` / `ManagerBasedRLEnv`）。不要把 RL 配置改一改拿去给遥操或脚本演示用
+- 遥操、策略脚本演示、RL 各自构建环境。遥操直接打开场景 USD（`UsdTeleopEnv`），脚本演示是 `ManagerBasedScriptedEnv`，RL 是 `ManagerBasedRLEnv`。不要把 RL 配置改一改拿去给遥操或脚本演示用，也不要在遥操里按配置重搭场景
 - 演示策略物理门禁默认开启；禁止未接触远距吸物体
 - Piper 资产改动后须重跑 `prepare_piper_dual_urdf.py` + `convert_piper_usd.py`
 - Nucleus 资产（OpenArm / Factory / YCB / KLT）不要硬编码本机绝对路径

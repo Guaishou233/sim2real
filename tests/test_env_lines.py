@@ -14,26 +14,26 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_interaction_cfgs_are_not_rl_envs() -> None:
+    teleop = build_teleop_cfg("pick_place", "openarm")
+    assert teleop.line == "teleop"
+    assert teleop.usd_path.endswith("ConveyorBeltdemo.usd")
+    assert "UsdTeleopEnv" in teleop.class_type
+    assert not isinstance(teleop, ManagerBasedRLEnvCfg)
+    assert "rewards" not in getattr(teleop, "__dataclass_fields__", {})
     for task in TASKS:
         for robot in ROBOTS:
-            teleop = build_teleop_cfg(task, robot)
             scripted = build_scripted_cfg(task, robot)
-            for cfg, line, class_name in (
-                (teleop, "teleop", "ManagerBasedTeleEnv"),
-                (scripted, "scripted", "ManagerBasedScriptedEnv"),
-            ):
-                assert cfg.line == line
-                assert class_name in str(cfg.class_type)
-                assert cfg.scene.num_envs == 1
-                assert not isinstance(cfg, ManagerBasedRLEnvCfg)
-                fields = cfg.__dataclass_fields__
-                assert "rewards" not in fields
-                assert "terminations" not in fields
-                assert "episode_length_s" not in fields
-                assert cfg.observations.policy.object_position is not None
-                assert cfg.task_name == task
-                assert cfg.robot_asset_id.startswith(robot)
-            assert teleop.observations.policy.enable_corruption is False
+            assert scripted.line == "scripted"
+            assert "ManagerBasedScriptedEnv" in str(scripted.class_type)
+            assert scripted.scene.num_envs == 1
+            assert not isinstance(scripted, ManagerBasedRLEnvCfg)
+            fields = scripted.__dataclass_fields__
+            assert "rewards" not in fields
+            assert "terminations" not in fields
+            assert "episode_length_s" not in fields
+            assert scripted.observations.policy.object_position is not None
+            assert scripted.task_name == task
+            assert scripted.robot_asset_id.startswith(robot)
             assert scripted.observations.policy.enable_corruption is True
 
 

@@ -1,17 +1,19 @@
 """三条环境构建线路。
 
 - ``load_rl_cfg`` / ``make_rl_env``：Gym 注册的 ``ManagerBasedRLEnv``，含奖励和终止。
-- ``build_scripted_cfg`` / ``make_scripted_env``：``ManagerBasedScriptedEnv``。
-- ``build_teleop_cfg`` / ``make_teleop_env``：``ManagerBasedTeleEnv``。
+- ``build_scripted_cfg`` / ``make_scripted_env``：``ManagerBasedScriptedEnv``，按配置安装场景。
+- ``build_teleop_cfg`` / ``make_teleop_env``：直接打开场景 USD，不再按配置重搭场景。
 
-后两条只复用场景安装和策略观测，不实例化 RL 配置。
+脚本演示复用场景安装和策略观测，不实例化 RL 配置。
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-from simulation_rl_infra.envs.interaction_cfg import ScriptedTabletopEnvCfg, TeleopTabletopEnvCfg
+from simulation_rl_infra.envs.interaction_cfg import ScriptedTabletopEnvCfg
+from simulation_rl_infra.envs.usd_scene import resolve_teleop_usd
+from simulation_rl_infra.envs.usd_teleop_env import UsdTeleopCfg
 from simulation_rl_infra.tasks.rl_setup import apply_task_observations
 from simulation_rl_infra.tasks.scene_install import install_task_scene
 
@@ -53,21 +55,22 @@ def make_scripted_env(cfg: ScriptedTabletopEnvCfg, *, seed: int | None = None, r
     return ManagerBasedScriptedEnv(cfg, render_mode=render_mode)
 
 
-def build_teleop_cfg(task: str, robot: str) -> TeleopTabletopEnvCfg:
-    """遥操：单环境，观测不加噪声。场景复位一次后由人操作到按 P。"""
-    cfg = TeleopTabletopEnvCfg()
-    _install_interaction(cfg, task, robot)
-    cfg.observations.policy.enable_corruption = False
-    return cfg
+def build_teleop_cfg(task: str, robot: str, usd_path: str | None = None) -> UsdTeleopCfg:
+    """遥操：打开场景 USD。``task`` / ``robot`` 不参与搭场景。"""
+    del task, robot
+    path = resolve_teleop_usd(usd_path)
+    return UsdTeleopCfg(usd_path=str(path))
 
 
-def make_teleop_env(cfg: TeleopTabletopEnvCfg, *, seed: int | None = None):
+def make_teleop_env(cfg: UsdTeleopCfg, *, seed: int | None = None):
     _require_line(cfg, "teleop")
+    if not getattr(cfg, "usd_path", ""):
+        raise TypeError("遥操配置必须带场景 USD 路径，不能用桌面配置重搭场景")
     if seed is not None:
         cfg.seed = int(seed)
-    from simulation_rl_infra.envs.teleop_env import ManagerBasedTeleEnv
+    from simulation_rl_infra.envs.usd_teleop_env import UsdTeleopEnv
 
-    return ManagerBasedTeleEnv(cfg)
+    return UsdTeleopEnv(cfg, seed=seed)
 
 
 def _install_interaction(cfg, task: str, robot: str) -> None:

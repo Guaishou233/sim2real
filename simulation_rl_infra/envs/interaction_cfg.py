@@ -40,7 +40,7 @@ class InteractionTabletopEnvCfg(ManagerBasedEnvCfg):
 
 @configclass
 class TeleopTabletopEnvCfg(InteractionTabletopEnvCfg):
-    """人工遥操。对应 ``ManagerBasedTeleEnv``。"""
+    """旧的桌面遥操配置。键盘遥操现在打开场景 USD，不再实例化这个配置。"""
 
     class_type: type | str = "simulation_rl_infra.envs.teleop_env:ManagerBasedTeleEnv"
     line: str = "teleop"

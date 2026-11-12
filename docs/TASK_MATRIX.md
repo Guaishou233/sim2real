@@ -22,11 +22,11 @@ bash simulation_rl_infra/scripts/record_all_videos.sh
 
 | 线路 | 环境类 | 入口 |
 | --- | --- | --- |
-| 遥操 | `ManagerBasedTeleEnv` | `teleop_demo.py --policy keyboard` |
+| 遥操 | 直接打开 `assets/Sences/ConveyorBeltdemo.usd` 后播放 | `teleop_demo.py --policy keyboard` |
 | 策略脚本演示 | `ManagerBasedScriptedEnv` | `teleop_demo.py --policy scripted`、`record_one_video.py --policy scripted` |
 | RL | `ManagerBasedRLEnv` | `train_rsl_rl.sh`、`play_bc.py`、RLinf |
 
-三条线共用场景安装和 policy 观测。遥操和脚本演示不创建奖励管理器，也不会因成功或超时自动复位。
+脚本演示和 RL 按各自配置安装场景。遥操打开 `assets/Sences/ConveyorBeltdemo.usd` 后播放，物理与在 Isaac Sim 里打开该文件并点 Play 一致。遥操和脚本演示没有奖励管理器，也不会因成功或超时自动复位。
 
 ## 采集 → 训练
 
@@ -37,7 +37,7 @@ bash simulation_rl_infra/scripts/record_all_videos.sh
 | Offline BC | `demos_to_robomimic_hdf5.py` → `train_bc.sh` / `play_bc.py` | `outputs/robomimic/{task}_{robot}/dataset.hdf5` + BC ckpt |
 | BC→RSL | `export_bc_to_rsl.py` + `BC_INIT=... ./scripts/train_rsl_rl.sh` | `logs/rsl_rl/bc_init/.../model_bc_init.pt` → PPO |
 | Online RL | `./scripts/train_rsl_rl.sh <task> <robot>` | `logs/rsl_rl/` |
-| 键盘遥操 | `scripts/teleop_demo.py --task pick_place --robot openarm` | Kit 视口，无步数上限；按 P 后写完整 joint / gripper / 7D chunk 轨迹 |
+| 键盘遥操 | `scripts/teleop_demo.py --policy keyboard` | 打开 `assets/Sences/ConveyorBeltdemo.usd`，Kit 视口，无步数上限；按 P 后写轨迹 |
 | Action 桥 | `ActionChunkBridge`（7D ↔ 14D；协议旁路，**非** OpenArm RSL 标签） | smoke / 单测 |
 | RLinf Offline（可选） | `rlinf/configs/train/offline_template.yaml` | 另路；主串通见 `docs/BC_RSL_PIPELINE.md` |
 

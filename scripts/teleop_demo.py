@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """遥操 / 演示采集入口。
 
-键盘遥操走 ``ManagerBasedTeleEnv``，脚本策略走 ``ManagerBasedScriptedEnv``。
-两条线都不实例化 RL 的 ``ManagerBasedRLEnv``。
+键盘遥操直接打开场景 USD（默认 ``assets/Sences/ConveyorBeltdemo.usd``），
+播放方式与在 Isaac Sim 里打开该文件后点 Play 相同，不再按任务配置重搭场景。
+脚本策略走 ``ManagerBasedScriptedEnv``。两条线都不实例化 RL 的 ``ManagerBasedRLEnv``。
 
 - `--policy keyboard`：双手关节键盘，按住持续转动，松开停住
 - `--policy scripted`：无头无键盘时用脚本策略落完整轨（joint / gripper / 7D / success）
@@ -42,6 +43,11 @@ parser.add_argument("--failed_dir", type=str, default=str(_REPO_ROOT / "outputs"
 parser.add_argument("--pos_sensitivity", type=float, default=0.04)
 parser.add_argument("--rot_sensitivity", type=float, default=0.08)
 parser.add_argument("--policy", default="keyboard", choices=["keyboard", "scripted"])
+parser.add_argument(
+    "--scene_usd",
+    default="",
+    help="键盘遥操直接打开的场景 USD。默认 assets/Sences/ConveyorBeltdemo.usd",
+)
 # 未显式传 --steps 时，scripted 按任务×机型拉满（与 record_one_video 对齐）
 _TASK_STEPS: dict[tuple[str, str], int] = {
     ("pick_place", "openarm"): 1500,
@@ -125,21 +131,23 @@ def _policy_vec(obs) -> list[float]:
 
 
 def main() -> int:
-    env_id = resolve_env_id(args.task, args.robot)
     if args.no_time_limit and args.policy != "keyboard":
         raise ValueError("--no_time_limit 只用于 --policy keyboard")
     if args.policy == "scripted" and "--steps" not in __import__("sys").argv:
         args.steps = _TASK_STEPS.get((args.task, args.robot), max(args.steps, 360))
     if args.policy == "keyboard":
-        cfg = build_teleop_cfg(args.task, args.robot)
+        cfg = build_teleop_cfg(args.task, args.robot, usd_path=args.scene_usd or None)
+        env_id = cfg.usd_path
+        print(f"[teleop] 直接打开场景 USD，不按 --task/--robot 重搭: {cfg.usd_path}", flush=True)
     else:
+        env_id = resolve_env_id(args.task, args.robot)
         cfg = build_scripted_cfg(args.task, args.robot)
     view = camera_view(args.task, args.robot)
     if hasattr(cfg, "sim"):
         from isaaclab.visualizers import VisualizerCfg
 
         cfg.sim.default_visualizer_cfg = VisualizerCfg(eye=view["eye"], lookat=view["lookat"])
-    if args.record:
+    if args.record and args.policy != "keyboard":
         try:
             attach_camera(cfg, args.task, True, robot=args.robot)
         except Exception as exc:
@@ -150,14 +158,15 @@ def main() -> int:
         env = make_scripted_env(cfg, seed=args.seed)
     obs, _ = env.reset(seed=args.seed)
     expected_act = int(env.action_space.shape[-1])
-    if args.robot == "openarm" and expected_act != 16:
+    robot_kind = getattr(env, "robot_kind", args.robot)
+    if robot_kind == "openarm" and expected_act != 16:
         print(f"[warn] OpenArm action dim={expected_act}, expected 16")
-    if args.robot == "piper" and expected_act != 14:
+    if robot_kind == "piper" and expected_act != 14:
         print(f"[warn] Piper action dim={expected_act}, expected 14")
     video_writer = None
     video_frames = 0
     video_path = None
-    if args.record:
+    if args.record and args.policy != "keyboard":
         aim_camera(env, args.task, robot=args.robot)
         video_dir = Path("simulation_rl_infra/outputs/videos")
         video_dir.mkdir(parents=True, exist_ok=True)
@@ -165,6 +174,8 @@ def main() -> int:
         video_writer = imageio.get_writer(str(video_path), fps=30, macro_block_size=1)
         view = camera_view(args.task, args.robot)
         print(f"[teleop] recording camera eye={view['eye']} lookat={view['lookat']} -> {video_path}")
+    elif args.policy == "keyboard":
+        print("[teleop] 不往 USD 里加相机。请看 Kit 视口，画面与打开该 USD 后点 Play 相同。")
     else:
         print("[teleop] video recording off")
 
@@ -175,7 +186,10 @@ def main() -> int:
     demo = None
     if args.policy == "keyboard":
         robot0 = env.scene["robot"]
-        left_names, right_names = openarm_bi_joint_lists() if args.robot == "openarm" else piper_bi_joint_lists()
+        robot_kind = getattr(env, "robot_kind", args.robot)
+        if robot_kind != args.robot:
+            print(f"[teleop] --robot {args.robot} 不参与搭场景。USD 里的机器人是 {robot_kind}。", flush=True)
+        left_names, right_names = openarm_bi_joint_lists() if robot_kind == "openarm" else piper_bi_joint_lists()
         left_ids = _joint_ids(robot0, left_names)
         right_ids = _joint_ids(robot0, right_names)
         q_l, d_l, lim_l = _arm_state(robot0, left_ids)
@@ -195,9 +209,9 @@ def main() -> int:
         print(f"[teleop] line=scripted env={type(env).__name__} task={env_id}")
 
     episode = EpisodeRecord(
-        task_name=args.task,
+        task_name=getattr(cfg, "task_name", "") or args.task,
         env_id=env_id,
-        robot_asset_id=f"{args.robot}_bi",
+        robot_asset_id=getattr(cfg, "robot_asset_id", "") or f"{args.robot}_bi",
         instruction=getattr(cfg, "default_instruction", args.task),
         seed=args.seed,
         source="teleop" if args.policy == "keyboard" else "scripted",

@@ -19,7 +19,7 @@
 | `../skills/` / `../.agents/skills/` | Skills 副本 |
 | `../scripts/record_one_video.py` | 单任务录制（物理门禁 + 轨迹落盘） |
 | `../scripts/record_all_videos.sh` | 八路批量录制（支持 `ISAACLAB_PATH`） |
-| `../scripts/teleop_demo.py` | 键盘遥操（`ManagerBasedTeleEnv`）/ scripted 满轨（`ManagerBasedScriptedEnv`） |
+| `../scripts/teleop_demo.py` | 键盘遥操（直接打开场景 USD）/ scripted 满轨（`ManagerBasedScriptedEnv`） |
 | `../scripts/generate_scripted_demos.sh` | 八组合 scripted 满轨批量 |
 | `../scripts/demos_to_robomimic_hdf5.py` | 满轨 JSON → Robomimic HDF5 |
 | `../scripts/train_bc.sh` / `play_bc.py` | Robomimic BC 训练与关节空间评测 |
