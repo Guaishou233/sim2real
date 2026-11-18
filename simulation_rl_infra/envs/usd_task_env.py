@@ -39,6 +39,8 @@ class UsdTaskCfg:
     reward_config: dict = field(default_factory=dict)
     control_hz: float | None = None
     class_type: str = "simulation_rl_infra.envs.usd_task_env:UsdTaskEnv"
+    physics_backend: str = "physx"
+    physics_parser: str = "physx"
 
 
 def robot_key(robot_asset_id: str) -> str:
@@ -67,7 +69,9 @@ def task_cfg_from_rl(cfg) -> UsdTaskCfg:
         robot_spawns=spec.robot_spawns,
         num_envs=num_envs,
         env_spacing=getattr(cfg, "env_spacing", None),
-        device=getattr(cfg, "device", None),
+        device=getattr(cfg, "device", None) or spec.physics.device,
+        physics_backend=getattr(cfg, "physics_backend", None) or spec.physics.backend,
+        physics_parser=getattr(cfg, "physics_parser", None) or spec.physics.parser,
         sim=getattr(cfg, "sim", None),
         default_instruction=str(getattr(cfg, "default_instruction", "") or ""),
         seed=getattr(cfg, "seed", None),

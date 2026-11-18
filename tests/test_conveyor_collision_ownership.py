@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from pxr import Sdf, Usd, UsdGeom, UsdPhysics
 
-from simulation_rl_infra.envs.scene.conveyor import prepare_conveyors
+from simulation_rl_infra.envs.scene.conveyor import cloned_conveyors, prepare_conveyors
 
 
 ROOT = "/World/envs/env_0/ConveyorBelt"
@@ -93,3 +93,22 @@ def test_current_pipeline_scene_loads_without_untyped_parent_attributes(num_envs
             assert UsdPhysics.CollisionAPI(proxy).GetCollisionEnabledAttr().Get() is True
     assert prepare_conveyors(stage, roots) == []
     assert SCENE.read_bytes() == source_bytes
+
+
+def test_newton_imports_proxies_before_cloning_and_reads_each_world():
+    stage = Usd.Stage.CreateInMemory()
+    prototype = stage.DefinePrim(ROOT, "Xform")
+    prototype.GetReferences().AddReference(str(SCENE))
+    source_surfaces = prepare_conveyors(stage, ROOT, source=prototype)
+    clone = ROOT.replace("env_0", "env_1")
+    origin = UsdGeom.Xform.Define(stage, "/World/envs/env_1")
+    origin.AddTranslateOp().Set((26, 0, 0))
+    stage.DefinePrim(clone).GetReferences().AddInternalReference(ROOT)
+    surfaces = cloned_conveyors(stage, (ROOT, clone))
+    assert surfaces[:6] == source_surfaces
+    assert len(surfaces) == 12
+    for a, b in zip(source_surfaces, surfaces[6:], strict=True):
+        assert b.prim_path == a.prim_path.replace(ROOT, clone)
+        assert b.velocity == a.velocity
+        assert b.min_xy == pytest.approx((a.min_xy[0] + 26, a.min_xy[1]))
+    assert stage.GetPrimAtPath(clone + "/ConveyorProxy_0").HasAPI(UsdPhysics.CollisionAPI)

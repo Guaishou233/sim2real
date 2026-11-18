@@ -43,7 +43,7 @@ export OMNI_KIT_ACCEPT_EULA=yes
 | `ISAACLAB_PYTHON` | 显式选择 RL 训练解释器 |
 | `RLINF_DIR` | RLinf 源码位置；可使用 `third_party/RLinf` 或相邻检出 |
 
-仿真主路径使用 PhysX GPU。可视化需要可访问的图形桌面和正确的 `DISPLAY`。真实遥操还需要匹配的 ROS 2 Python 环境，以及所选工作站的 SSH / ROS / CAN 接入条件。
+默认后端为 PhysX GPU，也可按任务配置选择 Newton/Kamino。可视化需要可访问的图形桌面和正确的 `DISPLAY`。真实遥操还需要匹配的 ROS 2 Python 环境，以及所选工作站的 SSH / ROS / CAN 接入条件。
 
 直接运行仿真 Python 脚本时使用 Isaac Lab 3 的完整参数名。用 `--device cuda:0` 指定启动设备，用 `--viz kit` 打开 Kit 视口，用 `--viz none` 显式关闭视口。相机由入口按任务需要启用。未知参数和已弃用的参数值会在启动仿真前报错。
 
@@ -146,6 +146,25 @@ MAX_EPOCHS=10 ./scripts/train_rlinf.sh mlp box_flip lemo \
 
 `MAX_STEPS` 控制回合与 rollout 步数，启动脚本默认设为 240；它必须能被动作块长度整除。MLP 模板单独读取时的步数是 8，经过启动脚本后会被覆盖。默认训练关闭周期评估、每轮保存 checkpoint。MLP 环境内部的奖励 tracker 仍使用默认 240 步，修改外层步数时需同时核对内部超时配置。
 
+### 使用 Newton/Kamino
+
+在 [box_flip_piper.yaml](simulation_rl_infra/rlinf/configs/env/box_flip_piper.yaml) 中将 `physics.backend` 和 `physics.parser` 都设为 `newton`，即可对遥操、脚本和 RL 使用 Newton。只切换一次运行时，可使用以下命令。
+
+```bash
+source scripts/lab3_env.sh
+"$SIMRL_PYTHON" scripts/check_speed_rlt_sim.py --physics-backend newton --num-envs 2 --steps 8 --viz none
+
+# 在独立目录跑一个 240 步 rollout，并执行一次 PPO 更新
+mkdir -p outputs
+SIMRL_RUN_DIR=$(mktemp -d "$PWD/outputs/newton_XXXXXX")
+MAX_EPOCHS=1 MAX_STEPS=240 ./scripts/train_rlinf.sh mlp box_flip lemo \
+  physics_backend=newton physics_parser=newton runner.logger.log_path="$SIMRL_RUN_DIR"
+```
+
+Newton 在场景克隆期间构建物理模型，因此在源环境生成静态传送带碰撞体，然后将每个环境的带面与盒子绑定。机器人使用资产中声明的碰撞过滤对。Newton 将过滤对写在刚体上，以覆盖网格分解后的全部凸体。Kamino 为每环境预留 2048 个接触点，已用默认 LEMO 完成单环境 240 步 PPO 采样与双环境状态读写检查。
+
+翻箱任务将纸箱建模为装有轻货、质量均匀分布的 **0.50 kg** 包裹。该值是含包装的仿真假设。以箱体局部 X、Y、Z 方向的外尺寸（约 15.68 × 25.80 × 15.40 cm）按均匀长方体计算，质心取包围盒中心（距局部原点向上约 7.76 cm），主轴与箱体坐标轴对齐，三轴主惯量约为 (0.003760, 0.002012, 0.003797) kg·m²。PhysX 和 Newton 共用任务场景中 `/World/longbox_a10` 的这组显式质量属性。接触摩擦沿用原始 SimReady [纸板物理材质](materials/physics/physics_cardboard.usda)。
+
 ### Speed-RLT 模型与权重
 
 模型核心已放在 [speed_rlt_native](simulation_rl_infra/rlinf/models/speed_rlt_native) 和 [dit_yuqi_native](simulation_rl_infra/rlinf/models/dit_yuqi_native)，来源记录保存在各自 `SOURCE.json`。运行时使用本仓模型代码。
@@ -217,9 +236,11 @@ flowchart TD
 | [data/trajectory.py](simulation_rl_infra/data/trajectory.py) | JSON 回合与轨迹写入 |
 | [tests](tests) | 动作、场景、传送带、模型、遥操等检查 |
 
-任务环境每步执行：`校验动作 → 转换关节目标 → 写入仿真 → 物理步进 → 传送带交接 → 更新场景 → 读取盒子位姿 → 计算奖励 → 返回关节/图像观测`。RLinf 在收集 rollout 后计算 GAE 和 returns、运行 PPO 更新，再将新权重同步给采样策略。
+任务环境每步执行：`校验动作 → 转换关节目标 → 写入仿真 → 物理步进 → 更新场景状态 → 传送带交接 → 读取盒子位姿 → 计算奖励 → 返回关节/图像观测`。RLinf 在收集 rollout 后计算 GAE 和 returns、运行 PPO 更新，再将新权重同步给采样策略。
 
 `SceneRuntime` 引用整份 USD，场景级重力、时间步和求解器参数由 `physics_cfg.py` 对齐。刚体质量、惯量和碰撞来自 USD。机器人根位姿按生成点的父级局部坐标挂载，复位时使用各环境的世界位姿。
+
+盒子按 USD 中已有的 prim 路径注册为 `RigidObjectCfg(spawn=None)`，每个资产按环境编号批量读写。观测、传送带速度写入和局部复位共用这些 `RigidObject`，机器人关节读写走 `Articulation`。读取资产字段时，`as_torch` 直接使用 Tensor，遇到 Isaac Lab 的 `ProxyArray` 就取其共享的 `.torch` 视图。盒子观测、奖励和关节目标在仿真设备上计算，跨步保存的位姿和可修改的控制目标使用独立存储。实现见 [rigid_bodies.py](simulation_rl_infra/envs/scene/rigid_bodies.py) 和 [sim_tensors.py](simulation_rl_infra/sim_tensors.py)。
 
 传送带通过内存中的静态碰撞代理和切向速度注入工作。落稳连续两步后接管盒子，并记录当时姿态；机械臂搬运、空中运动、离开带面或重新拿起时交还物理。完全支撑时锁定朝向和横向位置，放下已翻面的盒子会保留其朝向。参数与状态查询见 [conveyor.py](simulation_rl_infra/envs/scene/conveyor.py)。
 
@@ -247,6 +268,8 @@ teleop:
 
 动作按受控臂逐一拼接 `[关节目标..., 夹爪开度]`。当前 LEMO / Piper 双臂为 14 维，OpenArm 双臂为 16 维；单臂布局也可配置。适配器执行方向、零偏和夹爪行程映射，并限制关节目标每步变化，默认上限 `0.15 rad`。策略接口返回 `(H,D)`，环境每步接收 `(B,D)`，单环境可传 `(D,)`；维度不符或非有限值会报错。
 
+动作配置按布局命名：[dual_joint.yaml](simulation_rl_infra/rlinf/configs/action/dual_joint.yaml) 默认控制左右臂、共 14 维；[single_joint.yaml](simulation_rl_infra/rlinf/configs/action/single_joint.yaml) 默认仅控制左臂、共 7 维。关节名称与夹爪行程由所选机器人资产解析，`gripper_range: [0, 100]` 表示配置行程的开度百分比。MLP 可通过 `action@joint_action=single_joint` 切换单臂；Speed-RLT 固定要求双臂 14 维。切换到不同关节数的机型时，仍需调整声明的动作维度并核对模型兼容性。
+
 配置在三条线路中的使用方式仍有差异：
 
 | 配置 | 当前消费方式 |
@@ -255,13 +278,13 @@ teleop:
 | 动作 | 遥操与脚本从资产推导；PPO 显式引用 [action](simulation_rl_infra/rlinf/configs/action) 配置 |
 | 相机 | LEMO 遥操 / 脚本按资产已有参数加载；Speed 显式引用 [speed_three_rgb.yaml](simulation_rl_infra/rlinf/configs/cameras/speed_three_rgb.yaml)；MLP 关闭 |
 | 奖励 | MLP / 脚本使用 `FlipRewardCfg` 默认值；Speed 加载独立奖励 YAML |
-| 物理后端 | RL 另读 [physics.yaml](simulation_rl_infra/rlinf/configs/physics.yaml)；遥操 / 脚本当前直接构造默认 PhysX 配置 |
+| 物理后端 | 三条线路默认读取任务 YAML 的 `physics.backend` 和 `physics.parser`。RLinf 的 [physics.yaml](simulation_rl_infra/rlinf/configs/physics.yaml) 引用这两个值，并接受 Hydra 命令行覆盖 |
 
 LEMO 三路 RGB 为 `head_rgb`、`left_wrist_rgb`、`right_wrist_rgb`，输出形状 `(B,224,224,3)`、类型 `uint8`。当前按资产参数渲染 640×400 鱼眼图像，再整图缩放；头部和腕部位姿随对应连杆绑定。腕相机内参仍是可替换的近似值。机型切换需核对动作维度、关节语义、零位与相机参数；Speed 原修正 Actor 固定要求 14 维。
 
 ## 奖励与任务结束
 
-运行时使用 [FlipRewardTracker](simulation_rl_infra/tasks/box_flip/reward.py)，根据实际发现的所有任务盒子计算奖励。
+运行时使用 [TensorFlipRewardTracker](simulation_rl_infra/tasks/box_flip/reward.py)，根据实际发现的所有任务盒子计算奖励。
 
 | 条件 | MLP / 脚本默认 | Speed-RLT |
 | --- | --- | --- |
@@ -292,7 +315,7 @@ LEMO 三路 RGB 为 `head_rgb`、`left_wrist_rgb`、`right_wrist_rgb`，输出�
 "$SIMRL_PYTHON" scripts/eval_task.py --task box_flip --mode physics
 ```
 
-`eval_task.py` 不加载 checkpoint；当前演示入口也未自动采集门禁需要的全部物理指标。VA / VAL 保留了自定义视觉策略与权重接口，但 `train_rlinf.sh` 的公开模型选项只有 `mlp` 和 `speed_rlt`。Offline / Hybrid RL 仍主要是模板和配置接口，演示数据到离线训练的闭环尚未接通。Newton / MuJoCo Warp 有配置选择代码，但当前翻箱运行时存在 PhysX 专用依赖，不能据此认定跨引擎任务已经验证。
+`eval_task.py` 不加载 checkpoint；当前演示入口也未自动采集门禁需要的全部物理指标。VA / VAL 保留了自定义视觉策略与权重接口，但 `train_rlinf.sh` 的公开模型选项只有 `mlp` 和 `speed_rlt`。Offline / Hybrid RL 仍主要是模板和配置接口，演示数据到离线训练的闭环尚未接通。Newton 原生解析器和 Kamino 已通过翻箱场景验证。Newton 的 MuJoCo Warp 组合在本任务尚未实测。
 
 ## 资产与开发入口
 

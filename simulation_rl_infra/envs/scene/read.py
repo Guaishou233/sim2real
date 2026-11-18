@@ -389,6 +389,17 @@ def _has_collision(prim) -> bool:
     return False
 
 
+def dynamic_body_prims(root):
+    """Yield enabled dynamic bodies under a USD root, including referenced instances."""
+    from pxr import Usd, UsdPhysics
+
+    for prim in Usd.PrimRange(root, Usd.TraverseInstanceProxies()):
+        if prim.HasAPI(UsdPhysics.RigidBodyAPI):
+            body = UsdPhysics.RigidBodyAPI(prim)
+            if body.GetRigidBodyEnabledAttr().Get() and not body.GetKinematicEnabledAttr().Get():
+                yield prim
+
+
 def auto_compute_mass_bodies(stage) -> list[str]:
     """质量和密度都不是正数、又带碰撞的动态刚体。
 
@@ -396,14 +407,8 @@ def auto_compute_mass_bodies(stage) -> list[str]:
     时必须保持这种 auto compute：不能给这些 prim 写 ``MassPropertiesCfg``，否则
     质量会被配置值顶掉。运动学传送带和已经写了质量的连杆不在这里。
     """
-    from pxr import UsdPhysics
-
     paths: list[str] = []
-    for prim in stage.Traverse():
-        if not prim.HasAPI(UsdPhysics.RigidBodyAPI):
-            continue
-        if prim.GetAttribute("physics:kinematicEnabled").Get():
-            continue
+    for prim in dynamic_body_prims(stage.GetDefaultPrim() or stage.GetPseudoRoot()):
         mass = _authored_float(prim, "physics:mass")
         density = _authored_float(prim, "physics:density")
         if (mass is not None and mass > 0.0) or (density is not None and density > 0.0):

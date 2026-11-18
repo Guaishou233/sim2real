@@ -104,8 +104,7 @@ def build_simulation_cfg(
     """按 USD 事实构造 ``SimulationCfg``。
 
     ``physics_material`` 用 Isaac Lab 的默认材质（静摩擦 0.5 / 动摩擦 0.5 /
-    恢复 0），和 PhysX 在没有绑定材质时的默认值一致。这份 USD 的
-    ``physics_cardboard.usda`` 引用缺失，GUI 里实际也走默认材质。
+    恢复 0），供未绑定物理材质的形状使用。盒子的材质由 USD 引用。
     """
     from isaaclab.sim import SimulationCfg
     from isaaclab.sim.spawners.materials.physics_materials_cfg import RigidBodyMaterialBaseCfg

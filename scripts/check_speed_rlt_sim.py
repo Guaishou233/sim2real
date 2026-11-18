@@ -18,6 +18,7 @@ def main():
     parser.add_argument("--steps", type=int, default=8)
     parser.add_argument("--line", choices=["rl", "scripted", "teleop"], default="rl")
     parser.add_argument("--robot", default=None, help="资产 ID 或机型名；默认读取任务配置")
+    parser.add_argument("--physics-backend", choices=["physx", "newton"], help="默认使用任务 YAML")
     args = parse_launcher_args(parser)
     args.enable_cameras = True
     with launch_simulation(None, args):
@@ -27,20 +28,21 @@ def main():
         from pxr import UsdGeom
         from omegaconf import OmegaConf
         from simulation_rl_infra.envs import build_scripted_cfg, build_teleop_cfg, make_scripted_env, make_teleop_env
+        from simulation_rl_infra.sim_tensors import as_torch
         from simulation_rl_infra.envs.usd_task_env import UsdTaskEnv
         from simulation_rl_infra.tasks.box_flip.env_cfg import BoxFlipEnvCfg
 
         if args.line == "teleop":
             cfg = build_teleop_cfg("box_flip", args.robot)
             cfg.num_envs = args.num_envs
-            env = make_teleop_env(cfg)
+            make_env = make_teleop_env
         elif args.line == "scripted":
             cfg = build_scripted_cfg("box_flip", args.robot)
             cfg.num_envs = args.num_envs
-            env = make_scripted_env(cfg)
+            make_env = make_scripted_env
         else:
             root = Path(__file__).resolve().parents[1] / "simulation_rl_infra/rlinf/configs"
-            action = OmegaConf.to_container(OmegaConf.load(root / "action/piper_dual_joint.yaml"))
+            action = OmegaConf.to_container(OmegaConf.load(root / "action/dual_joint.yaml"))
             cameras = OmegaConf.to_container(OmegaConf.load(root / "cameras/speed_three_rgb.yaml"))
             reward = OmegaConf.load(root / "task_reward/box_flip_sim.yaml")
             reward.max_episode_steps = 240
@@ -49,10 +51,16 @@ def main():
                 action_adapter=action, cameras=cameras, reward_config=OmegaConf.to_container(reward),
                 control_hz=30,
             )
-            env = UsdTaskEnv(cfg)
+            make_env = UsdTaskEnv
+        if args.physics_backend:
+            cfg.physics_backend = cfg.physics_parser = args.physics_backend
+        env = make_env(cfg)
         cameras = cfg.cameras
         try:
             obs, _ = env.reset()
+            actual_backend = type(env.runtime.robot).__module__.split(".")[0]
+            assert actual_backend == f"isaaclab_{cfg.physics_backend}", actual_backend
+            print(f"[physics] {actual_backend} manager={env.runtime.sim.physics_manager.__name__}", flush=True)
             stage = omni.usd.get_context().get_stage()
             cache = UsdGeom.XformCache()
             points = [cache.GetLocalToWorldTransform(stage.GetPrimAtPath(path).GetParent())
@@ -63,11 +71,11 @@ def main():
 
             def check_pose(label):
                 data = env.runtime.robot.data
-                position = data.root_link_pos_w.detach().cpu().numpy()
-                rotation = data.root_link_quat_w.detach().cpu().numpy()
+                position = as_torch(data.root_link_pos_w).detach().cpu().numpy()
+                rotation = as_torch(data.root_link_quat_w).detach().cpu().numpy()
                 position_error = np.linalg.norm(position - expected_pos, axis=1).max()
                 # q 与 -q 表示同一朝向；Isaac Lab 3 的四元数顺序为 xyzw。
-                rotation /= np.linalg.norm(rotation, axis=1, keepdims=True)
+                rotation = rotation / np.linalg.norm(rotation, axis=1, keepdims=True)
                 alignment = np.abs(np.sum(rotation * expected_rot, axis=1))
                 angle = np.degrees(2 * np.arccos(np.clip(alignment, 0, 1))).max()
                 assert position_error < 1e-4, (label, position, expected_pos)
@@ -84,13 +92,27 @@ def main():
             check_rgb(obs)
             hold = obs["policy"]["joint_state"].clone()
             assert hold.shape == (args.num_envs, env.action_spec.action_dim)
+            bodies = env.runtime.bodies
+            initial_pose = bodies.poses()
+            initial_obs = obs["policy"].get("box_state")
+            saved_obs = initial_obs.clone() if initial_obs is not None else None
             for _ in range(args.steps):
                 obs, reward, terminated, truncated, info = env.step(hold)
                 assert torch.isfinite(reward).all()
                 assert reward.device == terminated.device == truncated.device
             check_pose("after-steps")
             check_rgb(obs)
+            if initial_obs is not None:
+                assert torch.equal(initial_obs, saved_obs)
+                assert obs["policy"]["box_state"].device == hold.device
+            before_pose, before_vel = bodies.poses(), bodies.velocities()
             obs, _ = env.reset(env_ids=[args.num_envs - 1])
+            selected = torch.arange(len(initial_pose), device=hold.device) % args.num_envs == args.num_envs - 1
+            after_pose, after_vel = bodies.poses(), bodies.velocities()
+            torch.testing.assert_close(after_pose[selected], initial_pose[selected], atol=1e-5, rtol=0)
+            torch.testing.assert_close(after_vel[selected], torch.zeros_like(after_vel[selected]))
+            torch.testing.assert_close(after_pose[~selected], before_pose[~selected])
+            torch.testing.assert_close(after_vel[~selected], before_vel[~selected])
             check_pose("partial-reset")
             check_rgb(obs)
             env.step(hold)

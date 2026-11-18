@@ -7,7 +7,7 @@ import math
 from pathlib import Path
 
 import pytest
-from pxr import Usd
+from pxr import Gf, Usd, UsdGeom, UsdPhysics
 
 from simulation_rl_infra.envs.build import build_teleop_cfg
 from simulation_rl_infra.envs.scene import (
@@ -51,17 +51,46 @@ def test_teleop_cfg_points_at_the_conveyor_usd() -> None:
     assert "collision_props=" not in scene_source
 
 
+def test_parcel_mass_properties_match_a_uniform_loaded_box() -> None:
+    stage = Usd.Stage.Open(str(resolve_scene_usd(None)))
+    prim = stage.GetPrimAtPath("/World/longbox_a10")
+    properties = UsdPhysics.MassAPI(prim)
+    assert str(prim.GetPath()) not in auto_compute_mass_bodies(stage)
+    mass = properties.GetMassAttr().Get()
+    assert mass == pytest.approx(0.5)
+    bounds = UsdGeom.BBoxCache(Usd.TimeCode.Default(), ["default", "render", "proxy"])
+    box = bounds.ComputeUntransformedBound(prim).ComputeAlignedRange()
+    x, y, z = box.GetSize()
+    inertia = (mass * (y**2 + z**2) / 12, mass * (x**2 + z**2) / 12, mass * (x**2 + y**2) / 12)
+    assert tuple(properties.GetCenterOfMassAttr().Get()) == pytest.approx(tuple(box.GetMidpoint()))
+    assert tuple(properties.GetDiagonalInertiaAttr().Get()) == pytest.approx(inertia)
+    assert properties.GetPrincipalAxesAttr().Get() == Gf.Quatf.GetIdentity()
+
+
 def test_zero_mass_boxes_go_to_the_parser() -> None:
     stage = Usd.Stage.Open(str(resolve_scene_usd(None)))
-    paths = auto_compute_mass_bodies(stage)
-    assert paths == [
-        "/World/longbox_a10",
-        "/World/longbox_a10_01",
-        "/World/longbox_a10_02",
-    ]
+    stage.SetEditTarget(stage.GetSessionLayer())
     prim = stage.GetPrimAtPath("/World/longbox_a10")
-    assert float(prim.GetAttribute("physics:mass").Get()) == 0.0
-    assert float(prim.GetAttribute("physics:density").Get()) == 0.0
+    UsdPhysics.MassAPI(prim).GetMassAttr().Set(0.0)
+    assert str(prim.GetPath()) in auto_compute_mass_bodies(stage)
+
+
+def test_cardboard_material_composes_from_the_packaged_asset() -> None:
+    from pxr import UsdShade
+    from simulation_rl_infra.tasks.box_flip.score import scene_box_paths
+
+    stage = Usd.Stage.Open(str(resolve_scene_usd(None)))
+    assert not stage.GetCompositionErrors()
+    path, *_ = scene_box_paths(str(stage.GetDefaultPrim().GetPath()))
+    colliders = [p for p in Usd.PrimRange(stage.GetPrimAtPath(path), Usd.TraverseInstanceProxies())
+                 if p.HasAPI(UsdPhysics.CollisionAPI)]
+    assert colliders
+    for collider in colliders:
+        material, _ = UsdShade.MaterialBindingAPI(collider).ComputeBoundMaterial("physics")
+        api = UsdPhysics.MaterialAPI(material.GetPrim())
+        assert api
+        assert api.GetDensityAttr().Get() == 689
+        assert api.GetDynamicFrictionAttr().Get() == pytest.approx(0.7)
 
 
 def test_usd_physics_scene_is_translated() -> None:

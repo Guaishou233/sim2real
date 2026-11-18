@@ -6,6 +6,8 @@ import weakref
 
 import numpy as np
 
+from simulation_rl_infra.sim_tensors import as_torch
+
 
 class JointKeyboardController:
     """Jog one configured arm at a time, retaining targets when keys are released."""
@@ -38,9 +40,9 @@ class JointKeyboardController:
         bounds = []
         for arm, (ids, _) in zip(adapter.spec.arms, adapter.indices):
             robot = adapter.robots[arm.robot]
-            limits = robot.data.soft_joint_pos_limits[0, ids].detach().cpu().numpy().copy()
+            limits = as_torch(robot.data.soft_joint_pos_limits)[0, ids].detach().cpu().numpy().copy()
             if adapter.spec.mode == "default_offset":
-                limits -= robot.data.default_joint_pos[0, ids].detach().cpu().numpy()[:, None]
+                limits -= as_torch(robot.data.default_joint_pos)[0, ids].detach().cpu().numpy()[:, None]
             limits = (limits - np.asarray(arm.offsets)[:, None]) * np.asarray(arm.signs)[:, None]
             if adapter.spec.units == "degrees":
                 limits = np.rad2deg(limits)

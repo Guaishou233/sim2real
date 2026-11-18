@@ -134,6 +134,8 @@ def _log_robot_spawn(cfg) -> None:
 
 
 def _log_robot_root(env) -> None:
+    from simulation_rl_infra.sim_tensors import as_torch
+
     runtime = getattr(env, "runtime", None)
     if runtime is None:
         return
@@ -142,10 +144,10 @@ def _log_robot_root(env) -> None:
         robot = getattr(runtime, "robot", None)
         robots = {"robot": robot} if robot is not None else {}
     for name, robot in robots.items():
-        root = robot.data.root_link_pos_w[0]
+        root = as_torch(robot.data.root_link_pos_w)[0]
         print(f"[robot] {name} 物理根位姿 pos={_pose_text(root)}", flush=True)
         names = list(robot.body_names)
-        positions = robot.data.body_link_pos_w[0]
+        positions = as_torch(robot.data.body_link_pos_w)[0]
         for body in ("base_link", "left_base_link", "right_base_link"):
             if body in names:
                 print(f"[robot] {name}/{body} pos={_pose_text(positions[names.index(body)])}", flush=True)

@@ -31,7 +31,7 @@ speed_rlt 加载 simrl_ppo_speed_rlt.yaml，本仓移植的原始 Speed-RLtoken 
 --viz 在本机图形桌面打开 Kit 窗口。画面在环境步进时刷新。
 PhysX 可视训练同时启用碰撞显示菜单及 Window > Physics > Debug 面板。
 
-物理后端和解析器写在 simulation_rl_infra/rlinf/configs/physics.yaml。
+物理后端和解析器默认取自 simulation_rl_infra/rlinf/configs/env/box_flip_piper.yaml 的 physics 段。
 也可以在命令后覆盖：
   physics_backend=physx|newton
   physics_parser=physx|newton|mujoco_warp

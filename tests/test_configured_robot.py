@@ -25,8 +25,8 @@ def task_config(tmp_path, monkeypatch):
     path = tmp_path / "box_flip_piper.yaml"
     monkeypatch.setattr(catalog, "TASK_CONFIG_DIR", tmp_path)
 
-    def write(asset_id):
-        raw["robot"]["asset_id"] = asset_id
+    def write(asset_id, **robot_options):
+        raw["robot"].update(asset_id=asset_id, **robot_options)
         path.write_text(yaml.safe_dump(raw))
 
     return write
@@ -68,7 +68,7 @@ def test_registered_machine_has_no_piper_or_openarm_name_requirement(task_config
 
     asset = replace(get_robot_asset("piper_uni"), robot_asset_id="test_machine", family="test_machine")
     monkeypatch.setitem(adapter._REGISTRY, asset.robot_asset_id, lambda: asset)
-    task_config(asset.robot_asset_id)
+    task_config(asset.robot_asset_id, arm_spacing=None)
     cfg = BoxFlipEnvCfg()
     assert robot_key(cfg.robot_asset_id) == "test_machine"
     assert task_cfg_from_rl(cfg).robot_spawn.prim_path.endswith("/robopoint/test_machine")

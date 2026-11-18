@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 
-def prepare_robot_collision_filters(stage, robot_roots, body_pairs) -> None:
+def prepare_robot_collision_filters(stage, robot_roots, body_pairs, *, body_endpoints=False) -> None:
     """只写内存 stage；保留其他同臂、跨臂以及与场景的碰撞。"""
     if not body_pairs:
         return
@@ -28,7 +28,12 @@ def prepare_robot_collision_filters(stage, robot_roots, body_pairs) -> None:
             for name in (first, second):
                 if name not in bodies or not shapes.get(name):
                     raise ValueError(f"机器人 {root} 的碰撞过滤找不到刚体或碰撞几何 {name}")
-            # USD 的 body 层过滤会作用到整棵子树，LEMO 的后续连杆都嵌套在其下。
+            if body_endpoints:
+                # Newton expands a body endpoint to that body's shapes after convex decomposition.
+                relation = UsdPhysics.FilteredPairsAPI.Apply(bodies[first]).CreateFilteredPairsRel()
+                relation.AddTarget(bodies[second].GetPath())
+                continue
+            # PhysX 的 body 层过滤会作用到整棵子树，LEMO 的后续连杆都嵌套在其下。
             # 必须写到各刚体自身的 CollisionAPI 几何，不能屏蔽后续连杆。
             for collider in shapes[first]:
                 relation = UsdPhysics.FilteredPairsAPI.Apply(collider).CreateFilteredPairsRel()

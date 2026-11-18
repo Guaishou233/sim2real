@@ -66,9 +66,9 @@ def test_prepare_conveyors_builds_one_proxy_set_per_env() -> None:
     stage = _multi_env_stage(2)
     surfaces = prepare_conveyors(stage, roots)
 
-    assert len(surfaces) == 4
+    assert len(surfaces) == 12
     per_env = {root: [item for item in surfaces if item.prim_path.startswith(root)] for root in roots}
-    assert all(len(items) == 2 for items in per_env.values())
+    assert all(len(items) == 6 for items in per_env.values())
     # 第二个环境整体沿 +Y 平移了一个 env_spacing
     for first, second in zip(
         sorted(per_env[roots[0]], key=lambda item: item.prim_path),
@@ -79,7 +79,7 @@ def test_prepare_conveyors_builds_one_proxy_set_per_env() -> None:
         assert second.top_z == pytest.approx(first.top_z)
 
     for root in roots:
-        for index in range(2):
+        for index in range(len(per_env[root])):
             assert stage.GetPrimAtPath(f"{root}/ConveyorProxy_{index}").IsValid()
 
 

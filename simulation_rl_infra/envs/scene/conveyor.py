@@ -27,6 +27,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
+import torch
 
 
 # 交接（handoff）判据：机械臂把盒子放到带面上之后，盒子必须真的落稳才由带面接管。
@@ -51,7 +52,42 @@ class ConveyorSurface:
     name: str = "那speed RLtoken的模型集成到~/Desktop/simplatform_lab3.0/simulation_rl_infra 这个项目有可行性吗？先给我一个你的方案。那/home/ubuntu/Desktop/simplatform_lab3.0/Speed-RLtoken的模型集成到~/Desktop/simplatform_lab3.0/simulation_rl_infra 这个项目只进行模型的强化学习有可行性吗？如果可行先给我一个你的方案，否则给出不行的原因。"
 
 
-def prepare_conveyors(stage, proxy_roots) -> list[ConveyorSurface]:
+def spawn_conveyor_scene(prim_path, cfg, translation=None, orientation=None, **kwargs):
+    """Newton imports physics inside InteractiveScene construction, before sim.reset()."""
+    from isaaclab.sim.utils import clone
+    from isaaclab.sim.spawners.from_files.from_files import spawn_from_usd_file
+
+    @clone
+    def spawn_source(path, source_cfg, translation, orientation):
+        prim = spawn_from_usd_file(path, source_cfg.usd_path, source_cfg, translation, orientation)
+        prepare_conveyors(prim.GetStage(), path, source=prim)
+        return prim
+
+    return spawn_source(prim_path, cfg, translation, orientation)
+
+
+def cloned_conveyors(stage, roots):
+    """Read the original belt geometry and authored velocity after Newton clones the source."""
+    from pxr import Usd, UsdGeom
+
+    bbox = UsdGeom.BBoxCache(Usd.TimeCode.Default(), [UsdGeom.Tokens.default_, UsdGeom.Tokens.render])
+    surfaces = []
+    for root in roots:
+        for prim in Usd.PrimRange(stage.GetPrimAtPath(root), Usd.TraverseInstanceProxies()):
+            velocity = prim.GetCustomDataByKey("simrl:beltVelocity")
+            if velocity is not None:
+                bounds = bbox.ComputeWorldBound(prim).ComputeAlignedRange()
+                surfaces.append(_surface(prim, bounds.GetMin(), bounds.GetMax(), velocity))
+    return surfaces
+
+
+def _surface(prim, mn, mx, velocity):
+    path = str(prim.GetPath())
+    return ConveyorSurface(prim_path=path, min_xy=(mn[0], mn[1]), max_xy=(mx[0], mx[1]),
+                           top_z=mx[2], velocity=tuple(velocity), name=_surface_name(path))
+
+
+def prepare_conveyors(stage, proxy_roots, *, source=None) -> list[ConveyorSurface]:
     """收集带速度的运动学刚体，并换成静态碰撞代理。
 
     原来的传送带是「0.01 缩放的网格 + 运动学刚体」，在 PhysX GPU 下既不能接触，
@@ -71,7 +107,7 @@ def prepare_conveyors(stage, proxy_roots) -> list[ConveyorSurface]:
     counters: dict[str, int] = {root: 0 for root in roots}
     bbox = UsdGeom.BBoxCache(Usd.TimeCode.Default(), [UsdGeom.Tokens.default_, UsdGeom.Tokens.render])
     surfaces: list[ConveyorSurface] = []
-    for prim in Usd.PrimRange(stage.GetPseudoRoot(), Usd.TraverseInstanceProxies()):
+    for prim in Usd.PrimRange(source or stage.GetPseudoRoot(), Usd.TraverseInstanceProxies()):
         if not prim.HasAPI(UsdPhysics.RigidBodyAPI):
             continue
         if not prim.GetAttribute("physics:kinematicEnabled").Get():
@@ -86,16 +122,9 @@ def prepare_conveyors(stage, proxy_roots) -> list[ConveyorSurface]:
         mn, mx = rng.GetMin(), rng.GetMax()
         _spawn_static_proxy(stage, root, counters[root], mn, mx)
         counters[root] += 1
-        surfaces.append(
-            ConveyorSurface(
-                prim_path=str(prim.GetPath()),
-                min_xy=(float(mn[0]), float(mn[1])),
-                max_xy=(float(mx[0]), float(mx[1])),
-                top_z=float(mx[2]),
-                velocity=(float(velocity[0]), float(velocity[1]), float(velocity[2])),
-                name=_surface_name(str(prim.GetPath())),
-            )
-        )
+        surfaces.append(_surface(prim, mn, mx, velocity))
+        if source is not None:
+            prim.SetCustomDataByKey("simrl:beltVelocity", velocity)
         # 刚体可以挂在 Part Xform 上，碰撞则在 Collision 子网格上。
         # 不向没有 CollisionAPI 的父节点写属性，也不能留下子网格与代理重复碰撞。
         for collider in _owned_colliders(prim):
@@ -126,7 +155,7 @@ def _surface_name(path: str) -> str:
     """从带面网格路径里取出所属传送带的名字（如 ``ConveyorBelt_A06_PR_NVD_01``）。"""
     parts = [part for part in path.split("/") if part]
     for part in reversed(parts[:-1]):
-        if part.startswith("ConveyorBelt"):
+        if part.startswith("ConveyorBelt") and part != "ConveyorBelt":
             return part
     return parts[-1] if parts else path
 
@@ -218,37 +247,6 @@ def rotate_vector(quat_wxyz: tuple[float, float, float, float], vector: tuple[fl
     )
 
 
-def _quat_matrix(quat_xyzw: tuple[float, float, float, float]):
-    """``(qx, qy, qz, qw)`` 对应的 3×3 旋转矩阵。"""
-    x, y, z, w = quat_xyzw
-    xx, yy, zz = x * x, y * y, z * z
-    xy, xz, yz = x * y, x * z, y * z
-    wx, wy, wz = w * x, w * y, w * z
-    return (
-        (1.0 - 2.0 * (yy + zz), 2.0 * (xy - wz), 2.0 * (xz + wy)),
-        (2.0 * (xy + wz), 1.0 - 2.0 * (xx + zz), 2.0 * (yz - wx)),
-        (2.0 * (xz - wy), 2.0 * (yz + wx), 1.0 - 2.0 * (xx + yy)),
-    )
-
-
-def _rotate_xyzw(quat_xyzw: tuple[float, float, float, float], vector: tuple[float, float, float]):
-    """``rotate_vector`` 收 wxyz；USD / PhysX 视图都是 xyzw。"""
-    qx, qy, qz, qw = quat_xyzw
-    return rotate_vector((qw, qx, qy, qz), vector)
-
-
-def _unrotate_xyzw(quat_xyzw: tuple[float, float, float, float], vector: tuple[float, float, float]):
-    """反向旋转（四元数共轭），把世界偏移转到刚体局部坐标系。"""
-    qx, qy, qz, qw = quat_xyzw
-    return rotate_vector((qw, -qx, -qy, -qz), vector)
-
-
-def _angle_between_xyzw(a, b) -> float:
-    """两个朝向之间的夹角（rad），取绝对值避免 q 与 -q 表示同一朝向。"""
-    dot = abs(sum(float(x) * float(y) for x, y in zip(a, b)))
-    return 2.0 * math.acos(min(1.0, dot))
-
-
 def _supported(surface: ConveyorSurface, center, hx: float, hy: float) -> bool:
     """箱子的水平投影是否整块落在带面内。"""
     return (
@@ -293,319 +291,162 @@ class ConveyorModel:
         self.surfaces = list(surfaces)
         self.lock_rotation = bool(lock_rotation)
         self.lock_lateral = bool(lock_lateral)
-        self._lateral_axes = [
-            1 if abs(float(surface.velocity[0])) >= abs(float(surface.velocity[1])) else 0
-            for surface in self.surfaces
-        ]
-        self._view: Any = None
-        self._paths: list[str] = []
-        self._local_offsets: np.ndarray | None = None
-        self._local_half: np.ndarray | None = None
-        self._half_extents: np.ndarray | None = None
-        self._engaged = np.zeros(0, dtype=bool)
-        self._surface_of = np.zeros(0, dtype=np.int32)
-        self._settled = np.zeros(0, dtype=np.int32)
-        self._hold_rotations = np.zeros((0, 4), dtype=np.float32)
-        self._hold_lateral = np.zeros(0, dtype=np.float32)
-        self._initial_engaged = np.zeros(0, dtype=bool)
-        self._initial_surface_of = np.zeros(0, dtype=np.int32)
-        self._initial_hold_rotations = np.zeros((0, 4), dtype=np.float32)
-        self._initial_hold_lateral = np.zeros(0, dtype=np.float32)
-        self._last_set = np.zeros((0, 6), dtype=np.float32)
-        self._device = "cuda:0"
-        self._enabled = bool(self.surfaces)
+        self._bodies = None
+        self._paths = []
+        self._enabled = bool(surfaces)
 
     @property
     def enabled(self) -> bool:
         return self._enabled
 
-    def status(self) -> list[dict[str, Any]]:
-        """调试/评测用：每个动态刚体当前是否被带面接管。"""
-        rows = []
-        for index, path in enumerate(self._paths):
-            surface_index = int(self._surface_of[index]) if index < self._surface_of.size else -1
-            rows.append(
-                {
-                    "path": path,
-                    "engaged": bool(self._engaged[index]) if index < self._engaged.size else False,
-                    "surface": surface_index,
-                    "surface_name": (
-                        self.surfaces[surface_index].name
-                        if 0 <= surface_index < len(self.surfaces)
-                        else ""
-                    ),
-                }
-            )
-        return rows
+    def bind(self, bodies, stage, env_roots) -> None:
+        """Capture USD geometry before the first step, with one row per body instance."""
+        from pxr import Usd, UsdGeom
 
-    def _ensure_state(self, count: int) -> None:
-        """没走 ``bind`` 时把状态数组补齐（一律视为未接管）。"""
-        if self._engaged.shape[0] == count:
+        if not self.enabled:
             return
-        self._engaged = np.zeros(count, dtype=bool)
-        self._surface_of = np.full(count, -1, dtype=np.int32)
-        self._settled = np.zeros(count, dtype=np.int32)
-        self._hold_rotations = np.zeros((count, 4), dtype=np.float32)
-        self._hold_lateral = np.zeros(count, dtype=np.float32)
-        self._last_set = np.zeros((count, 6), dtype=np.float32)
-
-    def bind(self, sim, stage, device: str = "cuda:0", exclude_prefixes: tuple[str, ...] = ()) -> None:
-        """绑定场景内所有动态刚体，并记录碰撞中心相对刚体原点的偏移。
-
-        ``exclude_prefixes`` 用来跳过由 Articulation 自己管理的机器人刚体。
-        开局就压在带面上的刚体直接接管（参考位姿取 USD 开局位姿），其余的从
-        「未接管」开始，等机械臂把它放稳到带面上再接。
-        """
-        from pxr import Usd, UsdGeom, UsdPhysics
-
-        if not self._enabled:
-            return
-        paths = []
-        for prim in stage.Traverse():
-            if not prim.HasAPI(UsdPhysics.RigidBodyAPI):
-                continue
-            if prim.GetAttribute("physics:kinematicEnabled").Get():
-                continue
-            path = str(prim.GetPath())
-            if exclude_prefixes and path.startswith(exclude_prefixes):
-                continue
-            paths.append(path)
-        if not paths:
+        if not bodies.paths:
             self._enabled = False
             return
-        view = sim.physics_sim_view.create_rigid_body_view(paths)
-        view_paths = [str(path) for path in view.prim_paths]
-        if len(view_paths) != len(paths):
-            self._enabled = False
-            return
-        count = len(view_paths)
+        self._bodies = bodies
+        self._paths = bodies.paths
+        poses = bodies.initial_poses
         bbox = UsdGeom.BBoxCache(Usd.TimeCode.Default(), [UsdGeom.Tokens.default_, UsdGeom.Tokens.render])
-        offsets = np.zeros((count, 3), dtype=np.float32)
-        half_extents = np.zeros((count, 3), dtype=np.float32)
-        surface_of = np.full(count, -1, dtype=np.int32)
-        hold_rotations = np.zeros((count, 4), dtype=np.float32)
-        hold_lateral = np.zeros(count, dtype=np.float32)
-        for index, path in enumerate(view_paths):
+        xforms = UsdGeom.XformCache(Usd.TimeCode.Default())
+        offsets, halves = [], []
+        for path in self._paths:
             prim = stage.GetPrimAtPath(path)
-            if not prim.IsValid():
-                continue
-            bound = bbox.ComputeWorldBound(prim).ComputeAlignedRange()
-            center = bound.GetMidpoint()
-            low, high = bound.GetMin(), bound.GetMax()
-            # 记录箱子自身的包围盒半尺寸：判断「整块箱子是否都压在带面上」用。
-            half_extents[index] = (
-                (float(high[0]) - float(low[0])) / 2.0,
-                (float(high[1]) - float(low[1])) / 2.0,
-                (float(high[2]) - float(low[2])) / 2.0,
-            )
-            position, rotation = _authored_pose(prim)
-            world_offset = (
-                float(center[0]) - float(position[0]),
-                float(center[1]) - float(position[1]),
-                float(center[2]) - float(position[2]),
-            )
-            # 世界偏移转到刚体局部坐标系（开局朝向一般接近单位四元数）
-            offsets[index] = _unrotate_xyzw(
-                (float(rotation[0]), float(rotation[1]), float(rotation[2]), float(rotation[3])),
-                world_offset,
-            )
-            hold_rotations[index] = rotation
-            center_point = (float(center[0]), float(center[1]), float(center[2]))
-            surface_index = initial_surface_index(self.surfaces, center_point, half_extents[index])
-            surface_of[index] = surface_index
-            if surface_index >= 0:
-                hold_lateral[index] = float(position[self._lateral_axes[surface_index]])
-            else:
-                hold_lateral[index] = float(position[0])
-        self._view = view
-        self._paths = view_paths
-        self._local_offsets = offsets
-        self._local_half = half_extents.copy()
-        self._half_extents = half_extents
-        self._engaged = surface_of >= 0
-        self._surface_of = surface_of
-        self._settled = np.zeros(count, dtype=np.int32)
-        self._hold_rotations = hold_rotations
-        self._hold_lateral = hold_lateral
-        self._initial_engaged = self._engaged.copy()
-        self._initial_surface_of = self._surface_of.copy()
-        self._initial_hold_rotations = self._hold_rotations.copy()
-        self._initial_hold_lateral = self._hold_lateral.copy()
-        self._last_set = np.zeros((count, 6), dtype=np.float32)
-        self._device = device
+            # Measure in the rigid body's frame, keeping USD scale in the geometry.
+            bound = bbox.ComputeWorldBound(prim)
+            body_to_world = xforms.GetLocalToWorldTransform(prim).RemoveScaleShear()
+            bound.Transform(body_to_world.GetInverse())
+            bounds = bound.ComputeAlignedRange()
+            offsets.append(tuple(bounds.GetMidpoint()))
+            halves.append(tuple((bounds.GetMax() - bounds.GetMin()) * 0.5))
+        self._local_offsets = poses.new_tensor(offsets)
+        self._local_half = poses.new_tensor(halves)
+        # Every cloned environment has the same set of belts. Match by path so order
+        # of USD traversal cannot couple bodies to belts in a different environment.
+        belts_by_env = [[i for i, s in enumerate(self.surfaces) if s.prim_path.startswith(root + "/")]
+                        for root in env_roots]
+        width = max(map(len, belts_by_env), default=0)
+        if width == 0:
+            raise ValueError("传送带路径与绑定的环境根不匹配")
+        candidates = [ids + [-1] * (width - len(ids)) for ids in belts_by_env]
+        self._candidates = torch.tensor(candidates, dtype=torch.long, device=poses.device).repeat(len(bodies.assets), 1)
+        self._min = poses.new_tensor([s.min_xy for s in self.surfaces])
+        self._max = poses.new_tensor([s.max_xy for s in self.surfaces])
+        self._top = poses.new_tensor([s.top_z for s in self.surfaces])
+        self._velocity = poses.new_tensor([s.velocity[:2] for s in self.surfaces])
+        self._lateral_axes = (self._velocity[:, 0].abs() >= self._velocity[:, 1].abs()).long()
+        centers, extents = self._geometry(poses)
+        inside, supported = self._on_surfaces(centers, extents)
+        self._surface_of = self._first_surface(inside & supported)
+        self._hold_rotations = poses[:, 3:].clone()
+        self._hold_xy = poses[:, :2].clone()
+        self._initial_surface_of = self._surface_of.clone()
+        self._initial_poses = poses
+        self._settled = torch.zeros_like(self._surface_of)
+        self._last_set = torch.zeros_like(self._hold_xy)
+
+    def _geometry(self, poses):
+        from isaaclab.utils.math import matrix_from_quat
+
+        rotation = matrix_from_quat(poses[:, 3:])
+        centers = poses[:, :3] + (rotation @ self._local_offsets.unsqueeze(-1)).squeeze(-1)
+        extents = (rotation.abs() @ self._local_half.unsqueeze(-1)).squeeze(-1)
+        return centers, extents
+
+    def _on_surfaces(self, centers, extents):
+        ids = self._candidates
+        xy = centers[:, None, :2]
+        low, high = self._min[ids], self._max[ids]
+        top = self._top[ids]
+        z = centers[:, 2:3]
+        inside = ((xy >= low - 0.02) & (xy <= high + 0.02)).all(-1)
+        inside &= (ids >= 0) & (z >= top - 0.05) & (z <= top + 0.30)
+        half = extents[:, None, :2]
+        supported = ((xy >= low + half) & (xy <= high - half)).all(-1) & (ids >= 0)
+        return inside, supported
+
+    def _first_surface(self, mask):
+        column = mask.long().argmax(dim=1, keepdim=True)
+        first = self._candidates.gather(1, column).flatten()
+        return torch.where(mask.any(dim=1), first, -1)
+
+    def status(self) -> list[dict[str, Any]]:
+        if not self._paths:
+            return []
+        return [{"path": path, "engaged": i >= 0, "surface": i,
+                 "surface_name": self.surfaces[i].name if i >= 0 else ""}
+                for path, i in zip(self._paths, self._surface_of.tolist())]
 
     def reset_state(self, paths: tuple[str, ...] | None = None) -> None:
-        """把接管状态恢复到开局：上游带面上的箱子重新接管，其余交还物理。
-
-        ``paths`` 只复位指定刚体（多环境里 ``reset(env_ids=...)`` 用）；``None`` 表示全部。
-        """
-        if self._engaged.size == 0:
+        if not self._paths:
             return
         if paths is None:
-            rows = np.arange(self._engaged.size)
+            rows = slice(None)
         else:
             wanted = set(paths)
-            rows = np.asarray(
-                [index for index, path in enumerate(self._paths) if path in wanted],
-                dtype=np.int64,
-            )
-        if rows.size == 0:
-            return
-        self._engaged[rows] = self._initial_engaged[rows]
+            rows = [i for i, path in enumerate(self._paths) if path in wanted]
         self._surface_of[rows] = self._initial_surface_of[rows]
-        self._hold_rotations[rows] = self._initial_hold_rotations[rows]
-        self._hold_lateral[rows] = self._initial_hold_lateral[rows]
+        self._hold_rotations[rows] = self._initial_poses[rows, 3:]
+        self._hold_xy[rows] = self._initial_poses[rows, :2]
         self._settled[rows] = 0
-        self._last_set[rows] = 0.0
+        self._last_set[rows] = 0
 
-    def _fully_supported(self, surface: ConveyorSurface, center, index: int) -> bool:
-        """箱子是否整块压在带面上（用 USD 包围盒半尺寸判断，不看重心）。"""
-        if self._half_extents is None:
-            return True
-        return _supported(
-            surface,
-            center,
-            float(self._half_extents[index, 0]),
-            float(self._half_extents[index, 1]),
-        )
-
-    def _body_geometry(self, transforms, index: int) -> tuple[tuple[float, float, float], tuple[float, float, float]]:
-        """当前位姿下的世界包围盒中心与半尺寸（随朝向旋转）。"""
-        offsets = self._local_offsets
-        halves = self._local_half if self._local_half is not None else self._half_extents
-        if offsets is None or halves is None:
-            return (
-                (float(transforms[index, 0]), float(transforms[index, 1]), float(transforms[index, 2])),
-                (0.0, 0.0, 0.0),
-            )
-        rot = _quat_matrix(
-            (
-                float(transforms[index, 3]),
-                float(transforms[index, 4]),
-                float(transforms[index, 5]),
-                float(transforms[index, 6]),
-            )
-        )
-        offset = offsets[index]
-        half = halves[index]
-        center = (
-            float(transforms[index, 0]) + rot[0][0] * float(offset[0]) + rot[0][1] * float(offset[1]) + rot[0][2] * float(offset[2]),
-            float(transforms[index, 1]) + rot[1][0] * float(offset[0]) + rot[1][1] * float(offset[1]) + rot[1][2] * float(offset[2]),
-            float(transforms[index, 2]) + rot[2][0] * float(offset[0]) + rot[2][1] * float(offset[1]) + rot[2][2] * float(offset[2]),
-        )
-        extent = (
-            abs(rot[0][0]) * float(half[0]) + abs(rot[0][1]) * float(half[1]) + abs(rot[0][2]) * float(half[2]),
-            abs(rot[1][0]) * float(half[0]) + abs(rot[1][1]) * float(half[1]) + abs(rot[1][2]) * float(half[2]),
-            abs(rot[2][0]) * float(half[0]) + abs(rot[2][1]) * float(half[1]) + abs(rot[2][2]) * float(half[2]),
-        )
-        return center, extent
-
-    def _stays_engaged(self, index: int, center, extent, transforms) -> bool:
-        """已接管的刚体是否还在带面上、且没被机械臂插手。"""
-        surface = self.surfaces[int(self._surface_of[index])]
-        if not _inside(surface, center):
-            return False
-        # 被提起来：盒子已经离开带面，剩下的路交给物理
-        if center[2] - float(extent[2]) > surface.top_z + HANDOFF_RELEASE_LIFT:
-            return False
-        # 被在带面上转动/翻动：机械臂接管，不能和它抢位姿
-        drift = _angle_between_xyzw(transforms[index, 3:7], self._hold_rotations[index])
-        if drift > HANDOFF_RELEASE_ROTATION:
-            return False
-        return True
-
-    def _try_engage(self, index: int, center, extent, transforms, velocities) -> bool:
-        """盒子是否已经稳稳落在某条带面上；是则接管并以当前位姿为参考。"""
-        if abs(float(velocities[index, 2])) > HANDOFF_MAX_VERTICAL_SPEED:
-            self._settled[index] = 0
-            return False
-        if float(np.linalg.norm(velocities[index, 3:6])) > HANDOFF_MAX_ANGULAR_SPEED:
-            self._settled[index] = 0
-            return False
-        bottom = center[2] - float(extent[2])
-        for surface_index, surface in enumerate(self.surfaces):
-            if abs(bottom - surface.top_z) > HANDOFF_BOTTOM_TOLERANCE:
-                continue
-            if not _supported(surface, center, float(extent[0]), float(extent[1])):
-                continue
-            # 连续若干步都满足才算落稳：机械臂刚接触、箱子还在弹的时候不接管
-            self._settled[index] += 1
-            if int(self._settled[index]) < HANDOFF_SETTLE_STEPS:
-                return False
-            self._engage(index, surface_index, transforms)
-            return True
-        self._settled[index] = 0
-        return False
-
-    def _engage(self, index: int, surface_index: int, transforms) -> None:
-        """接管：以落稳那一刻的位姿作为锁定参考（可能是翻过来的朝向）。"""
-        self._engaged[index] = True
-        self._surface_of[index] = surface_index
-        self._hold_rotations[index] = transforms[index, 3:7]
-        self._hold_lateral[index] = float(transforms[index, self._lateral_axes[surface_index]])
-        self._last_set[index] = 0.0
-        self._settled[index] = 0
-
-    def _release(self, index: int) -> None:
-        """交还物理：不再写速度、不再写位姿。"""
-        self._engaged[index] = False
-        self._surface_of[index] = -1
-        self._settled[index] = 0
-        self._last_set[index] = 0.0
+    def reset_envs(self, env_ids=None):
+        if env_ids is None or not self._paths:
+            self.reset_state()
+            return
+        wanted = set(env_ids)
+        self.reset_state(tuple(path for i, path in enumerate(self._paths)
+                               if i % self._bodies.num_envs in wanted))
 
     def apply(self, dt: float) -> None:
-        """推进交接状态机：只给「已经被带面接住」的刚体写速度与位姿。"""
-        del dt  # 速度按绝对值写回，不依赖步长
-        if not self._enabled or self._view is None or self._local_offsets is None:
+        """Commit velocities and poses only for instances taken over by a belt."""
+        if self._bodies is None:
             return
-        transforms = _as_numpy(self._view.get_transforms())
-        if transforms.shape[0] == 0:
-            return
-        self._ensure_state(int(transforms.shape[0]))
-        velocities = _as_numpy(self._view.get_velocities())
-        driven: list[int] = []
-        locked: list[int] = []
-        for index in range(transforms.shape[0]):
-            center, extent = self._body_geometry(transforms, index)
-            if self._engaged[index]:
-                if not self._stays_engaged(index, center, extent, transforms):
-                    self._release(index)
-                    continue
-            elif not self._try_engage(index, center, extent, transforms, velocities):
-                # 还没落稳（机械臂搬运中、空中、刚离开上游带）：一步都不写
-                continue
-            surface = self.surfaces[int(self._surface_of[index])]
-            # 把目标速度提前抛出，经这一步摩擦削减后整步平均落在带速上。
-            for axis in (0, 1):
-                target = float(surface.velocity[axis])
-                loss = float(self._last_set[index, axis]) - float(velocities[index, axis])
-                value = target + loss if self._last_set[index, axis] > 0.0 else target
-                velocities[index, axis] = value
-                self._last_set[index, axis] = value
-            # 带面摩擦还会长出绕 Z 的角速度：只清速度仍会一点点转过去，
-            # 所以整块压在带面上时连带把角速度清掉、姿态与横向写回接管时的值。
-            # 只有整块箱子都压住带面时才锁：重心一过带边物理要把它翻下去，
-            # 这时再写回参考朝向就会出现「瞬间回正」的跳变。
-            if _supported(surface, center, float(extent[0]), float(extent[1])):
-                velocities[index, 3:6] = 0.0
-                locked.append(index)
-            driven.append(index)
-        if not driven:
-            return
-        indices = np.asarray(driven, dtype=np.uint32)
-        # 底层 PhysX 张量后端要求传全量数组 + 索引：行长必须等于刚体总数。
-        _set_state(self._view, "set_velocities", velocities, indices, self._device)
-        if not locked:
-            return
+        poses = self._bodies.poses()
+        velocities = self._bodies.velocities()
+        centers, extents = self._geometry(poses)
+        inside, supported = self._on_surfaces(centers, extents)
+        bottom = centers[:, 2] - extents[:, 2]
+        old = self._surface_of
+        engaged = old >= 0
+        current = self._candidates == old[:, None]
+        keep = engaged & (inside & current).any(dim=1)
+        keep &= bottom <= self._top[old] + HANDOFF_RELEASE_LIFT
+        dot = (poses[:, 3:] * self._hold_rotations).sum(-1).abs()
+        keep &= dot >= math.cos(HANDOFF_RELEASE_ROTATION / 2)
+
+        settled = velocities[:, 2].abs() <= HANDOFF_MAX_VERTICAL_SPEED
+        settled &= torch.linalg.vector_norm(velocities[:, 3:], dim=-1) <= HANDOFF_MAX_ANGULAR_SPEED
+        resting = supported & ((bottom[:, None] - self._top[self._candidates]).abs() <= HANDOFF_BOTTOM_TOLERANCE)
+        candidate = self._first_surface(resting)
+        self._settled = torch.where(~engaged & settled & (candidate >= 0), self._settled + 1, 0)
+        acquire = self._settled >= HANDOFF_SETTLE_STEPS
+        self._settled.masked_fill_(acquire, 0)
+        self._surface_of = torch.where(keep, old, torch.where(acquire, candidate, -1))
+        self._hold_rotations = torch.where(acquire[:, None], poses[:, 3:], self._hold_rotations)
+        self._hold_xy = torch.where(acquire[:, None], poses[:, :2], self._hold_xy)
+
+        active = self._surface_of >= 0
+        surface = self._surface_of.clamp_min(0)
+        locked = active & (supported & (self._candidates == surface[:, None])).any(dim=1)
+        target = self._velocity[surface]
+        loss = torch.where(keep[:, None] & (self._last_set > 0), self._last_set - velocities[:, :2], 0)
+        # poses() and velocities() return independent batched tensors.
+        velocities[:, :2] = target + loss
+        self._last_set = torch.where(active[:, None], velocities[:, :2], 0)
+        velocities[locked, 3:] = 0
+        self._bodies.write(active, velocities=velocities)
         if self.lock_rotation:
-            for index in locked:
-                transforms[index, 3:7] = self._hold_rotations[index]
+            poses[:, 3:] = self._hold_rotations
         if self.lock_lateral:
-            for index in locked:
-                axis = self._lateral_axes[int(self._surface_of[index])]
-                transforms[index, axis] = self._hold_lateral[index]
-        locked_indices = np.asarray(locked, dtype=np.uint32)
-        _set_state(self._view, "set_transforms", transforms, locked_indices, self._device)
+            axis = self._lateral_axes[surface, None]
+            poses.scatter_(1, axis, self._hold_xy.gather(1, axis))
+        self._bodies.write(locked, poses=poses)
 
 
 def _inside(surface: ConveyorSurface, point: tuple[float, float, float]) -> bool:
@@ -616,28 +457,3 @@ def _inside(surface: ConveyorSurface, point: tuple[float, float, float]) -> bool
         return False
     # 碰撞中心在带面之上、且不超过一个箱子的高度
     return surface.top_z - 0.05 <= point[2] <= surface.top_z + 0.30
-
-
-def _as_numpy(values) -> np.ndarray:
-    if hasattr(values, "detach"):
-        values = values.detach().cpu().numpy()
-    elif hasattr(values, "numpy") and not isinstance(values, np.ndarray):
-        values = values.numpy()
-    return np.array(values, dtype=np.float32, copy=True)
-
-
-def _set_state(view, method: str, values: np.ndarray, indices: np.ndarray, device: str = "cuda:0") -> None:
-    """写刚体状态。warp 前端只收 ``wp.array``，torch/numpy 前端收 ndarray。"""
-    setter = getattr(view, method)
-    try:
-        setter(values, indices)
-        return
-    except TypeError:
-        pass
-    import warp as wp
-
-    warp_device = device if device.startswith("cuda") else "cpu"
-    setter(
-        wp.array(np.ascontiguousarray(values, dtype=np.float32), dtype=wp.float32, device=warp_device),
-        wp.array(np.ascontiguousarray(indices, dtype=np.uint32), dtype=wp.uint32, device=warp_device),
-    )

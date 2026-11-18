@@ -1,15 +1,16 @@
-"""把 Isaac Lab 3 的 ProxyArray 变成 torch.Tensor。
-
-``torch.jit`` 函数（例如 ``quat_inv``）不走 ``__torch_function__``，必须显式取 ``.torch``。
-"""
-
+"""Isaac Lab 资产字段的 Tensor 读取边界。TorchScript 的四元数运算需要原生 Tensor。"""
 from __future__ import annotations
+
+from typing import Protocol
 
 import torch
 
 
-def as_torch(value: torch.Tensor) -> torch.Tensor:
-    view = getattr(value, "torch", None)
-    if isinstance(view, torch.Tensor) and not isinstance(value, torch.Tensor):
-        return view
-    return value
+class _TensorView(Protocol):
+    @property
+    def torch(self) -> torch.Tensor: ...
+
+
+def as_torch(value: torch.Tensor | _TensorView) -> torch.Tensor:
+    """Borrow the live tensor. Clone it when storing history or modifying a target."""
+    return value if isinstance(value, torch.Tensor) else value.torch

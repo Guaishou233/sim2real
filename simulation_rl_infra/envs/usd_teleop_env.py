@@ -11,7 +11,7 @@ import gymnasium as gym
 import numpy as np
 import torch
 
-from simulation_rl_infra.envs.scene import RobotSpawnCfg, SceneRuntime, TaskSceneSpec
+from simulation_rl_infra.envs.scene import PhysicsChoice, RobotSpawnCfg, SceneRuntime, TaskSceneSpec
 from simulation_rl_infra.envs.scene.cameras import install_cameras, read_cameras
 from simulation_rl_infra.robots.action_adapter import JointActionSpec, default_joint_config
 
@@ -33,6 +33,8 @@ class UsdTeleopCfg:
     action_adapter: dict = field(default_factory=dict)
     cameras: dict = field(default_factory=dict)
     class_type: str = "simulation_rl_infra.envs.usd_teleop_env:UsdTeleopEnv"
+    physics_backend: str = "physx"
+    physics_parser: str = "physx"
 
 
 class UsdTeleopEnv:
@@ -43,6 +45,7 @@ class UsdTeleopEnv:
         self.cfg = cfg
         spec = TaskSceneSpec(task=cfg.task_name, robot=cfg.robot, usd_path=cfg.usd_path,
                              robot_prim_path=cfg.robot_prim_path,
+                             physics=PhysicsChoice(cfg.physics_backend, cfg.physics_parser),
                              robot_spawn=cfg.robot_spawn, robot_spawns=cfg.robot_spawns)
         self.runtime = SceneRuntime(spec, num_envs=cfg.num_envs, device=cfg.device)
         install_cameras(self.runtime, cfg.cameras)

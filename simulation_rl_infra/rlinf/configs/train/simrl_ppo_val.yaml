@@ -4,7 +4,7 @@ defaults:
   - env/box_flip_piper@env.train
   - env/box_flip_piper@env.eval
   - model/val@actor.model
-  - action@joint_action: piper_dual_joint
+  - action@joint_action: dual_joint
   - cameras@camera_observations: speed_three_rgb
   - hybrid_engines/fsdp@actor.fsdp_config
   - weight_syncer/patch_syncer@weight_syncer

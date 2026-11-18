@@ -65,15 +65,13 @@ def test_task_environment_uses_current_usd_box_roster():
         env.close()
 
 
-def test_binding_still_rejects_a_box_that_physx_did_not_create():
+def test_missing_rigid_object_binding_reports_box_path():
     from types import SimpleNamespace
     from simulation_rl_infra.envs.box_flip_env import BoxFlipEnv
 
     env = BoxFlipEnv.__new__(BoxFlipEnv)
     env.usd_path = "test.usd"
-    env.box_paths = ("/World/envs/env_0/ConveyorBelt/longbox_00",)
-    env.runtime = SimpleNamespace(physics_sim_view=SimpleNamespace(
-        create_rigid_body_view=lambda paths: SimpleNamespace(prim_paths=[]),
-    ))
-    with pytest.raises(RuntimeError, match="未被 PhysX 建立为刚体"):
+    env.box_suffixes = ("/longbox_00",)
+    env.runtime = SimpleNamespace(bodies=SimpleNamespace(assets={}))
+    with pytest.raises(RuntimeError, match="未绑定任务刚体.*longbox_00"):
         env._bind_boxes()

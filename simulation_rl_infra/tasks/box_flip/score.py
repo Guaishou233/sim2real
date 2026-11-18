@@ -17,8 +17,8 @@ def scene_box_paths(scene_root: str, usd_path: str | None = None) -> tuple[str, 
     识别 longbox 或 longbox_* 节点及其子树中的动态刚体；排除禁用、运动学刚体。
     ``scene_root=""`` 返回带前导斜杠的相对路径，供多个环境复用同一份名册。
     """
-    from pxr import Usd, UsdPhysics
-    from simulation_rl_infra.envs.scene.read import resolve_scene_usd
+    from pxr import Usd
+    from simulation_rl_infra.envs.scene.read import dynamic_body_prims, resolve_scene_usd
 
     source = str(resolve_scene_usd(usd_path))
     stage = Usd.Stage.Open(source)
@@ -26,12 +26,7 @@ def scene_box_paths(scene_root: str, usd_path: str | None = None) -> tuple[str, 
     if not root:
         raise ValueError(f"快递盒场景缺少 defaultPrim: {source}")
     paths = []
-    for prim in Usd.PrimRange(root, Usd.TraverseInstanceProxies()):
-        if not prim.HasAPI(UsdPhysics.RigidBodyAPI):
-            continue
-        body = UsdPhysics.RigidBodyAPI(prim)
-        if not body.GetRigidBodyEnabledAttr().Get() or body.GetKinematicEnabledAttr().Get():
-            continue
+    for prim in dynamic_body_prims(root):
         owner = prim
         while owner and owner != root:
             name = owner.GetName()
@@ -136,3 +131,22 @@ def observation_vector(poses: tuple[BoxPose, ...] | list[BoxPose]) -> tuple[floa
     pose = poses[index]
     axis = body_up_axis(pose.quat_wxyz)
     return (*pose.position, *axis, ups[index])
+
+
+def upright_z_xyzw(quat):
+    x, y, z, w = quat.unbind(-1)
+    return w.square() - x.square() - y.square() + z.square()
+
+
+def box_observations(poses):
+    """Select the first upright box, falling back to the last, in each environment."""
+    import torch
+
+    up = upright_z_xyzw(poses[..., 3:])
+    upright = up >= UPRIGHT_Z
+    index = torch.where(upright.any(1), upright.long().argmax(1), poses.shape[1] - 1)
+    env = torch.arange(poses.shape[0], device=poses.device)
+    chosen = poses[env, index]
+    x, y, z, w = chosen[:, 3:].unbind(-1)
+    axis = torch.stack((2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x.square() + y.square())), dim=1)
+    return torch.cat((chosen[:, :3], axis, up[env, index, None]), dim=1)

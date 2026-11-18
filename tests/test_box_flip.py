@@ -87,7 +87,7 @@ def test_reset_accepts_rlinf_env_ids() -> None:
 
     env = UsdTaskEnv(PiperBoxFlipEnvCfg())
     opened = {"n": 0}
-    poses = tuple(_pose(path, (1.0, 0.0, 0.0, 0.0)) for path in BOX_PATHS)
+    poses = torch.tensor([[[2.1, -10.0, 0.84, 0, 0, 0, 1]] * len(BOX_PATHS)])
 
     def open_scene(env_ids=None) -> None:
         opened["n"] += 1
@@ -98,7 +98,7 @@ def test_reset_accepts_rlinf_env_ids() -> None:
     env._env.action_adapter = SimpleNamespace(reset=lambda ids: None, observe=lambda: torch.zeros(1, dim))
     env._env.runtime.reset = open_scene
     env._env._bind_boxes = lambda: None
-    env._env._read_poses = lambda: (poses,)
+    env._env._read_poses = lambda: poses
 
     obs, info = env.reset(seed=0, env_ids=torch.tensor([0], dtype=torch.int64))
     assert opened["n"] == 1
@@ -119,3 +119,29 @@ def test_rlinf_keeps_seven_dim_state() -> None:
     wrapped = env._wrap_obs({"policy": {"box_state": torch.zeros(1, 7), "joint_state": torch.zeros(1, 14)}})
     assert tuple(wrapped["states"].shape) == (1, 7)
     assert wrapped["task_descriptions"] == ["Flip the parcels on the conveyor."]
+
+
+def test_batched_box_state_and_rewards_survive_partial_reset_and_live_buffer_updates():
+    from simulation_rl_infra.tasks.box_flip.reward import FlipRewardCfg, TensorFlipRewardTracker
+    from simulation_rl_infra.tasks.box_flip.score import box_observations
+
+    poses = torch.zeros(2, 2, 7)
+    poses[..., 2] = 0.84
+    poses[..., 6] = 1
+    poses[:, 1, 0] = 2
+    tracker = TensorFlipRewardTracker(FlipRewardCfg(stable_steps=1, max_episode_steps=3))
+    tracker.reset(poses)
+    first_obs = box_observations(poses)
+    poses[0, 0, 3:] = torch.tensor([0, 1, 0, 0])
+    poses[1, 1, 2] = 0.1
+    rewards, done, timeout, _ = tracker.step(poses, 1 / 30)
+    assert rewards.tolist() == [2, -3]
+    assert done.tolist() == [False, True] and not timeout.any()
+    assert box_observations(poses)[:, 0].tolist() == [2, 0]
+    assert first_obs[:, 0].tolist() == [0, 0]
+    poses[1, 1, 2] = 0.84
+    tracker.reset(poses, [1])
+    rewards, _, _, _ = tracker.step(poses, 1 / 30)
+    assert rewards.tolist() == [1, 0]
+    _, _, timeout, _ = tracker.step(poses, 1 / 30)
+    assert timeout.tolist() == [True, False]

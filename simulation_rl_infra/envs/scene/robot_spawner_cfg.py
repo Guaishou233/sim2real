@@ -10,5 +10,6 @@ from .robot_mounts import spawn_mounted_robot
 class MountedRobotUsdCfg(UsdFileCfg):
     func = spawn_mounted_robot
     self_collision_filtered_pairs: tuple[tuple[str, str], ...] = ()
+    filter_pairs_on_bodies: bool = False
     arm_spacing: float | None = None
     arm_mount_joint_paths: tuple[str, ...] = ()

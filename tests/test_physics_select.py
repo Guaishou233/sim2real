@@ -132,3 +132,18 @@ def test_cfg_defaults_and_overrides() -> None:
     assert "selection=newton" in describe_physics_choice(
         {"physics_backend": "newton", "physics_parser": "newton"}
     )
+
+
+def test_task_backend_reaches_teleop_scripted_and_rl(tmp_path, monkeypatch):
+    import yaml
+    from simulation_rl_infra.envs import build_scripted_cfg, build_teleop_cfg
+    from simulation_rl_infra.envs.scene import catalog
+    from simulation_rl_infra.envs.usd_task_env import task_cfg_from_rl
+    from simulation_rl_infra.tasks.box_flip.env_cfg import BoxFlipEnvCfg
+
+    raw = catalog.load_task_config("box_flip")
+    raw["physics"].update(backend="newton", parser="newton")
+    (tmp_path / "box_flip_piper.yaml").write_text(yaml.safe_dump(raw))
+    monkeypatch.setattr(catalog, "TASK_CONFIG_DIR", tmp_path)
+    for cfg in (build_teleop_cfg("box_flip"), build_scripted_cfg("box_flip"), task_cfg_from_rl(BoxFlipEnvCfg())):
+        assert (cfg.physics_backend, cfg.physics_parser) == ("newton", "newton")

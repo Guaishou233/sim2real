@@ -28,13 +28,16 @@ class Robot:
             soft_joint_pos_limits=torch.tensor([-2.0, 2.0]).repeat(2, count, 1),
         )
 
-    def set_joint_position_target(self, q):
-        self.target = q.clone()
+    def set_joint_position_target(self, q, env_ids=None):
+        if env_ids is None:
+            self.target = q.clone()
+        else:
+            self.target[env_ids] = q
 
 
 @pytest.mark.parametrize("layout,dim", [("dual", 14), ("single", 7)])
 def test_action_roundtrip_and_partial_reset(layout, dim):
-    cfg = OmegaConf.to_container(OmegaConf.load(CONFIG / f"action/piper_{layout}_joint.yaml"))
+    cfg = OmegaConf.to_container(OmegaConf.load(CONFIG / f"action/{layout}_joint.yaml"))
     cfg["max_step_radians"] = None
     cfg["arms"][0]["signs"] = [-1, 1, 1, 1, 1, 1]
     cfg["arms"][0]["offsets_radians"] = [0.2, 0, 0, 0, 0, 0]
@@ -65,10 +68,10 @@ def test_action_roundtrip_and_partial_reset(layout, dim):
 
 def test_default_speed_config_binds_actions_and_cameras_to_the_scene_robot():
     train = OmegaConf.load(CONFIG / "train/simrl_ppo_speed_rlt.yaml")
-    assert {"action@joint_action": "piper_dual_joint"} in train.defaults
+    assert {"action@joint_action": "dual_joint"} in train.defaults
     assert {"cameras@camera_observations": "speed_three_rgb"} in train.defaults
     spawns = resolve_task_scene("box_flip").robot_spawns
-    action = OmegaConf.to_container(OmegaConf.load(CONFIG / "action/piper_dual_joint.yaml"))
+    action = OmegaConf.to_container(OmegaConf.load(CONFIG / "action/dual_joint.yaml"))
     spec = JointActionSpec(action, spawns)
     assert spec.action_dim == 14
     assert all(arm.robot == "robot" for arm in spec.arms)

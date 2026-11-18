@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from simulation_rl_infra.sim_tensors import as_torch
+
 
 def _body_index(robot, name_substr: str) -> int:
     ids = [i for i, name in enumerate(robot.body_names) if name_substr in name]
@@ -11,7 +13,7 @@ def _body_index(robot, name_substr: str) -> int:
 
 
 def camera_rgb(env, sensor_name: str):
-    image = env.scene[sensor_name].data.output["rgb"]
+    image = as_torch(env.scene[sensor_name].data.output["rgb"])
     return image[..., :3]
 
 
@@ -20,7 +22,6 @@ def eef_pos(env, body_name: str):
 
     robot = env.scene["robot"]
     index = _body_index(robot, body_name)
-    from simulation_rl_infra.sim_tensors import as_torch
 
     pos_b, _ = subtract_frame_transforms(
         as_torch(robot.data.root_pos_w),
@@ -36,7 +37,6 @@ def eef_quat(env, body_name: str):
 
     robot = env.scene["robot"]
     index = _body_index(robot, body_name)
-    from simulation_rl_infra.sim_tensors import as_torch
 
     _, quat_b = subtract_frame_transforms(
         as_torch(robot.data.root_pos_w),
@@ -52,5 +52,5 @@ def gripper_width(env, joint_names: list[str]):
 
     robot = env.scene["robot"]
     ids = match_joint_ids(list(robot.joint_names), list(joint_names))
-    grip = robot.data.joint_pos[:, ids]
+    grip = as_torch(robot.data.joint_pos)[:, ids]
     return grip.mean(dim=-1, keepdim=True)

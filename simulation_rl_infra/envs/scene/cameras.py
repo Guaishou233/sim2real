@@ -5,6 +5,8 @@ from pathlib import Path
 
 import torch
 import torch.nn.functional as F
+
+from simulation_rl_infra.sim_tensors import as_torch
 import yaml
 
 
@@ -122,7 +124,7 @@ def read_cameras(runtime, config: dict) -> dict[str, torch.Tensor]:
     for name in config:
         camera = runtime.scene[name]
         camera.update(0.0, force_recompute=True)
-        rgb = camera.data.output["rgb"][..., :3]
+        rgb = as_torch(camera.data.output["rgb"])[..., :3]
         if rgb.ndim != 4 or rgb.shape[0] != runtime.num_envs:
             raise RuntimeError(f"camera {name} has invalid RGB batch {tuple(rgb.shape)}")
         output_height = int(config[name].get("height", rgb.shape[1]))

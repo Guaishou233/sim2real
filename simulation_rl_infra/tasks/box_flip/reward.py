@@ -1,12 +1,11 @@
 """Stateful simulation-only reward and episode termination (no operator marks)."""
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass
 
-import numpy as np
+import torch
 
-from .score import body_up_z
+from .score import upright_z_xyzw
 
 
 @dataclass(frozen=True)
@@ -30,62 +29,92 @@ class FlipRewardCfg:
             raise ValueError("reward weights and stability limits must be nonnegative")
 
 
-class FlipRewardTracker:
-    def __init__(self, num_envs: int, cfg: dict | None = None):
-        self.cfg = FlipRewardCfg(**(cfg or {}))
-        self.previous = [None] * num_envs
-        self.stable = [None] * num_envs
-        self.awarded = [None] * num_envs
-        self.steps = np.zeros(num_envs, dtype=np.int64)
-        self.ended = np.zeros(num_envs, dtype=bool)
+class TensorFlipRewardTracker:
+    """Episode state for cloned scenes. Poses are (environments, boxes, xyz + xyzw)."""
+
+    def __init__(self, cfg: FlipRewardCfg):
+        self.cfg = cfg
+        self.previous = None
 
     def reset(self, poses, env_ids=None):
-        indices = range(len(poses)) if env_ids is None else env_ids
-        for i in indices:
-            if not poses[i]:
-                raise ValueError("flip reward requires at least one box per environment")
-            self.previous[i] = poses[i]
-            self.stable[i] = np.zeros(len(poses[i]), dtype=np.int64)
-            self.awarded[i] = np.zeros(len(poses[i]), dtype=bool)
-            self.steps[i], self.ended[i] = 0, False
+        if poses.ndim != 3 or poses.shape[1] == 0 or poses.shape[-1] != 7:
+            raise ValueError("expected at least one xyz + xyzw box pose per environment")
+        if self.previous is None:
+            self.previous = torch.empty_like(poses)
+            self.stable = torch.zeros(poses.shape[:2], device=poses.device, dtype=torch.long)
+            self.awarded = torch.zeros_like(self.stable, dtype=torch.bool)
+            self.steps = torch.zeros_like(self.stable[:, 0])
+            self.ended = torch.zeros_like(self.steps, dtype=torch.bool)
+            # The first simulation reset initializes every clone.
+            env_ids = None
+        ids = slice(None) if env_ids is None else env_ids
+        self.previous[ids] = poses[ids]
+        self.stable[ids] = 0
+        self.awarded[ids] = False
+        self.steps[ids] = 0
+        self.ended[ids] = False
 
     def step(self, poses, dt: float):
         if dt <= 0:
             raise ValueError("reward dt must be positive simulation time")
-        rewards, terminated, truncated, successes, failures = [], [], [], [], []
+        if self.previous is None:
+            raise RuntimeError("reset tracker before stepping")
+        if self.previous.shape != poses.shape:
+            raise ValueError("box count changed within an episode")
         c = self.cfg
-        for i, current in enumerate(poses):
-            if self.previous[i] is None:
-                raise RuntimeError("reset reward tracker before stepping")
-            if len(current) != len(self.previous[i]):
-                raise ValueError("box count changed within an episode")
-            reward, success, failure, timeout = 0.0, False, False, False
-            if not self.ended[i]:
-                self.steps[i] += 1
-                failure = any(p.position[2] < c.fallen_z for p in current)
-                for k, (old, new) in enumerate(zip(self.previous[i], current)):
-                    up = body_up_z(new.quat_wxyz)
-                    reward += c.progress_weight * (body_up_z(old.quat_wxyz) - up)
-                    speed = np.linalg.norm(np.asarray(new.position) - old.position) / dt
-                    q0, q1 = np.asarray(old.quat_wxyz), np.asarray(new.quat_wxyz)
-                    dot = abs(float(q0 @ q1)) / max(float(np.linalg.norm(q0) * np.linalg.norm(q1)), 1e-12)
-                    omega = 2 * math.acos(min(1.0, dot)) / dt
-                    stable = up < c.target_up_z and speed <= c.max_linear_speed and omega <= c.max_angular_speed
-                    self.stable[i][k] = self.stable[i][k] + 1 if stable else 0
-                    if self.stable[i][k] >= c.stable_steps and not self.awarded[i][k] and not failure:
-                        self.awarded[i][k] = True
-                        reward += c.box_bonus
-                success = bool(np.all(self.stable[i] >= c.stable_steps)) and not failure
-                if failure:
-                    reward = -c.fall_penalty
-                elif success:
-                    reward += c.success_bonus
-                timeout = self.steps[i] >= c.max_episode_steps and not (success or failure)
-                self.ended[i] = success or failure or timeout
-                self.previous[i] = current
-            rewards.append(reward)
-            terminated.append(success or failure)
-            truncated.append(timeout)
-            successes.append(success)
-            failures.append(failure)
-        return rewards, terminated, truncated, {"success": successes, "fallen": failures}
+        active = ~self.ended
+        # Float64 preserves small angular changes at the stability threshold.
+        q0 = self.previous[..., 3:].double()
+        q1 = poses[..., 3:].double()
+        up = upright_z_xyzw(q1)
+        distance = torch.linalg.vector_norm(poses[..., :3] - self.previous[..., :3], dim=-1)
+        norm = torch.linalg.vector_norm(q0, dim=-1) * torch.linalg.vector_norm(q1, dim=-1)
+        dot = (q0 * q1).sum(-1).abs() / norm.clamp_min(1e-12)
+        angle = 2 * torch.acos(dot.clamp_max(1))
+        stable = (up < c.target_up_z) & (distance <= c.max_linear_speed * dt) & (angle <= c.max_angular_speed * dt)
+        self.stable = torch.where(active[:, None], torch.where(stable, self.stable + 1, 0), self.stable)
+        flipped = self.stable >= c.stable_steps
+        failure = active & (poses[..., 2] < c.fallen_z).any(dim=1)
+        success = active & flipped.all(dim=1) & ~failure
+        first = active[:, None] & ~failure[:, None] & flipped & ~self.awarded
+        self.awarded |= first
+        reward = c.progress_weight * (upright_z_xyzw(q0) - up).sum(dim=1)
+        reward = (reward + c.box_bonus * first.sum(dim=1) + c.success_bonus * success).to(poses.dtype)
+        reward = torch.where(active, reward, 0).masked_fill(failure, -c.fall_penalty)
+        self.steps += active
+        done = failure | success
+        timeout = active & ~done & (self.steps >= c.max_episode_steps)
+        self.ended |= done | timeout
+        self.previous.copy_(poses)
+        return reward, done, timeout, {"success": success, "fallen": failure, "flipped": (up < c.target_up_z).all(1)}
+
+
+class FlipRewardTracker:
+    """BoxPose/list interface for callers outside the batched simulation."""
+
+    def __init__(self, num_envs: int, cfg: dict | None = None):
+        self.cfg = FlipRewardCfg(**(cfg or {}))
+        self._trackers = [TensorFlipRewardTracker(self.cfg) for _ in range(num_envs)]
+
+    @staticmethod
+    def _poses(boxes):
+        if not boxes:
+            raise ValueError("flip reward requires at least one box per environment")
+        rows = [(*p.position, *p.quat_wxyz[1:], p.quat_wxyz[0]) for p in boxes]
+        return torch.tensor([rows], dtype=torch.float64)
+
+    def reset(self, poses, env_ids=None):
+        for i in range(len(poses)) if env_ids is None else env_ids:
+            self._trackers[i] = TensorFlipRewardTracker(self.cfg)
+            self._trackers[i].reset(self._poses(poses[i]))
+
+    def step(self, poses, dt: float):
+        rewards, dones, timeouts, successes, failures = [], [], [], [], []
+        for tracker, boxes in zip(self._trackers, poses, strict=True):
+            reward, done, timeout, info = tracker.step(self._poses(boxes), dt)
+            rewards.append(reward.item())
+            dones.append(done.item())
+            timeouts.append(timeout.item())
+            successes.append(info["success"].item())
+            failures.append(info["fallen"].item())
+        return rewards, dones, timeouts, {"success": successes, "fallen": failures}

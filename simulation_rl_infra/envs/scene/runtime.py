@@ -8,12 +8,17 @@ from __future__ import annotations
 
 import math
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
+import torch
 
+from simulation_rl_infra.physics_select import apply_physics_selection
+from simulation_rl_infra.sim_tensors import as_torch
+from .rigid_bodies import SceneRigidBodies, configure_rigid_bodies
 from .catalog import TaskSceneSpec
-from .conveyor import ConveyorModel, ConveyorSurface, prepare_conveyors
+from .conveyor import ConveyorModel, ConveyorSurface, cloned_conveyors, prepare_conveyors, spawn_conveyor_scene
 from .physics_cfg import assert_simulation_matches_usd, build_simulation_cfg
 from .read import (
     DriveJoint,
@@ -35,23 +40,6 @@ def _default_device() -> str:
         return "cuda:0" if torch.cuda.is_available() else "cpu"
     except Exception:
         return "cpu"
-
-
-def _set_view_state(view: Any, method: str, values: np.ndarray, indices: np.ndarray, device: str) -> None:
-    """写回刚体状态。warp 前端只收 ``wp.array``，torch/numpy 前端收 ndarray。"""
-    setter = getattr(view, method)
-    try:
-        setter(values, indices)
-        return
-    except TypeError:
-        pass
-    import warp as wp
-
-    warp_device = device if device.startswith("cuda") else "cpu"
-    setter(
-        wp.array(np.ascontiguousarray(values, dtype=np.float32), dtype=wp.float32, device=warp_device),
-        wp.array(np.ascontiguousarray(indices, dtype=np.uint32), dtype=wp.uint32, device=warp_device),
-    )
 
 
 def as_env_ids(env_ids, num_envs: int) -> list[int] | None:
@@ -116,19 +104,19 @@ class SceneRuntime:
             env_spacing=self.env_spacing,
             light=self.readout.light,
         )
+        if simulation_cfg is None:
+            apply_physics_selection(SimpleNamespace(sim=self.simulation_cfg, scene=self.scene_cfg),
+                                    spec.physics.backend, spec.physics.parser)
         self.sim: Any = None
         self.scene: Any = None
         self.robot: Any = None
         self.robots: dict[str, Any] = {}
-        self._initial_robot_poses: dict[str, np.ndarray] = {}
+        self._initial_robot_poses: dict[str, torch.Tensor] = {}
         self.auto_masses: dict[str, float] = {}
         self.conveyor_surfaces: list[ConveyorSurface] = []
         self.conveyors = ConveyorModel([])
-        self._reset_view: Any = None
-        self._reset_indices: Any = None
-        self._reset_paths: tuple[str, ...] = ()
-        self._initial_transforms: Any = None
-        self._initial_velocities: Any = None
+        self._body_bindings = configure_rigid_bodies(self.scene_cfg, self.usd_path)
+        self.bodies: SceneRigidBodies | None = None
         self._opened = False
         self._owns_sim = False
 
@@ -173,8 +161,9 @@ class SceneRuntime:
         stage = Usd.Stage.Open(str(resolve_scene_usd(self.spec.usd_path)))
         if stage is None:
             return []
-        relative = auto_compute_mass_bodies(stage)
-        return [remap_scene_prim(path, root) for root in self.env_roots for path in relative]
+        prefix = str(stage.GetDefaultPrim().GetPath())
+        suffixes = [path.removeprefix(prefix) for path in auto_compute_mass_bodies(stage)]
+        return [root + suffix for root in self.env_roots for suffix in suffixes]
 
     # ------------------------------------------------------------------
     # 生命周期
@@ -192,6 +181,10 @@ class SceneRuntime:
             self.sim = SimulationContext(self.simulation_cfg)
             self._owns_sim = True
         else:
+            actual, requested = self.sim.cfg.physics, self.simulation_cfg.physics
+            if (type(actual) is not type(requested)
+                    or type(getattr(actual, "solver_cfg", None)) is not type(getattr(requested, "solver_cfg", None))):
+                raise RuntimeError(f"已有 SimulationContext 使用 {actual}，与任务请求的 {requested} 不一致")
             self._assert_physx_parity(self.sim.cfg)
         view = saved_camera_view(self.usd_path)
         if view is not None:
@@ -204,6 +197,13 @@ class SceneRuntime:
                 # 个别多物理资产无法可靠地套用源环境的快速 PhysX 复制模板。
                 # 保留整场景 USD 克隆和 GPU 仿真，每份环境单独解析物理。
                 self.scene_cfg.replicate_physics = False
+        is_newton = self.sim.physics_manager.__module__.split(".")[0] == "isaaclab_newton"
+        if is_newton:
+            self.scene_cfg.stage.spawn.func = spawn_conveyor_scene
+            for spawn in self.robot_spawns:
+                asset_cfg = getattr(self.scene_cfg, spawn.name, None)
+                if asset_cfg and hasattr(asset_cfg.spawn, "filter_pairs_on_bodies"):
+                    asset_cfg.spawn.filter_pairs_on_bodies = True
         self.scene = InteractiveScene(self.scene_cfg)
         self.robots = {}
         for spawn in self.robot_spawns:
@@ -221,22 +221,24 @@ class SceneRuntime:
         from .robot_mounts import prepare_robot_mounts
 
         prepare_robot_mounts(stage, self.robot_roots)
-        self._prepare_robot_collisions(stage)
+        if not is_newton:
+            self._prepare_robot_collisions(stage)
         self._capture_robot_poses(stage)
-        self.conveyor_surfaces = prepare_conveyors(stage, self.env_roots)
+        self.conveyor_surfaces = (cloned_conveyors if is_newton else prepare_conveyors)(stage, self.env_roots)
         self.conveyors = ConveyorModel(self.conveyor_surfaces)
 
+        self.bodies = SceneRigidBodies(self.scene, self._body_bindings, self.env_roots, stage, self.device)
+        self.conveyors.bind(self.bodies, stage, self.env_roots)
         self.sim.reset()
+        self.bodies.validate()
         self._opened = True
         if self.robots:
             # 关节目标和根位姿都回到任务配置的开局值，避免第一帧被零目标拽走。
             self._reset_robots()
-        self.conveyors.bind(self.sim, stage, self.device, exclude_prefixes=tuple(self.robot_roots))
-        self._capture_initial_states()
         self._confirm_auto_mass()
-        # reset() 已经让 PhysX 走了几帧；把 USD 里写的开局位姿写回去，第一局也从
+        # reset() 已经让仿真 走了几帧；把 USD 里写的开局位姿写回去，第一局也从
         # 文件状态开始，和 Isaac Sim 里点 Play 等价。
-        self._restore_initial_states()
+        self.bodies.reset()
         self.scene.update(0.0)
 
     def _prepare_robot_collisions(self, stage) -> None:
@@ -275,13 +277,11 @@ class SceneRuntime:
         if not self._opened:
             self.open()
             return
-        self._confirm_auto_mass()
         if self.robots:
             self._reset_robots(env_ids)
-        self._restore_initial_states(env_ids)
-        # 只复位被重置环境里的刚体：别的环境可能正被带面输送。
-        rows = self._rows_for_envs(env_ids)
-        self.conveyors.reset_state(tuple(self._reset_paths[int(row)] for row in rows))
+        ids = as_env_ids(env_ids, self.num_envs)
+        self.bodies.reset(ids)
+        self.conveyors.reset_envs(ids)
         self.scene.update(0.0)
 
     def step(self, frames: int = 1) -> None:
@@ -290,11 +290,11 @@ class SceneRuntime:
             self.open()
         dt = self.sim.get_physics_dt()
         for _ in range(int(frames)):
-            # 机器人位置目标写在 scene 的缓冲里，必须先落到 PhysX 再步进。
+            # 先提交控制目标，步进后更新资产数据，再按本帧状态判断交接。
             self.scene.write_data_to_sim()
             self.sim.step()
-            self.conveyors.apply(dt)
             self.scene.update(dt)
+            self.conveyors.apply(dt)
 
     def close(self) -> None:
         self.scene = None
@@ -311,10 +311,7 @@ class SceneRuntime:
         self.sim = None
         self.conveyor_surfaces = []
         self.conveyors = ConveyorModel([])
-        self._reset_view = None
-        self._reset_indices = None
-        self._initial_transforms = None
-        self._initial_velocities = None
+        self.bodies = None
         self._opened = False
         self._owns_sim = False
 
@@ -340,38 +337,30 @@ class SceneRuntime:
                 matrix = UsdGeom.Xformable(prim).ComputeLocalToWorldTransform(Usd.TimeCode.Default())
                 rotation = matrix.RemoveScaleShear().ExtractRotationQuat()
                 poses.append((*matrix.ExtractTranslation(), *rotation.GetImaginary(), rotation.GetReal()))
-            self._initial_robot_poses[spawn.name] = np.asarray(poses, dtype=np.float32)
+            self._initial_robot_poses[spawn.name] = torch.tensor(poses, device=self.device, dtype=torch.float32)
 
     def _reset_robots(self, env_ids=None) -> None:
         """把所有已挂载机器人写回任务配置的开局关节角与根位姿。"""
         for name, robot in self.robots.items():
             self._reset_articulation(robot, self._initial_robot_poses[name], env_ids)
 
-    def _reset_articulation(self, robot: Any, root_poses: np.ndarray, env_ids=None) -> None:
+    def _reset_articulation(self, robot: Any, root_poses: torch.Tensor, env_ids=None) -> None:
         """把一台机器人写回开局关节角与根位姿。
 
         Lab 3 的 ``Articulation.reset`` 只复位执行器缓冲，不写关节状态；这里显式
-        写 PhysX，保证第一次 reset 和之后每次 reset 都从配置的开局角开始。
+        写入仿真，保证第一次 reset 和之后每次 reset 都从配置的开局角开始。
         """
         if robot is None:
             return
-        import torch
-
         rows = as_env_ids(env_ids, self.num_envs)
         data = robot.data
-        if rows is None:
-            joint_pos = data.default_joint_pos
-            joint_vel = data.default_joint_vel
-            root_state = data.default_root_state
-        else:
-            if not rows:
-                return
-            joint_pos = data.default_joint_pos[rows]
-            joint_vel = data.default_joint_vel[rows]
-            root_state = data.default_root_state[rows]
-        root_pose = torch.as_tensor(root_poses, dtype=torch.float32, device=self.device)
-        if rows is not None:
-            root_pose = root_pose[rows]
+        if rows == []:
+            return
+        selection = slice(None) if rows is None else rows
+        joint_pos = as_torch(data.default_joint_pos)[selection]
+        joint_vel = as_torch(data.default_joint_vel)[selection]
+        root_state = as_torch(data.default_root_state)[selection]
+        root_pose = root_poses[selection]
         robot.reset(rows)
         robot.write_joint_position_to_sim_index(position=joint_pos, env_ids=rows)
         robot.write_joint_velocity_to_sim_index(velocity=joint_vel, env_ids=rows)
@@ -379,117 +368,18 @@ class SceneRuntime:
         robot.write_root_pose_to_sim_index(root_pose=root_pose, env_ids=rows)
         robot.write_root_velocity_to_sim_index(root_velocity=root_state[:, 7:], env_ids=rows)
 
-    def _capture_initial_states(self) -> None:
-        """记录重建后所有动态刚体的开局位姿。
-
-        位姿直接读 USD 的世界变换，速度归零。``SimulationContext.reset()`` 之后
-        PhysX 已经走了几帧，从物理视图反读会把下落中的状态当成开局。
-        """
-        import omni.usd
-        from pxr import Usd, UsdGeom, UsdPhysics
-
-        stage = omni.usd.get_context().get_stage()
-        if stage is None:
-            return
-        robot_roots = tuple(self.robot_roots)
-        paths = []
-        for prim in stage.Traverse():
-            if not prim.HasAPI(UsdPhysics.RigidBodyAPI):
-                continue
-            if prim.GetAttribute("physics:kinematicEnabled").Get():
-                continue
-            path = str(prim.GetPath())
-            # 机器人由 Articulation 自己 reset；不要把它塞进刚体视图里和关节状态打架。
-            if robot_roots and path.startswith(robot_roots):
-                continue
-            paths.append(path)
-        if not paths:
-            return
-        view = self.sim.physics_sim_view.create_rigid_body_view(paths)
-        view_paths = [str(path) for path in view.prim_paths]
-        if len(view_paths) != len(paths):
-            return
-        transforms = np.zeros((len(view_paths), 7), dtype=np.float32)
-        for index, path in enumerate(view_paths):
-            xformable = UsdGeom.Xformable(stage.GetPrimAtPath(path))
-            matrix = xformable.ComputeLocalToWorldTransform(Usd.TimeCode.Default())
-            translation = matrix.ExtractTranslation()
-            quat = matrix.ExtractRotationQuat()
-            imaginary = quat.GetImaginary()
-            transforms[index] = (
-                translation[0],
-                translation[1],
-                translation[2],
-                imaginary[0],
-                imaginary[1],
-                imaginary[2],
-                quat.GetReal(),
-            )
-        self._reset_view = view
-        self._reset_indices = np.arange(len(view_paths), dtype=np.uint32)
-        self._reset_paths = tuple(view_paths)
-        self._initial_transforms = transforms
-        self._initial_velocities = np.zeros((len(view_paths), 6), dtype=np.float32)
-
-    def _rows_for_envs(self, env_ids=None) -> np.ndarray:
-        """环境号 → 刚体视图行号。``None`` 表示全部。"""
-        if not self._reset_paths:
-            return np.zeros(0, dtype=np.uint32)
-        wanted = as_env_ids(env_ids, self.num_envs)
-        if wanted is None:
-            return np.arange(len(self._reset_paths), dtype=np.uint32)
-        prefixes = tuple(f"{ENV_PRIM_TEMPLATE.format(index)}/" for index in wanted)
-        rows = [row for row, path in enumerate(self._reset_paths) if path.startswith(prefixes)]
-        return np.asarray(rows, dtype=np.uint32)
-
-    def _restore_initial_states(self, env_ids=None) -> None:
-        if self._reset_view is None:
-            return
-        rows = self._rows_for_envs(env_ids)
-        if rows.size == 0:
-            return
-        _set_view_state(self._reset_view, "set_velocities", self._initial_velocities, rows, self.device)
-        _set_view_state(self._reset_view, "set_transforms", self._initial_transforms, rows, self.device)
-
-    # ------------------------------------------------------------------
-    # auto compute 质量
-    # ------------------------------------------------------------------
     def _confirm_auto_mass(self) -> None:
-        """确认 PhysX 解析器给 auto compute 刚体算出了质量。"""
-        paths = self.auto_mass_paths()
-        if not paths:
-            self.auto_masses = {}
-            return
-        from omni.physx import get_physxunittests_interface
-
-        parser = get_physxunittests_interface()
-        pending = list(paths)
-        settled: dict[str, float] = {}
-        for _ in range(8):
-            still: list[str] = []
-            for path in pending:
-                mass = float(parser.get_mass_information(path).get("mass") or 0.0)
-                if mass <= 0.0:
-                    still.append(path)
-                    continue
-                settled[path] = mass
-            pending = still
-            if not pending:
-                break
-            self.sim.step()
-        if pending:
-            raise RuntimeError(
-                "PhysX 解析器没有给这些 auto compute 刚体算出质量：" + ", ".join(pending)
-            )
-        self.auto_masses = settled
-        preview = list(settled.items())[:3]
-        for path, mass in preview:
-            print(
-                f"[scene] auto compute 质量留在刚体里 {path} {mass:.4f} kg，USD 密度和质量仍是 0",
-                flush=True,
-            )
-        if len(settled) > len(preview):
-            print(f"[scene] 另有 {len(settled) - len(preview)} 个 auto compute 刚体同样保留了质量", flush=True)
+        wanted = set(self.auto_mass_paths())
+        masses = {}
+        for suffix, asset in self.bodies.assets.items():
+            paths = [root + suffix for root in self.env_roots]
+            if wanted.intersection(paths):
+                values = as_torch(asset.data.body_mass).reshape(self.num_envs).tolist()
+                masses.update((p, m) for p, m in zip(paths, values) if p in wanted)
+        invalid = [p for p in wanted if not math.isfinite(masses.get(p, 0)) or masses.get(p, 0) <= 0]
+        if invalid:
+            raise RuntimeError("仿真刚体没有有效的自动质量：" + ", ".join(sorted(invalid)))
+        self.auto_masses = masses
 
 
 def open_scene(

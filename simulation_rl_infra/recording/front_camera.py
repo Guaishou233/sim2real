@@ -6,6 +6,7 @@ import numpy as np
 import torch
 
 import isaaclab.sim as sim_utils
+from simulation_rl_infra.sim_tensors import as_torch
 from isaaclab.sensors import CameraCfg
 from isaaclab.visualizers import VisualizerCfg
 
@@ -71,7 +72,7 @@ def aim_camera(env, task: str, robot: str = "openarm") -> None:
         cam = env.scene["front_camera"]
     except Exception:
         return
-    origin = env.scene.env_origins[0].detach()
+    origin = as_torch(env.scene.env_origins)[0].detach()
     eyes = origin + torch.tensor(view["eye"], device=origin.device, dtype=origin.dtype)
     targets = origin + torch.tensor(view["lookat"], device=origin.device, dtype=origin.dtype)
     cam.set_world_poses_from_view(eyes.unsqueeze(0), targets.unsqueeze(0))
@@ -82,7 +83,7 @@ def aim_camera(env, task: str, robot: str = "openarm") -> None:
 def grab(env) -> np.ndarray | None:
     try:
         if "front_camera" in env.scene.sensors:
-            rgb = env.scene["front_camera"].data.output["rgb"][0, ..., :3].detach().cpu().numpy()
+            rgb = as_torch(env.scene["front_camera"].data.output["rgb"])[0, ..., :3].detach().cpu().numpy()
             if rgb.dtype != np.uint8:
                 rgb = np.clip(rgb, 0, 255).astype(np.uint8)
             return rgb

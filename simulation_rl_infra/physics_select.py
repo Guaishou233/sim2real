@@ -242,8 +242,10 @@ def apply_physics_selection(env_cfg: Any, backend: str, parser: str) -> str:
     if kind == _NEWTON:
         from isaaclab_newton.physics import KaminoPADMMSolverCfg, NewtonCfg
 
+        # The warehouse mesh count overestimates simultaneous contacts; unrestricted
+        # allocation overflows Warp's 32-bit array dimensions in the Kamino solver.
         env_cfg.sim.physics = NewtonCfg(
-            solver_cfg=KaminoPADMMSolverCfg(sparse_jacobian=True),
+            solver_cfg=KaminoPADMMSolverCfg(sparse_jacobian=True, integrator="euler", max_contacts_per_world=2048),
             use_cuda_graph=True,
         )
         return kind

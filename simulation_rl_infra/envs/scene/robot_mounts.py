@@ -27,6 +27,7 @@ def _spawn_robot_source(prim_path, cfg, translation=None, orientation=None, **kw
     )
     prepare_robot_collision_filters(
         prim.GetStage(), (str(prim.GetPath()),), getattr(cfg, "self_collision_filtered_pairs", ()),
+        body_endpoints=getattr(cfg, "filter_pairs_on_bodies", False),
     )
     return prim
 

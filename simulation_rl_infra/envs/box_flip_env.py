@@ -14,32 +14,17 @@ import gymnasium as gym
 import numpy as np
 import torch
 
-from simulation_rl_infra.envs.scene import SceneRuntime, TaskSceneSpec, as_env_ids
+from simulation_rl_infra.envs.scene import PhysicsChoice, SceneRuntime, TaskSceneSpec, as_env_ids
 from simulation_rl_infra.robots.action_adapter import JointActionSpec, default_joint_config
 from simulation_rl_infra.envs.scene.cameras import install_cameras, read_cameras
-from simulation_rl_infra.tasks.box_flip.reward import FlipRewardTracker
+from simulation_rl_infra.sim_tensors import as_torch
+from simulation_rl_infra.tasks.box_flip.reward import FlipRewardCfg, TensorFlipRewardTracker
 from simulation_rl_infra.tasks.box_flip.score import (
-    body_up_z,
-    observation_vector,
-    pose_from_xyzw,
+    box_observations,
     scene_box_paths,
 )
 
 BOX_STATE_DIM = 7
-
-
-def _first_row(values) -> list[float]:
-    """PhysX 视图可能返回 torch tensor、warp array 或 numpy。统一取第一行 7 个数。"""
-    return _rows(values).tolist()[0]
-
-
-def _rows(values) -> np.ndarray:
-    """把 PhysX 视图返回的变换统一成 ``(N, 7)`` 的 numpy。"""
-    if hasattr(values, "detach"):
-        values = values.detach().cpu().numpy()
-    elif hasattr(values, "numpy") and not isinstance(values, np.ndarray):
-        values = values.numpy()
-    return np.asarray(values, dtype=np.float32).reshape(-1, 7)
 
 
 def covers_env(env_ids, index: int = 0) -> bool:
@@ -67,6 +52,7 @@ class BoxFlipEnv:
             task=getattr(cfg, "task_name", "box_flip"),
             robot=getattr(cfg, "robot", ""),
             usd_path=cfg.usd_path,
+            physics=PhysicsChoice(cfg.physics_backend, cfg.physics_parser),
             robot_prim_path=getattr(cfg, "robot_prim_path", "") or "",
             robot_spawn=getattr(cfg, "robot_spawn", None),
             robot_spawns=getattr(cfg, "robot_spawns", ()) or (),
@@ -86,11 +72,11 @@ class BoxFlipEnv:
         self.action_spec = JointActionSpec(action_config, self.runtime.robot_spawns)
         self.action_adapter = None
         self.action_dim = self.action_spec.action_dim
-        self.reward_tracker = FlipRewardTracker(self.num_envs, getattr(cfg, "reward_config", {}))
+        self.reward_tracker = TensorFlipRewardTracker(FlipRewardCfg(**getattr(cfg, "reward_config", {})))
         # 只读一次源 USD，随后把实际盒子名册展开到各环境；不假定盒子数量或编号。
-        box_suffixes = scene_box_paths("", self.usd_path)
+        self.box_suffixes = scene_box_paths("", self.usd_path)
         self.env_box_paths: tuple[tuple[str, ...], ...] = tuple(
-            tuple(f"{root}{suffix}" for suffix in box_suffixes) for root in self.runtime.env_roots
+            tuple(f"{root}{suffix}" for suffix in self.box_suffixes) for root in self.runtime.env_roots
         )
         self.box_paths: tuple[str, ...] = tuple(path for paths in self.env_box_paths for path in paths)
         self.action_space = gym.spaces.Box(
@@ -100,8 +86,7 @@ class BoxFlipEnv:
             dtype=np.float32,
         )
         self._closed = False
-        self._view = None
-        self._env_rows: tuple[tuple[int, ...], ...] = ()
+        self._boxes = ()
         self._last_obs: dict | None = None
 
     @property
@@ -123,7 +108,7 @@ class BoxFlipEnv:
         if self.action_adapter is None:
             self.action_adapter = self.action_spec.bind(self.runtime.robots)
         self.action_adapter.reset(indices)
-        if self._view is None:
+        if not self._boxes:
             self._bind_boxes()
         poses = self._read_poses()
         self.reward_tracker.reset(poses, indices)
@@ -131,7 +116,6 @@ class BoxFlipEnv:
         return self._last_obs, {}
 
     def step(self, action):
-        self._require_action(action)
         if self.action_adapter is None:
             raise RuntimeError("reset before applying configured joint actions")
         self.action_adapter.apply(action)
@@ -142,59 +126,30 @@ class BoxFlipEnv:
             raise ValueError("control_hz must divide the USD physics frequency")
         self.runtime.step(frames)
         poses = self._read_poses()
-        rewards, terminated, timeouts, info = self.reward_tracker.step(poses, frames * physics_dt)
-        info["flipped"] = [all(body_up_z(p.quat_wxyz) < self.reward_tracker.cfg.target_up_z for p in ps) for ps in poses]
-        reward = torch.tensor(rewards, dtype=torch.float32, device=self.device)
-        terminated_tensor = torch.tensor(terminated, dtype=torch.bool, device=self.device)
-        truncated = torch.tensor(timeouts, dtype=torch.bool, device=self.device)
-        return self._observe(poses), reward, terminated_tensor, truncated, info
+        reward, done, timeout, flags = self.reward_tracker.step(poses, frames * physics_dt)
+        info = {key: mask.tolist() for key, mask in flags.items()}
+        return self._observe(poses), reward, done, timeout, info
 
     def close(self) -> None:
         if self._closed:
             return
         self._closed = True
-        self._view = None
-        self._env_rows = ()
+        self._boxes = ()
         self.action_adapter = None
         self.runtime.close()
 
-    def _require_action(self, action) -> None:
-        array = action.detach().cpu().numpy() if hasattr(action, "detach") else np.asarray(action)
-        raw = np.asarray(array, dtype=np.float32)
-        if self.num_envs == 1 and raw.shape == (self.action_dim,):
-            return
-        if raw.shape != (self.num_envs, self.action_dim):
-            raise ValueError(
-                f"翻箱动作应为 ({self.num_envs}, {self.action_dim})，收到 {tuple(raw.shape)}"
-            )
-
     def _bind_boxes(self) -> None:
-        view = self.runtime.physics_sim_view.create_rigid_body_view(list(self.box_paths))
-        view_paths = [str(path) for path in view.prim_paths]
-        missing = sorted(set(self.box_paths) - set(view_paths))
+        assets = self.runtime.bodies.assets
+        missing = [path for path in self.box_suffixes if path not in assets]
         if missing:
-            raise RuntimeError(
-                f"USD {self.usd_path} 中的快递盒未被 PhysX 建立为刚体: {missing}；"
-                f"实际匹配到: {view_paths}"
-            )
-        order = {path: row for row, path in enumerate(view_paths)}
-        self._view = view
-        self._env_rows = tuple(tuple(order[path] for path in env_paths) for env_paths in self.env_box_paths)
+            raise RuntimeError(f"场景 {self.usd_path} 未绑定任务刚体 {missing}")
+        self._boxes = tuple(assets[path] for path in self.box_suffixes)
 
     def _read_poses(self):
-        if self._view is None or len(self._env_rows) != self.num_envs:
-            raise RuntimeError("快递盒刚体还没有绑上。先 reset。")
-        transforms = _rows(self._view.get_transforms())
-        poses = []
-        for env_paths, rows in zip(self.env_box_paths, self._env_rows):
-            poses.append(
-                tuple(pose_from_xyzw(path, transforms[row]) for path, row in zip(env_paths, rows))
-            )
-        return tuple(poses)
+        return torch.stack([as_torch(box.data.root_link_pose_w) for box in self._boxes], dim=1)
 
     def _observe(self, poses) -> dict:
-        rows = [observation_vector(env_poses) for env_poses in poses]
-        state = torch.tensor(rows, dtype=torch.float32).view(self.num_envs, BOX_STATE_DIM)
+        state = box_observations(poses)
         policy = {"box_state": state}
         if self.action_adapter is not None:
             policy["joint_state"] = self.action_adapter.observe()

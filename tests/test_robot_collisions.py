@@ -22,7 +22,7 @@ def test_task_collision_setting_reaches_every_line_and_asset(tmp_path, monkeypat
 
     raw = load_task_config("box_flip")
     assert raw["robot"]["self_collisions"] is True
-    raw["robot"].update(asset_id=asset_id, self_collisions=enabled)
+    raw["robot"].update(asset_id=asset_id, self_collisions=enabled, arm_spacing=None)
     (tmp_path / "box_flip_piper.yaml").write_text(yaml.safe_dump(raw))
     monkeypatch.setattr(catalog, "TASK_CONFIG_DIR", tmp_path)
     cfgs = (build_teleop_cfg("box_flip"), build_scripted_cfg("box_flip"), task_cfg_from_rl(BoxFlipEnvCfg()))
@@ -120,5 +120,8 @@ def test_nested_body_filter_does_not_disable_descendant_colliders():
     assert a.GetRelationship("physics:filteredPairs").GetTargets() == ["/Robot/A/B/shape"]
     assert not stage.GetPrimAtPath("/Robot/A/B/C/shape").GetRelationship("physics:filteredPairs")
     assert not stage.GetPrimAtPath("/Robot/A").GetRelationship("physics:filteredPairs")
+    prepare_robot_collision_filters(stage, (root,), (("A", "B"),), body_endpoints=True)
+    assert stage.GetPrimAtPath("/Robot/A").GetRelationship("physics:filteredPairs").GetTargets() == ["/Robot/A/B"]
+    assert not stage.GetPrimAtPath("/Robot/A/B/C").GetRelationship("physics:filteredPairs")
     with pytest.raises(ValueError, match="missing"):
         prepare_robot_collision_filters(stage, (root,), (("A", "missing"),))

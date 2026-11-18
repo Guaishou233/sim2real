@@ -13,6 +13,7 @@ from typing import Any
 import torch
 
 from simulation_rl_infra.robots import get_robot_asset
+from simulation_rl_infra.sim_tensors import as_torch
 
 
 def default_joint_config(spawns) -> dict:
@@ -128,18 +129,22 @@ class JointActionAdapter:
             if len(set(keys)) != len(keys) or occupied.intersection(keys):
                 raise ValueError("resolved action bindings command the same joint twice")
             occupied.update(keys)
-            self.targets.setdefault(arm.robot, robot.data.default_joint_pos.clone())
+            if arm.robot not in self.targets:
+                self.targets[arm.robot] = as_torch(robot.data.default_joint_pos).clone()
             self.indices.append(([names.index(j) for j in arm.joints], [names.index(j) for j, _, _ in gripper]))
             self.grippers.append(gripper)
 
     def reset(self, env_ids=None) -> None:
         for name, target in self.targets.items():
             robot = self.robots[name]
+            defaults = as_torch(robot.data.default_joint_pos)
             if env_ids is None:
-                target.copy_(robot.data.default_joint_pos)
+                target.copy_(defaults)
+                robot.set_joint_position_target(target)
             else:
-                target[env_ids] = robot.data.default_joint_pos[env_ids]
-            robot.set_joint_position_target(target)
+                selected = defaults[env_ids]
+                target[env_ids] = selected
+                robot.set_joint_position_target(selected, env_ids=env_ids)
 
     def apply(self, actions) -> None:
         sample = next(iter(self.targets.values()))
@@ -157,7 +162,7 @@ class JointActionAdapter:
                 q = torch.deg2rad(q)
             q = q * q.new_tensor(arm.signs) + q.new_tensor(arm.offsets)
             if self.spec.mode == "default_offset":
-                q = q + robot.data.default_joint_pos[:, ids]
+                q = q + as_torch(robot.data.default_joint_pos)[:, ids]
             if self.spec.max_step is not None:
                 previous = target[:, ids]
                 q = previous + (q - previous).clamp(-float(self.spec.max_step), float(self.spec.max_step))
@@ -168,7 +173,7 @@ class JointActionAdapter:
             offset += len(ids) + 1
         for name, target in self.targets.items():
             robot = self.robots[name]
-            limits = robot.data.soft_joint_pos_limits
+            limits = as_torch(robot.data.soft_joint_pos_limits)
             target.copy_(torch.maximum(torch.minimum(target, limits[..., 1]), limits[..., 0]))
             robot.set_joint_position_target(target)
 
@@ -177,13 +182,14 @@ class JointActionAdapter:
         lo, hi = self.spec.gripper_range
         for arm, (ids, grips), gripper in zip(self.spec.arms, self.indices, self.grippers):
             robot = self.robots[arm.robot]
-            q = robot.data.joint_pos[:, ids]
+            measured = as_torch(robot.data.joint_pos)
+            q = measured[:, ids]
             if self.spec.mode == "default_offset":
-                q = q - robot.data.default_joint_pos[:, ids]
+                q = q - as_torch(robot.data.default_joint_pos)[:, ids]
             q = (q - q.new_tensor(arm.offsets)) * q.new_tensor(arm.signs)
             if self.spec.units == "degrees":
                 q = torch.rad2deg(q)
-            fractions = [(robot.data.joint_pos[:, i] - c) / (o - c)
+            fractions = [(measured[:, i] - c) / (o - c)
                          for i, (_, c, o) in zip(grips, gripper)]
             g = torch.stack(fractions, -1).mean(-1, keepdim=True).clamp(0, 1)
             parts.extend([q, lo + (hi - lo) * g])
