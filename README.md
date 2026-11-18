@@ -1,212 +1,303 @@
-# 强化学习及后训练仿真基建（`simulation_rl_infra`）
+# simulation_rl_infra
 
-对应方案文档：
+基于 Isaac Lab / Isaac Sim 和 RLinf 的机器人仿真与强化学习工程。当前业务任务是 **传送带翻快递盒（`box_flip`）**：读取 USD 场景，在指定生成点加载机器人，用统一关节目标接口连接真实主臂遥操、键盘控制、场景播放和 Online PPO。
 
-- [`docs/一期方案_V1.0.md`](docs/一期方案_V1.0.md)（一期工程落地，除 VA/VLA 真实接入与真机交互外）
-- [`docs/三期建设计划与目标_V0.5.md`](docs/三期建设计划与目标_V0.5.md)
+本 README 是项目介绍与使用说明的统一入口。内容按当前源码整理；接口接通、仿真执行和策略学会翻箱是不同的验证目标。
 
-视觉与松灵 Piper 资产对齐 juyue 参考（已 vendoring 至 `assets/reference/juyue/`）：浅木色桌面、白垫台、Piper-X DAE 网格、1440×840@30fps 录制。
+## 当前实现
 
-本目录可作为 **相对完整的独立仓库** 使用：本地资产、方案文档、演示视频与 Agent Skills 均已纳入；运行时仍需本机 Isaac Lab / Isaac Sim + Nucleus（见 [`docs/STANDALONE.md`](docs/STANDALONE.md)、[`docs/ASSET_MANIFEST.md`](docs/ASSET_MANIFEST.md)）。
+| 项目 | 当前行为 |
+| --- | --- |
+| 场景 | [ConveyorBelt.usd](assets/Sences/ConveyorBelt.usd)，机器人在运行时挂载 |
+| 默认机器人 | `lemo_bi`，一个双臂实例，左右臂座中心距当前配置为 `0.4 m` |
+| 生成点 | USD 中的 `/World/robopoint`；继承位置和绕 Z 轴 130° 的朝向 |
+| 任务物体 | 从 USD 动态发现 `longbox` / `longbox_*` 下的有效动态刚体；本次整理时识别到 `/World/longbox_a10` 一个盒子 |
+| 动作 | 默认 14 维绝对关节目标，关节单位为度、夹爪开度为 0–100 |
+| 遥操 | 按机型选择真实主臂工作站；也支持本地 ROS 2 反馈和键盘 |
+| 强化学习 | RLinf Online PPO：MLP 箱体状态策略、Speed-RLT 视觉修正策略 |
+| 多环境 | 整份 USD 克隆与按环境复位；MLP 启动脚本目前仍强制单环境 |
+| 数据 | JSON 动作轨迹与回合元数据；完整视觉训练数据采集尚未接通 |
 
-## 已打通能力
+Gym ID 保留为 `SimRL-Infra-BoxFlip-Piper-v0`。配置文件和 Gym ID 中的 `Piper` 是兼容名称，实际机型由 `robot.asset_id` 决定。
 
-| 模块 | 状态 | 说明 |
-| --- | --- | --- |
-| Pick & Place | ✅ 双臂 OpenArm + Piper | juyue 风格黄糖盒 → 白放置盒 |
-| 双臂搬重箱 | ✅ 双臂 OpenArm + Piper | 物流小箱双手抬运 |
-| 软体抬升 | ✅ 双臂 OpenArm + Piper | 可变形胶囊软袋抬升 |
-| 拧螺丝对准 | ✅ 双臂 OpenArm + Piper | Factory M16 + 夹爪持拧（对齐 Franka Factory） |
-| Robot Asset Adapter | ✅ | OpenArm Bi / Piper-X Bi（本地 `assets/robots/piper`） |
-| 脚本演示策略 | ✅ | `ScriptedBimanualDemo` 可完成四任务 |
-| 统一 Obs / Action | ✅ | 可配置关节目标；单/双臂维度由动作配置决定 |
-| Policy Adapter | ✅ | VA / VAL 可加载权重；RLinf 里按 PPO 训练 |
-| Online RL | ✅ | RLinf 适配/配置 |
-| 评测 / 轨迹 / 视频 | ✅ | 4 任务 × 2 机型；成品见 `assets/demos/videos/` |
+## 安装与运行环境
 
-## 安装
-
-克隆仓库后，在仓库根执行一键脚本。它会安装 [uv](https://docs.astral.sh/uv/)（若本机还没有）、准备 Isaac Lab `v3.0.0` 源码、创建 Python 3.12 的 uv 环境 `~/.venvs/lab3`，并一次装上本仓库要用的依赖：Isaac Sim 6.2、录像（moviepy）、Robomimic、RLinf、软体四面体网格（pytetwild）和 pytest。本仓库以可编辑方式装进去。RLinf 源码会复用仓库旁边已有的 `RLinf`，否则克隆到 `third_party/RLinf`，再以不改写 torch / hydra 的方式装进同一环境。
+以下命令在仓库根目录执行。安装脚本默认准备 Python 3.12 环境 `~/.venvs/lab3`、Isaac Lab `v3.0.0`、Isaac Sim 6.2 及 RLinf 等依赖，首次安装需要网络和足够的磁盘空间。
 
 ```bash
 ./scripts/setup_lab3.sh
-```
 
-已有 Isaac Lab 源码时直接复用，也可显式指定：
-
-```bash
-ISAACLAB_PATH=/path/to/IsaacLab ./scripts/setup_lab3.sh
-```
-
-找不到 Isaac Lab 源码时，脚本会把 `https://github.com/isaac-sim/IsaacLab.git` 的 `v3.0.0` 克隆到 `third_party/IsaacLab`（该目录已加入 `.gitignore`）。环境里已经能导入 Isaac Sim、Robomimic、Ray 和 pytetwild 时，再次运行只补本仓库、RLinf 和还缺的录像包；要按 `uv.lock` 重装依赖加 `--force`。
-
-首次运行需要网络。Isaac Sim 轮子体积大，请预留几十 GB 磁盘。系统要求：Ubuntu 22.04+（glibc ≥ 2.35）、NVIDIA 驱动 `580.65.06` 或更新。建议先安装编译依赖：
-
-```bash
-sudo apt install git git-lfs build-essential cmake
-```
-
-日常进入环境：
-
-```bash
 source ~/.venvs/lab3/bin/activate
 source scripts/env_paths.sh
-# SIMRL_ROOT、ISAACLAB_PATH、SIMRL_PYTHON、PYTHONPATH
-# 无界面第一次启动 Isaac Sim：
 export OMNI_KIT_ACCEPT_EULA=yes
 ```
 
-`ISAACLAB_PATH` 按以下顺序探测：`third_party/IsaacLab`、仓库上一级的 `platform/IsaacLab`、仓库上一级的 `IsaacLab`、以及本仓库就放在 Isaac Lab 根目录里的情况。解释器优先用已经激活的虚拟环境，否则用 `~/.venvs/lab3`（`LAB3_VENV` 可改这个路径）。
+已有 Isaac Lab 源码时可指定 `ISAACLAB_PATH=/path/to/IsaacLab`。已有完整运行环境、只需安装本项目时使用 `./scripts/install.sh`。
 
-环境已经建好、只想把本仓库装进当前解释器时：
+| 环境变量 | 用途 |
+| --- | --- |
+| `SIMRL_ROOT` | 仓库根目录，由环境脚本自动设置 |
+| `ISAACLAB_PATH` | Isaac Lab 源码目录；未设置时探测本仓 `third_party/IsaacLab` 和相邻目录 |
+| `LAB3_VENV` | 安装环境目录，默认 `~/.venvs/lab3` |
+| `SIMRL_PYTHON` | 交互与检查脚本使用的 Python；优先显式指定或已激活的虚拟环境 |
+| `ISAACLAB_PYTHON` | 显式选择 RL 训练解释器 |
+| `RLINF_DIR` | RLinf 源码位置；可使用 `third_party/RLinf` 或相邻检出 |
 
-```bash
-./scripts/install.sh
-```
+仿真主路径使用 PhysX GPU。可视化需要可访问的图形桌面和正确的 `DISPLAY`。真实遥操还需要匹配的 ROS 2 Python 环境，以及所选工作站的 SSH / ROS / CAN 接入条件。
 
-OpenArm、Factory、YCB、KLT 仍从 Nucleus 解析，见 [`docs/STANDALONE.md`](docs/STANDALONE.md)、[`docs/ASSET_MANIFEST.md`](docs/ASSET_MANIFEST.md)。
+## 遥操
 
-## 快速验证
-
-```bash
-source ~/.venvs/lab3/bin/activate
-source scripts/env_paths.sh
-"$SIMRL_PYTHON" scripts/smoke_check.py
-python scripts/eval_task.py --task box_flip --episodes 10
-python scripts/eval_task.py --task box_flip --mode physics
-```
-
-## 传送带翻快递盒
-
-场景是 `assets/Sences/ConveyorBelt.usd`。遥操、策略脚本和强化学习都先读 `simulation_rl_infra/rlinf/configs/env/box_flip_piper.yaml`，从同一份配置拿到场景 USD、物理选择和机器人资产，再用 Isaac Lab 标准链路（`SimulationContext` + `InteractiveScene`）重建。USD 里没有机械臂，配置在唯一生成点 `/World/robopoint` 下挂载 `robot.asset_id` 指定的资产，位置和朝向直接继承该 USD 点位。子节点名默认取实际机型名，例如 Piper 为 `/World/robopoint/piper`，Lemo 为 `/World/robopoint/lemo`。
-
-场景级物理由 `simulation_rl_infra/envs/scene/physics_cfg.py` 按 USD 的 `PhysicsScene` 对齐；刚体质量和碰撞只来自 USD（三只 `longbox` 的质量由 PhysX auto compute）。遥操是 `UsdTeleopEnv`，脚本和 RL 是 `UsdTaskEnv`，统一由 `simulation_rl_infra/robots/action_adapter.py` 接收关节目标。当前双臂 Lemo 的默认动作是 14 维 `[左臂6关节, 左夹爪, 右臂6关节, 右夹爪]`，关节为绝对角度（度），夹爪为 0–100 开度。关节顺序、单位、方向、零偏和夹爪映射均由动作配置决定。
-
-`robot.control: joint` 使用关节动作，`none` 的机器人不会被自动加入动作布局。切机型时更新 Robot Asset Adapter 和动作配置，并让模型输出维度、单位及顺序与之匹配。环境不再自动裁剪、补齐或复制单臂动作到双臂。
-
-传送带在 USD 里是「运动学 Mesh + `physics:velocity`」。这条在 Isaac Sim GUI 里正常，但走 `SimulationContext` 后的 PhysX GPU 下，运动学 Mesh 既不产生接触也不带动箱子。因此 `simulation_rl_infra/envs/scene/conveyor.py` 会在加载后把带速传送带换成静态碰撞代理（`ConveyorProxy_*`，只改内存 stage，不写回 USD），并在每步给带面上的刚体注入切向速度，复现 GUI 里盒子停在 z≈0.808、以约 0.25 m/s 沿 +Y 输送的行为。代理只做碰撞，视口中不可见；带面上的箱子姿态和横向位置被钉住（`lock_rotation` / `lock_lateral`），只沿 +Y 平移。锁定只在整块箱子都压在带面上时生效（用 USD 包围盒半尺寸判定），重心越过带边后立即交还物理，箱子自然倾翻下落，不会出现姿态瞬间跳变。
-
-两条带之间是机械臂的工位：盒子离开上游带后完全交给物理，机械臂搬起来、在空中翻转的这一段模型一步都不写。等机械臂把盒子放到下游带面上、盒子落稳（底面贴着带面、竖直速度与角速度都很小，连续两步）才由带面**接管**，并以**落稳那一刻的位姿**为参考——翻过来的朝向和放置的横向位置都会保留，不会被「回正」。盒子被重新拿起（底面离带面超过 5 cm）、在带面上被转动超过 10°、或离开带面范围，都会立刻交还物理。判定参数在 `conveyor.py` 顶部（`HANDOFF_*`），调试可用 `runtime.conveyors.status()` 看每个盒子当前是否被接管、被哪条带接管。
+[teleop.sh](scripts/teleop.sh) 统一选择仿真机器人与真实主臂。终端中不传机型时会提示选择；明确传入机型可直接启动：
 
 ```bash
-source ~/.venvs/lab3/bin/activate
-source scripts/env_paths.sh
-
-# 遥操路线，在终端提示时输入 piper 或 lemo
-./scripts/teleop.sh
-
-# 也可直接选机型
-./scripts/teleop.sh piper
+# 真实主臂控制仿真机器人
 ./scripts/teleop.sh lemo
+./scripts/teleop.sh piper
 
-# 工作站在用时，只读主臂并验证 20 个仿真步，然后自动断开
+# 键盘控制仿真 LEMO
+./scripts/teleop.sh lemo --teleop-mode keyboard
+
+# 真实主臂短时检查：连续收到新鲜输入并步进 20 次后退出
 ./scripts/teleop.sh lemo --check
 
-# 切换为键盘遥操（也兼容旧 --policy keyboard）
-"$SIMRL_PYTHON" "$SIMRL_ROOT/scripts/teleop_demo.py" --robot lemo --teleop-mode keyboard
-
-# 策略脚本：按步播放，并记录快递盒是否翻面
-"$SIMRL_PYTHON" "$SIMRL_ROOT/scripts/teleop_demo.py" --policy scripted --steps 240
+# 每两秒输出目标值与仿真实测关节值
+./scripts/teleop.sh lemo --log-joints
 ```
 
-遥操方式在同一份 `box_flip_piper.yaml` 的 `teleop.mode` 配置，默认 `real_robot`，可改为
-`keyboard`；命令行 `--teleop-mode` 优先于配置。两种方式都打开 Kit 视口、使用
-`UsdTeleopEnv` 和已有的关节动作适配器；按 `P` 或关闭窗口保存轨迹。
+真实主臂配置位于任务 YAML 的 `teleop.stations`：
 
-LEMO 的遥操和策略脚本自动加载视觉 RL 使用的 [三路 RGB 配置](simulation_rl_infra/rlinf/configs/cameras/speed_three_rgb.yaml)。
-位姿和镜头参数来自同一份机器人资产标定。`reset()` 和 `step()` 返回的 `obs["policy"]`
-包含 `head_rgb`、`left_wrist_rgb` 和 `right_wrist_rgb`，每路为 `(N, 224, 224, 3)` 的 `uint8`。
-
-真实遥操按任务 YAML 的 `teleop.stations` 将机型、仿真资产和主臂工作站绑定。现有 Python 入口的 `--robot` 也使用相同配置。
-
-| 机型 | 仿真资产 | 输入来源 |
+| 工作站 | 机型 | 读取链路 |
 | --- | --- | --- |
-| `piper`、`piper-x` | `piper_bi` | `rk3588s-ubuntu` 上的两只 Piper-X 主臂，按左右 USB-CAN 转接器序列号读取 |
-| `lemo` | `lemo_bi` | `lemo@192.168.11.246` 的 `/left_leader_data` 和 `/right_leader_data`，每侧包含六个关节编码器和一个夹爪编码器 |
+| `lemo_leaders` | `lemo_bi` | SSH 到工作站，订阅左右主臂编码器，按工作站标定转换为关节角和夹爪开度 |
+| `piperx_leaders` | `piper_bi` | SSH 到工作站，按 USB 序列号定位两路 SocketCAN，读取关节与夹爪反馈 |
 
-LEMO 输入在板上用现有的 ROS 2 Humble、Fast DDS 发现配置和 `g4_spi/msg/ServoStates` 订阅主臂，按标定的方向、零偏和夹爪开闭刻度转成绝对关节目标。两种机型都用 SSH 返回反馈，在仿真机本次会话的本地 ROS 2 话题中发布四路 `sensor_msgs/JointState`。仿真机需有 ROS 2 Jazzy，并能以 SSH 别名 `lemo` 和 `rk3588s-ubuntu` 登录相应工作站。板端只读，会话关闭时会断开 SSH。
+工作站反馈经 `station_feedback_ros.py` 发布到本次会话独立的本地 ROS 2 话题，再由 `ros2_teleop_input.py` 和 `Ros2JointInput` 交给仿真。SSH 主机、远端环境、设备标识和 ROS 域均在 YAML 中配置。读入链路只采集主臂反馈，不向真实机械臂发送运动指令。
 
-正常遥操可加 `--log-joints` 对照主臂目标和仿真实测值。短测 `--check` 在无窗口模式下验证真实输入，结束后不保存演示。键盘模式不连接工作站。旧命令 `teleop_rk3588s.sh` 仍可启动 Piper-X。
+已有本地 `sensor_msgs/JointState` 发布源时，使用 `local` 跳过工作站桥接：
 
-如果已有单独的 ROS 发布器，可显式使用 `--teleop-station local`。它在当前 ROS 环境订阅 `teleop.real_robot.arms` 指定的话题，可用 `joint_names` 和 `gripper_names` 从同一个话题按名称取值。两种主臂工作站使用各自的本地 ROS 域和会话话题前缀。输入超过 `max_state_age_s`（默认 0.5 秒）时仿真暂停跟随，收到新鲜反馈后恢复。
+```bash
+./scripts/teleop.sh lemo --teleop-station local
+```
 
-键盘模式先点击仿真视口，默认控制动作布局中的第一条臂（当前为左臂），按住运动键、
-松开保持目标。每对键的前者增加、后者减小关节角，速度由 `teleop.keyboard` 配置：
+本地模式读取 `teleop.real_robot` 配置。默认四路话题是 `/hdas/feedback_arm_left`、`/hdas/feedback_gripper_left`、`/hdas/feedback_arm_right`、`/hdas/feedback_gripper_right`。臂反馈默认使用弧度，夹爪为 0–100；可配置关节名称、单位和开度范围。默认等待超时 10 秒，反馈超过 0.5 秒未更新则暂停跟随并保持当前姿态，等待和过期期间不记录演示步。
+
+键盘模式先点击视口。当前臂默认是动作布局中的第一条臂：
 
 | 按键 | 操作 |
 | --- | --- |
-| `Q/A`、`W/S`、`E/D` | 当前臂的关节 1、2、3 |
-| `R/F`、`T/G`、`Y/H` | 当前臂的关节 4、5、6 |
-| `Z/X` | 当前臂夹爪关闭 / 打开 |
-| `Tab` | 切换控制臂，终端显示当前臂及关节名 |
-| 空格 | 停止并保持当前实测姿态 |
-| `P` | 保存并退出 |
+| `Q/A`、`W/S`、`E/D`、`R/F`、`T/G`、`Y/H` | 分别增加 / 减少关节 1–6 的目标角度 |
+| `Z/X` | 关闭 / 打开当前臂夹爪 |
+| `Tab` | 切换控制臂 |
+| 空格 | 保持当前实测姿态 |
+| `P` | 保存轨迹并退出 |
 
-机型关节数多于 6 时，额外的 `U/J`、`I/K`、`O/L` 控制关节 7、8、9；启动时打印实际映射。
+多于六个关节时还有 `U/J`、`I/K`、`O/L`；启动时会打印实际映射。遥操使用 `UsdTeleopEnv`，返回关节和配置的相机观测，奖励为零，不判断翻箱成功。正常退出后保存 JSON；`--check` 成功时直接退出，不保存演示。
 
-机型在 `simulation_rl_infra/rlinf/configs/env/box_flip_piper.yaml` 的 `robot.asset_id` 中选择；文件名保留兼容旧入口，不限制加载 Piper。当前值为 `lemo_bi`（也接受 `lemo`），遥操、脚本和 RL 默认都会加载本地 `assets/robots/galaxea/lemo_description/usd/LEMO.usd`。生成点不变，无需复制场景配置。临时选择机型也可以使用：
+## 场景播放与短 rollout
 
 ```bash
-"$SIMRL_PYTHON" scripts/teleop_demo.py --policy keyboard --robot lemo
+# 保持实测关节姿态，推进场景并记录任务奖励
+"$SIMRL_PYTHON" scripts/teleop_demo.py --policy scripted --steps 240
+
+# DummyPolicy 在当前关节状态上加少量噪声；同时运行两份场景
+"$SIMRL_PYTHON" scripts/run_rollout.py --task box_flip \
+  --num_envs 2 --steps 120 --out outputs/trajectories
+```
+
+`scripted` 当前没有自动接近、抓取、翻转和放置的状态机；`run_rollout.py` 也没有加载训练权重。它们用于检查场景、动作、奖励和记录链路。脚本播放在任务未成功时返回非零退出码，多环境 rollout 当前只记录第一个环境的轨迹。
+
+## 强化学习
+
+训练入口为 [train_rlinf.sh](scripts/train_rlinf.sh)。它选择 Hydra 配置，通过 `launch_rlinf_train.py` 注册项目环境和模型，再启动 RLinf 的环境、采样和 Actor worker。
+
+| 项目 | MLP | Speed-RLT |
+| --- | --- | --- |
+| 模板 | `simrl_ppo_mlp.yaml` | `simrl_ppo_speed_rlt.yaml` |
+| 输入 | 选中盒子的 7 维位置与朝向特征 | 三路 RGB、14 维实测关节状态、已有修正偏移 |
+| 输出 | 默认每次 1 个控制步的关节目标 | 每次 30 个控制步的关节目标块 |
+| 控制频率 | 每个物理步一次；USD 未指定频率时回退到 60 Hz | 30 Hz |
+| 可训练部分 | RLinf 内置 MLP 策略与价值头 | 原修正 Actor、高斯标准差和新增价值网络 |
+| 冻结部分 | 无视觉编码器 | DINOv2、RL-token、基础动作策略 |
+| 环境数 | 启动脚本强制为 1 | 可通过 `NUM_ENVS` 设置 |
+
+MLP 输入为 `[x, y, z, up_axis_x, up_axis_y, up_axis_z, up_z]`，来自当前尚未越过朝向阈值的第一只盒子；它不是机器人本体状态。
+
+```bash
+# 只做配置检查与一次 PPO loss 反传，不启动 Ray / Isaac
 ./scripts/train_rlinf.sh mlp box_flip lemo --dry-run
+./scripts/train_rlinf.sh speed_rlt box_flip lemo --dry-run
+
+# 新建独立输出目录，运行 MLP PPO
+mkdir -p outputs/rlinf
+SIMRL_RUN_DIR=$(mktemp -d "$PWD/outputs/rlinf/mlp.XXXXXX")
+MAX_EPOCHS=10 ./scripts/train_rlinf.sh mlp box_flip lemo \
+  runner.logger.log_path="$SIMRL_RUN_DIR"
 ```
 
-双臂间距由同一份 YAML 的 `robot.arm_spacing` 设置，单位米，表示两侧臂座中心距；`null` 保留资产原值（LEMO 0.75 m、Piper 0.32 m），如填 `0.90` 则对称调整到 90 cm。当前支持 LEMO / Piper 双臂，修改后重启仿真，遥操、脚本和 RL 一起生效。公共基座和生成位置不变，完整连杆、关节锚点及腕相机随各臂移动。
+增加 `--viz` 会为这次新训练打开 Kit 视口，不会附着到已有训练进程。视口主要在环境步进时刷新。PhysX 可视训练会加载碰撞调试菜单，碰撞轮廓可在视口的 **Show By Type → Physics → Colliders** 中开启。
 
-新增机型通过 `robots.register_robot_asset` 注册资产规格和 Articulation 工厂。训练模型的动作维度、单位与相机标定须匹配受控臂配置。
+`MAX_STEPS` 控制回合与 rollout 步数，启动脚本默认设为 240；它必须能被动作块长度整除。MLP 模板单独读取时的步数是 8，经过启动脚本后会被覆盖。默认训练关闭周期评估、每轮保存 checkpoint。MLP 环境内部的奖励 tracker 仍使用默认 240 步，修改外层步数时需同时核对内部超时配置。
 
-任务矩阵见 `docs/TASK_MATRIX.md`。文档索引见 `docs/INDEX.md`。
+### Speed-RLT 模型与权重
 
-机器人碰撞统一由上述任务 YAML 的 `robot.self_collisions: true` 开启，遥操、策略脚本、
-强化学习都在共享场景加载时覆盖资产原有的自碰撞开关，包含同一机器人内部的左右臂碰撞。
-PhysX 与 Newton 的自碰撞字段保持一致；质量、碰撞几何及关节驱动仍沿用资产。
-PhysX 按标准规则过滤直接相连的父子连杆。已有仿真进程需重新启动后才会加载此设置。
-LEMO 的完整 CAD 碰撞体还包含互相穿插的内部配合件，资产适配器列出 8 组过滤对：
-每侧的臂座/第二连杆、第三/第五连杆、第四/第六连杆，以及同一夹爪的两片手指。
-共享 spawner 只过滤这些刚体自身的碰撞几何，保留左右臂、其他连杆及物体接触。
-过滤关系在物理启动前写入每份环境的内存 stage，原始 USD 保持只读。
-当前 LEMO 多物理 USD 在 PhysX 快速物理复制下，后续环境会出现关节失稳；
-资产适配器因此选择每份环境单独解析物理。整份场景克隆、GPU 仿真与批量控制继续使用，
-代价是多环境初始化变慢。其他机型仍按各自资产元数据选择，Newton 不应用此 PhysX 设置。
+模型核心已放在 [speed_rlt_native](simulation_rl_infra/rlinf/models/speed_rlt_native) 和 [dit_yuqi_native](simulation_rl_infra/rlinf/models/dit_yuqi_native)，来源记录保存在各自 `SOURCE.json`。运行时使用本仓模型代码。
 
-## RLinf 接入
+```text
+三路 RGB → DINOv2 / RL-token → z_rl
+RGB + 实测关节 → 冻结基础策略 → 参考动作块
+z_rl + 状态 + 参考动作块 + 已有偏移
+  → 修正 Actor → 12 个臂关节的偏移 → 最终 14 维动作块
+```
 
-Speed-RLtoken 的仿真 Online PPO 使用 `./scripts/train_rlinf.sh speed_rlt box_flip lemo`。当前默认资产是 `lemo_bi`，省略机型也会使用 Lemo；USD 生成点绕 Z 轴 130°，机器人完整继承该点朝向，位置不变。
-原 Actor、RL-token 与 DINOv2 特征代码已移入本项目 `rlinf/models/speed_rlt_native`，PPO 只增加概率分布和 V(s) 适配。该原 Actor 固定双臂14维，通用动作适配器的单臂能力不表示原模型也支持7维。
-模型配置与未来权重统一放在 `assets/data/model/speed_rlt`。新增的 DIT_Yuqi 原始 Duo 模型已移入 `rlinf/models/dit_yuqi_native`；运行 `./scripts/test_speed_rlt.sh` 可在不加载权重的情况下测试完整模型推理和仿真 PPO 链路。测试使用随机初始化及合成归一化统计，不能代表训练效果。详见 [Speed-RLT PPO](docs/SPEED_RLT_PPO.md)。
+原修正 Actor 使用 3 个偏移节点插值成 30 步，默认总偏移限制 ±3°、节点相对已有偏移最多变化 ±1°；夹爪沿用基础策略。PPO 按动作块计算概率和奖励，并按环境、回合及实际执行步数维护偏移历史。
+
+正式训练入口需要以下本地资源。当前模型目录只有配置文件，正式权重尚未提供：
+
+```text
+assets/data/model/speed_rlt/
+├── actor_config.json           # 已有：修正 Actor 配置
+├── dit_yuqi_random_test.json    # 已有：完整模型随机初始化测试配置
+├── rl_token/best.pt            # 待提供：token 权重与归一化统计
+├── dinov2-base/                # 待提供：匹配的 HF 配置与权重
+├── base/reference_scripted.pt  # 待提供：真实基础策略的 TorchScript 导出
+└── actor.pt                    # 可选：已训练的原修正 Actor
+```
+
+基础策略导出接口为 `reference(images, states) → (B,H,14)`，`H >= 30`；图像键为 `head_cam/left_cam/right_cam`，图像为 NCHW、float32、范围 `[0,1]`，状态和输出必须使用配置的绝对关节单位。原始 Duo 训练 checkpoint 不能直接当作该 TorchScript 文件加载。
+
+补齐资源后可使用 `./scripts/train_rlinf.sh speed_rlt box_flip lemo`。`actor.model.actor_checkpoint` 可初始化原修正 Actor；`MODEL_PATH` 可加载兼容的模型权重；完整训练恢复使用 `runner.resume_dir`。恢复训练会重新复位仿真并重建偏移历史。
+
+只验证无权重完整链路时使用：
 
 ```bash
-./scripts/setup_rlinf.sh
-export RLINF_EXT_MODULE=simulation_rl_infra.rlinf.extension
-python -c "from simulation_rl_infra.rlinf import register; print(register())"
+./scripts/test_speed_rlt.sh
 ```
 
-PPO 走同一套业务环境。训练解释器自动选用已经安装当前 `ISAACLAB_PATH` 和 isaacsim 的环境，需要指定时设置 `ISAACLAB_PYTHON`。命令行支持 `mlp` 和 `speed_rlt`：MLP 读取 7 维箱体特征、不启相机，Speed 模型读取三路 RGB 和关节状态；两者都输出动作配置指定的关节目标，当前默认 14 维。`simrl_ppo_va.yaml` / `simrl_ppo_val.yaml` 另保留为自定义视觉策略模板，VAL 加入任务指令，已统一到关节目标语义，不再默认载入 GR00T 末端动作模型。日志在 `outputs/rlinf/`。
+该脚本执行专项测试、完整模型 GPU 推理和反传，以及两环境、两轮、每轮 120 控制步的仿真 PPO。Duo、DINOv2、token 均随机初始化，使用测试归一化统计；不加载或下载模型权重，也不保存训练 checkpoint。日志写入独立的 `/tmp/simrl-dit-test.*`。此测试用于验证工程链路，不能代表任务成功率。
 
-```bash
-# 不启动 Isaac，只检查配置并做一次 PPO 反传
-./scripts/train_rlinf.sh mlp box_flip piper --dry-run
+## 架构与每步执行
 
-# 传送带翻快递盒。场景是 assets/Sences/ConveyorBelt.usd，环境数由 NUM_ENVS 决定。
-./scripts/train_rlinf.sh mlp box_flip piper
+```mermaid
+flowchart TD
+    C["任务 YAML 与场景 USD"] --> B["配置解析与机器人资产适配"]
+    B --> T["UsdTeleopEnv"]
+    B --> U["UsdTaskEnv → BoxFlipEnv"]
+    H["真实主臂 / 本地 ROS / 键盘"] --> T
+    S["脚本 / DummyPolicy"] --> U
+    P["RLinf Rollout 策略"] --> U
+    T --> A["JointActionAdapter"]
+    U --> A
+    A --> R["SceneRuntime：Isaac Lab 与传送带"]
+    R --> O["实测关节 / RGB / 盒子位姿"]
+    O --> T
+    O --> U
+    U --> W["RLinf 环境适配与轨迹"]
+    W --> L["GAE / PPO 参数更新"]
+    L --> P
 ```
 
-`num_envs > 1` 时每份环境都是 `/World/envs/env_i` 下对**整份 USD**（默认 prim `/World`）的克隆：仓库墙体、两条传送带、`Cube`、`robopoint`、三只盒子全部每环境一份（实测每环境 1782 个 prim / 681 个 mesh）。环境间距默认按场景包围盒自动给（22×22 m 的仓库 → 26 m），可用 `--env_spacing` 覆盖；多环境时视口会自动拉远框住整个网格。传送带代理按环境各自生成（局部坐标，避免环境偏移叠两次），盒子位姿、奖励、`terminated` 都按环境返回 `(num_envs, ...)`，`reset(env_ids=[...])` 只复位指定环境。实测 64 环境约 224 env-steps/s（192 个盒子、128 个带面）。
-
-## Agent Skills
-
-已复制到 `.agents/skills/` 与 `skills/`，说明见 [`docs/SKILLS.md`](docs/SKILLS.md)、[`AGENTS.md`](AGENTS.md)。
-
-## 机型资产
-
-OpenArm Bi 与松灵 Piper-X Bi 的资产适配仍在 `simulation_rl_infra/robots/`。Piper USD 在 `assets/robots/piper`。当前翻箱场景不把机械臂写进 `ConveyorBelt.usd`，而是由任务配置在唯一的 `/World/robopoint` 下加载选中的资产。当前已注册 `piper_uni` / `piper_bi`、`openarm_uni` / `openarm_bi` 和 `lemo_bi`。每条受控臂贡献“关节数 + 1 个夹爪开度”，当前默认共 14 维；只选左臂时为 7 维关节动作。
-
-上云多卡时改这份 yaml 的 `component_placement`，并加大 `NUM_ENVS`。
-
-## 命名迁移
-
-| 旧 | 新 |
+| 模块 | 职责 |
 | --- | --- |
-| `l_rl_infra/` | `simulation_rl_infra/` |
-| `isaaclab_l_infra` | `simulation_rl_infra` |
-| `L-Infra-*-v0` | `SimRL-Infra-*-v0` |
+| [envs/build.py](simulation_rl_infra/envs/build.py) | 构造遥操、脚本、RL 各自的环境配置与实例 |
+| [envs/scene/catalog.py](simulation_rl_infra/envs/scene/catalog.py) | 解析场景、机型和生成点，形成 `TaskSceneSpec` |
+| [envs/scene/runtime.py](simulation_rl_infra/envs/scene/runtime.py) | `SimulationContext + InteractiveScene` 的初始化、步进与复位 |
+| [robots](simulation_rl_infra/robots) | 机器人资产注册、关节与夹爪映射、安装结构、相机参数 |
+| [robots/action_adapter.py](simulation_rl_infra/robots/action_adapter.py) | 动作校验、单位与零偏映射、限幅和关节位置目标 |
+| [envs/box_flip_env.py](simulation_rl_infra/envs/box_flip_env.py) | 读取任务物体，返回观测、奖励和终止标志 |
+| [rlinf/tasks](simulation_rl_infra/rlinf/tasks) | 转换 RLinf 观测、记录指标、处理外层超时与复位 |
+| [rlinf/models](simulation_rl_infra/rlinf/models) | 视觉策略、Speed-RLT PPO 及冻结特征接入 |
+| [data/trajectory.py](simulation_rl_infra/data/trajectory.py) | JSON 回合与轨迹写入 |
+| [tests](tests) | 动作、场景、传送带、模型、遥操等检查 |
+
+任务环境每步执行：`校验动作 → 转换关节目标 → 写入仿真 → 物理步进 → 传送带交接 → 更新场景 → 读取盒子位姿 → 计算奖励 → 返回关节/图像观测`。RLinf 在收集 rollout 后计算 GAE 和 returns、运行 PPO 更新，再将新权重同步给采样策略。
+
+`SceneRuntime` 引用整份 USD，场景级重力、时间步和求解器参数由 `physics_cfg.py` 对齐。刚体质量、惯量和碰撞来自 USD。机器人根位姿按生成点的父级局部坐标挂载，复位时使用各环境的世界位姿。
+
+传送带通过内存中的静态碰撞代理和切向速度注入工作。落稳连续两步后接管盒子，并记录当时姿态；机械臂搬运、空中运动、离开带面或重新拿起时交还物理。完全支撑时锁定朝向和横向位置，放下已翻面的盒子会保留其朝向。参数与状态查询见 [conveyor.py](simulation_rl_infra/envs/scene/conveyor.py)。
+
+多环境位于 `/World/envs/env_i/ConveyorBelt`，当前场景自动间距约 26 m；`reset(env_ids=...)` 仅复位指定环境。LEMO 关闭 PhysX 快速物理复制、逐环境解析，保留场景克隆与 GPU 批量控制。
+
+## 配置、动作与相机
+
+场景与机器人入口为 [box_flip_piper.yaml](simulation_rl_infra/rlinf/configs/env/box_flip_piper.yaml)：
+
+```yaml
+scene:
+  usd: assets/Sences/ConveyorBelt.usd
+robot:
+  mode: single
+  asset_id: lemo_bi
+  spawn_point: /World/robopoint
+  arm_spacing: 0.4
+  control: joint
+  self_collisions: true
+teleop:
+  mode: real_robot
+```
+
+`arm_spacing` 是左右臂座中心距，单位米；`null` 保留源资产间距。目前 LEMO / Piper 双臂有安装关节元数据，OpenArm 未提供该间距适配，切换时需要将该项设为 `null`。调整只作用于内存 stage，完整运动链、关节锚点与腕相机一起移动。
+
+动作按受控臂逐一拼接 `[关节目标..., 夹爪开度]`。当前 LEMO / Piper 双臂为 14 维，OpenArm 双臂为 16 维；单臂布局也可配置。适配器执行方向、零偏和夹爪行程映射，并限制关节目标每步变化，默认上限 `0.15 rad`。策略接口返回 `(H,D)`，环境每步接收 `(B,D)`，单环境可传 `(D,)`；维度不符或非有限值会报错。
+
+配置在三条线路中的使用方式仍有差异：
+
+| 配置 | 当前消费方式 |
+| --- | --- |
+| 场景 / 机器人 | 三条线路都通过任务配置解析 |
+| 动作 | 遥操与脚本从资产推导；PPO 显式引用 [action](simulation_rl_infra/rlinf/configs/action) 配置 |
+| 相机 | LEMO 遥操 / 脚本按资产已有参数加载；Speed 显式引用 [speed_three_rgb.yaml](simulation_rl_infra/rlinf/configs/cameras/speed_three_rgb.yaml)；MLP 关闭 |
+| 奖励 | MLP / 脚本使用 `FlipRewardCfg` 默认值；Speed 加载独立奖励 YAML |
+| 物理后端 | RL 另读 [physics.yaml](simulation_rl_infra/rlinf/configs/physics.yaml)；遥操 / 脚本当前直接构造默认 PhysX 配置 |
+
+LEMO 三路 RGB 为 `head_rgb`、`left_wrist_rgb`、`right_wrist_rgb`，输出形状 `(B,224,224,3)`、类型 `uint8`。当前按资产参数渲染 640×400 鱼眼图像，再整图缩放；头部和腕部位姿随对应连杆绑定。腕相机内参仍是可替换的近似值。机型切换需核对动作维度、关节语义、零位与相机参数；Speed 原修正 Actor 固定要求 14 维。
+
+## 奖励与任务结束
+
+运行时使用 [FlipRewardTracker](simulation_rl_infra/tasks/box_flip/reward.py)，根据实际发现的所有任务盒子计算奖励。
+
+| 条件 | MLP / 脚本默认 | Speed-RLT |
+| --- | --- | --- |
+| 翻面阈值 | `up_z < 0.5` | `up_z < -0.8` |
+| 最大线速度 | `0.05 m/s` | `0.35 m/s`，允许随传送带平移 |
+| 最大角速度 | `0.25 rad/s` | `0.25 rad/s` |
+| 连续稳定步数 | 3 | 3 |
+| 掉落高度 | 箱心 `z < 0.45 m` | 箱心 `z < 0.45 m` |
+
+朝向进度奖励为 `sum(previous_up_z - current_up_z)`；每箱首次稳定翻面 `+1`，所有盒子同时满足稳定条件后额外 `+3` 并返回 `terminated`。任一盒子掉落时本步奖励为 `-3` 并返回 `terminated`；超时返回 `truncated`。回合结束后不重复发奖。
+
+成功规则目前没有检查“由机器人完成翻转”或“放到下游指定区域”，也没有接触与抓取过程验收。遥操不使用这一奖励链路。
+
+## 数据、评测与当前边界
+
+遥操及脚本正常退出写入 `EpisodeRecord` JSON：包含任务、机型、种子、动作布局与标定，以及逐步动作、奖励、done 和 success。默认目录是 `outputs/demos/full`，失败的脚本回合写到 `outputs/demos/failed`。
+
+当前入口的 `observation` 只写入步号，尚未保存 RGB、完整本体观测、视频或完整状态转移。遥操的 success 保持为假，不能按该字段判断演示质量。项目 JSON 轨迹与 RLinf 的训练张量、日志和 checkpoint 是不同的输出链路。
+
+```bash
+# 不启动仿真：检查注册、动作协议和指标接口
+"$SIMRL_PYTHON" scripts/smoke_check.py
+
+# 指标管线占位测试：随机生成指标，不运行策略或仿真
+"$SIMRL_PYTHON" scripts/eval_task.py --task box_flip --mode stub
+
+# 物理门禁检查；不传 demo_json 时运行内置失败用例
+"$SIMRL_PYTHON" scripts/eval_task.py --task box_flip --mode physics
+```
+
+`eval_task.py` 不加载 checkpoint；当前演示入口也未自动采集门禁需要的全部物理指标。VA / VAL 保留了自定义视觉策略与权重接口，但 `train_rlinf.sh` 的公开模型选项只有 `mlp` 和 `speed_rlt`。Offline / Hybrid RL 仍主要是模板和配置接口，演示数据到离线训练的闭环尚未接通。Newton / MuJoCo Warp 有配置选择代码，但当前翻箱运行时存在 PhysX 专用依赖，不能据此认定跨引擎任务已经验证。
+
+## 资产与开发入口
+
+| 路径 | 用途 |
+| --- | --- |
+| [assets/Sences](assets/Sences) | 任务场景与流水线资产 |
+| [assets/robots/galaxea](assets/robots/galaxea) | LEMO 等本地机器人 URDF、网格和生成 USD |
+| [assets/robots/piper](assets/robots/piper) | Piper 本地资产 |
+| [assets/objects](assets/objects) | 场景物体与引用资源 |
+| [assets/data/model/speed_rlt](assets/data/model/speed_rlt) | 模型配置与待补齐的正式权重位置 |
+| [scripts](scripts) | 环境安装、交互、训练和 USD 转换工具 |
+| [AGENTS.md](AGENTS.md) | 开发约束与修改约定 |
+
+OpenArm 通过 Isaac Lab 资产配置解析远程资源；已有 Factory / YCB / KLT 等资源工具不代表这些任务已注册。新机型通过 `register_robot_asset()` 注册资产规格与 Articulation 工厂，再核对控制和模型接口。
+
+Piper 源资产修改后重跑 `prepare_piper_dual_urdf.py` 与 `convert_piper_usd.py`；Galaxea USD 由 `convert_galaxea_usd.py` 生成。流水线的转换、拆分和带速配置工具分别为 `convert_assembly_line_usd.py`、`split_assembly_line_usd.py`、`configure_pipeline_conveyors.py`，它们属于资产制作流程，不在每步仿真循环中。

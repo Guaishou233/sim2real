@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "simulation-rl-infra"
 version = "0.1.0"
-description = "一期强化学习及后训练仿真基建：四类业务任务、Robot Asset Adapter、RLinf 适配与 VA/VLA 接口预留。"
+description = "传送带翻箱仿真：Isaac Lab 场景、机器人关节遥操与 RLinf Online PPO 接入。"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = []

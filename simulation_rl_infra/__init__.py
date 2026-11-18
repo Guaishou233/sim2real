@@ -1,4 +1,4 @@
-"""一期仿真基建扩展包：任务场景 / 机型适配 / RLinf / Policy 接口预留。"""
+"""传送带翻箱仿真：USD 场景、机器人关节控制与 RLinf Online PPO 接入。"""
 
 from __future__ import annotations
 

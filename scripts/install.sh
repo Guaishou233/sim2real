@@ -17,4 +17,4 @@ if ! "$PY" -c 'import importlib.util, sys; sys.exit(0 if importlib.util.find_spe
   echo "当前解释器还没有 Isaac Lab 3 / Isaac Sim。请先运行 ./scripts/setup_lab3.sh" >&2
 fi
 echo "installed simulation-rl-infra from $ROOT into $PY"
-echo "docs: $ROOT/docs/INDEX.md | skills: $ROOT/docs/SKILLS.md | standalone: $ROOT/docs/STANDALONE.md"
+echo "docs: $ROOT/README.md"
