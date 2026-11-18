@@ -1,6 +1,7 @@
 """RL、脚本演示、遥操三条环境构建线路。
 
-加载已经写好的场景 USD 时使用 ``resolve_scenes``：先读文件，再按点击 Play 播放。
+三条线路共用 ``envs.scene``：读任务 USD，用 ``SimulationContext`` +
+``InteractiveScene`` 重建，物理场景按 USD 的 ``PhysicsScene`` 对齐。
 """
 
 from simulation_rl_infra.envs.build import (
@@ -11,10 +12,10 @@ from simulation_rl_infra.envs.build import (
     make_scripted_env,
     make_teleop_env,
 )
-from simulation_rl_infra.envs.resolve_scenes import ResolvedScene, open_scene, read_scene, resolve_scene_usd
+from simulation_rl_infra.envs.scene import SceneRuntime, open_scene, read_scene, resolve_scene_usd
 
 __all__ = [
-    "ResolvedScene",
+    "SceneRuntime",
     "build_scripted_cfg",
     "build_teleop_cfg",
     "load_rl_cfg",

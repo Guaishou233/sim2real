@@ -22,7 +22,6 @@ data:
   fields:
     - observation
     - action
-    - action_chunk_7d
     - joint_pos
     - gripper
     - reward

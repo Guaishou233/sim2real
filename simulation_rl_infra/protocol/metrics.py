@@ -25,29 +25,8 @@ class EpisodeMetrics:
 
 # 各任务核心指标（方案文档 §4）
 TASK_METRIC_KEYS = {
-    "pick_place": [
+    "box_flip": [
         "success_rate",
-        "grasp_success_rate",
-        "drop_rate",
-        "episode_length",
-        "timeout_rate",
-    ],
-    "bimanual_box": [
-        "success_rate",
-        "dual_grasp_rate",
-        "tilt_fail_rate",
-        "episode_length",
-        "timeout_rate",
-    ],
-    "soft_lift": [
-        "success_rate",
-        "grasp_success_rate",
-        "episode_length",
-        "timeout_rate",
-    ],
-    "nut_thread": [
-        "success_rate",
-        "contact_penalty",
         "episode_length",
         "timeout_rate",
     ],

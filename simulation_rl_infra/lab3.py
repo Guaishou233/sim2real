@@ -34,11 +34,3 @@ def install_lab3_cli(argv: list[str] | None = None) -> bool:
     if argv is None:
         sys.argv = [sys.argv[0], *cleaned]
     return enable_cameras
-
-
-def register_external_tasks() -> list[str]:
-    """RSL-RL ``--external_callback``：在解析 Gym 任务前注册本仓库环境。"""
-    from simulation_rl_infra import register_tasks
-
-    register_tasks()
-    return []

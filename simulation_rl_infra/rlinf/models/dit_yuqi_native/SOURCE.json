@@ -1,0 +1,14 @@
+{
+  "repository": "DIT_Yuqi",
+  "commit": "c0d9881240630d05d950480e5d6bf41c698011c8",
+  "files": {
+    "models/__init__.py": "3a0de4b07d73431fdea598f38f52e0540d5ee5802b796132a8d1afb52e2bdef0",
+    "models/common.py": "b8f3d3f7c82d4209f07711f2d59dd8a6cc1dff2104f2fd3080f865300247e4de",
+    "models/dit.py": "d6b5a7406e29edb5d88fb850462823ab602aa409e59e3cd9054d6a4f835aea56",
+    "models/duo.py": "9fa3e9fb70c6a25538c21e12ccad896bb29d00be91eb9482cd65ae6b98f519f6",
+    "models/tricks.py": "9d25d0166e92a3647feae30cbd47677cddf0e1f992785c5994b030be9a87c4b8",
+    "data/normalize.py": "f434b1f7e51e010a02413c232d2de6ea01d30bc54b036924305cc7517fe95e74"
+  },
+  "changes": "Listed source files copied unchanged. Random initialization/inference adaptation lives outside this package.",
+  "scope": "DuoDiTPolicy from the supplied checkout; no serve_lemo AZ1 server in this checkout."
+}

@@ -7,6 +7,7 @@
 | 路径 | 来源 | 用途 |
 | --- | --- | --- |
 | `assets/robots/piper/` | juyue Piper-X DAE + URDF→USD | 双臂 Piper 运行时网格 / URDF / USD |
+| `assets/robots/galaxea/lemo_description/usd/LEMO.usd` | 本地 LEMO URDF 转换 | Lemo 双臂资产，含 G1Z 夹爪与被动 mimic 手指 |
 | `assets/reference/juyue/` | `IsaacLab/juyue` 全量拷贝 | 视觉对照视频 + `piper_x_description` 源描述 |
 | `assets/demos/videos/` | `outputs/videos` + Franka Factory 参考 | 八路完成态演示 + Factory 拧螺钉参考片 |
 | `docs/一期方案_V1.0.md` | 仓库根方案稿 | 一期建设方案 |
@@ -25,6 +26,13 @@
 | KLT 放置箱 | `{ISAAC_NUCLEUS}/Props/KLT_Bin/small_KLT.usd` | `assets/objects.py` |
 
 安装 Isaac Lab 后，上述路径由官方 Nucleus 客户端自动缓存到本机，无需手工复制进本仓库。
+
+## Speed-RLtoken 模型资源
+
+模型核心已移入 `simulation_rl_infra/rlinf/models/speed_rlt_native/`，运行时不依赖外部 Speed-RLtoken 仓库。
+`simulation_rl_infra/rlinf/models/dit_yuqi_native/` 已移植用户提供的 DIT_Yuqi 原始 Duo 模型，来源提交 `c0d9881240630d05d950480e5d6bf41c698011c8`。
+`assets/data/model/speed_rlt/` 包含原 Actor 配置、全尺寸 Duo/DINO/token 随机初始化测试配置和缺失权重说明；正式权重仍未提供。
+详见 [模型目录](../assets/data/model/speed_rlt/README.md)。
 
 ## Piper 资产重建
 

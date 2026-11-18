@@ -1,4 +1,4 @@
-"""遥操场景以 USD 为准。不启动仿真。"""
+"""遥操场景走标准 Isaac Lab 链路，物理场景按 USD 对齐。不启动仿真。"""
 
 from __future__ import annotations
 
@@ -6,84 +6,99 @@ import inspect
 import math
 from pathlib import Path
 
-import numpy as np
-
-from simulation_rl_infra.envs.build import build_teleop_cfg
+import pytest
 from pxr import Usd
 
-from simulation_rl_infra.envs.resolve_scenes import (
+from simulation_rl_infra.envs.build import build_teleop_cfg
+from simulation_rl_infra.envs.scene import (
+    auto_compute_mass_bodies,
+    build_simulation_cfg,
+    env_scene_root,
+    gravity_from_facts,
     load_physics_scene,
-    load_robot_drives,
+    physx_kwargs_from_facts,
+    remap_scene_prim,
     resolve_scene_usd,
-    zero_mass_collision_bodies,
+    simulation_mismatches,
 )
-from simulation_rl_infra.envs.usd_teleop_env import ACTION_DIM, position_targets
 
 ROOT = Path(__file__).resolve().parents[1]
+SCENE_DIR = ROOT / "simulation_rl_infra" / "envs" / "scene"
 
 
-def test_teleop_cfg_points_at_the_playable_usd() -> None:
-    cfg = build_teleop_cfg("pick_place", "openarm")
+def test_teleop_cfg_points_at_the_conveyor_usd() -> None:
+    cfg = build_teleop_cfg("box_flip", "piper")
     assert cfg.line == "teleop"
-    assert cfg.usd_path.endswith("assets/Sences/ConveyorBeltdemo.usd")
+    assert cfg.usd_path.endswith("assets/Sences/ConveyorBelt.usd")
     assert Path(cfg.usd_path).is_file()
+    assert cfg.robot_prim_path == ""
     assert not hasattr(cfg, "scene")
     assert "install_task_scene" not in inspect.getsource(build_teleop_cfg)
     teleop_source = (ROOT / "simulation_rl_infra" / "envs" / "usd_teleop_env.py").read_text(encoding="utf-8")
-    play_source = (ROOT / "simulation_rl_infra" / "envs" / "resolve_scenes" / "play.py").read_text(encoding="utf-8")
-    assert "ResolvedScene" in teleop_source
-    assert "open_stage" not in teleop_source
-    assert "attach_stage" not in teleop_source
-    for source in (teleop_source, play_source):
-        assert "SimulationContext(" not in source
-        assert "isaaclab.sim" not in source
-        assert "install_task_scene" not in source
+    runtime_source = (SCENE_DIR / "runtime.py").read_text(encoding="utf-8")
+    scene_source = (SCENE_DIR / "scene_cfg.py").read_text(encoding="utf-8")
+    assert "SceneRuntime" in teleop_source
+    assert "SimulationContext" in runtime_source
+    assert "InteractiveScene" in runtime_source
+    assert "UsdFileCfg" in scene_source
+    for source in (teleop_source, runtime_source):
+        assert "open_stage" not in source
         assert "set_dof_stiffnesses" not in source
-        assert "write_parsed_mass" not in source
         assert "set_masses" not in source
-    assert "open_stage" in play_source
-    assert "attach_stage" in play_source
+    # 重建场景时不能写死刚体/质量/碰撞属性，否则 auto compute 质量会被顶掉。
+    assert "mass_props=" not in scene_source
+    assert "rigid_props=" not in scene_source
+    assert "collision_props=" not in scene_source
 
 
 def test_zero_mass_boxes_go_to_the_parser() -> None:
     stage = Usd.Stage.Open(str(resolve_scene_usd(None)))
-    paths = zero_mass_collision_bodies(stage)
+    paths = auto_compute_mass_bodies(stage)
     assert paths == [
         "/World/longbox_a10",
         "/World/longbox_a10_01",
         "/World/longbox_a10_02",
-        "/World/longbox_a10_03",
     ]
     prim = stage.GetPrimAtPath("/World/longbox_a10")
     assert float(prim.GetAttribute("physics:mass").Get()) == 0.0
     assert float(prim.GetAttribute("physics:density").Get()) == 0.0
 
 
-def test_usd_physics_scene_and_drives_stay_authored() -> None:
-    path = resolve_scene_usd(None)
-    physics = load_physics_scene(path)
-    assert physics.prim_path == "/PhysicsScene"
-    assert physics.gpu_dynamics is True
-    assert math.isinf(physics.gravity_magnitude) and physics.gravity_magnitude < 0.0
+def test_usd_physics_scene_is_translated() -> None:
+    facts = load_physics_scene(resolve_scene_usd(None))
+    assert facts.prim_path == "/PhysicsScene"
+    assert facts.gpu_dynamics is True
+    assert math.isinf(facts.gravity_magnitude) and facts.gravity_magnitude < 0.0
+    assert facts.uses_default_gravity
+    assert gravity_from_facts(facts) == (0.0, 0.0, -9.81)
+    kwargs = physx_kwargs_from_facts(facts)
+    assert kwargs["solver_type"] == 1
+    assert kwargs["enable_ccd"] is False
+    assert kwargs["bounce_threshold_velocity"] == 0.5
 
-    drives = {drive.name: drive for drive in load_robot_drives(path)}
-    joint = drives["left_joint1"]
-    assert joint.motion == "revolute"
-    assert math.isclose(joint.stiffness, 1.7453292608261108, rel_tol=0.0, abs_tol=1.0e-6)
-    assert math.isclose(joint.damping, 0.01745329238474369, rel_tol=0.0, abs_tol=1.0e-8)
-    assert math.isclose(joint.lower, math.radians(-150.00035095214844), rel_tol=0.0, abs_tol=1.0e-6)
 
-    defaults = {drive.name: drive.target for drive in drives.values()}
-    held = position_targets(np.zeros(ACTION_DIM, dtype=np.float32), defaults, list(drives.values()))
-    assert held["left_joint1"] == defaults["left_joint1"]
-    assert "stiffness" not in held
+def test_scene_prim_paths_are_remapped() -> None:
+    root = env_scene_root(0)
+    assert root == "/World/envs/env_0/ConveyorBelt"
+    assert remap_scene_prim("/World/longbox_a10") == f"{root}/longbox_a10"
+    assert remap_scene_prim("/World") == root
+    assert remap_scene_prim("") == ""
+    assert remap_scene_prim("/Other/thing") == "/Other/thing"
 
-    action = np.zeros(ACTION_DIM, dtype=np.float32)
-    action[-2] = 1.0
-    action[-1] = -1.0
-    moved = position_targets(action, defaults, list(drives.values()))
-    assert math.isclose(moved["left_joint7"], 0.04)
-    assert math.isclose(moved["left_joint8"], -0.04)
-    assert moved["right_joint7"] == 0.0
-    assert moved["right_joint8"] == 0.0
-    assert math.isclose(drives["left_joint1"].stiffness, joint.stiffness)
+
+def test_simulation_cfg_matches_usd() -> None:
+    pytest.importorskip("isaaclab")
+    facts = load_physics_scene(resolve_scene_usd(None))
+    cfg = build_simulation_cfg(facts, device="cuda:0")
+    assert cfg.dt == pytest.approx(1.0 / 60.0)
+    assert tuple(cfg.gravity) == pytest.approx((0.0, 0.0, -9.81))
+    assert cfg.physics_prim_path == "/PhysicsScene"
+    assert cfg.physics.solver_type == 1
+    assert simulation_mismatches(cfg, facts) == []
+
+
+def test_cuda_device_conflicts_with_usd_gpu_flag() -> None:
+    pytest.importorskip("isaaclab")
+    facts = load_physics_scene(resolve_scene_usd(None))
+    with pytest.raises(ValueError):
+        build_simulation_cfg(facts, device="cpu")

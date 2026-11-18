@@ -1,0 +1,11 @@
+# 每臂 [六关节角(度), 夹爪开度(0..100)]，左右臂依次拼接。
+action_dim: 14
+mode: absolute
+units: degrees
+gripper_range: [0, 100]
+max_step_radians: 0.15
+arms:
+  - robot: robot
+    asset_side: left
+  - robot: robot
+    asset_side: right

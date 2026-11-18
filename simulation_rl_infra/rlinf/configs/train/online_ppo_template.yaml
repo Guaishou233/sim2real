@@ -36,15 +36,14 @@ algorithm:
   clip_ratio_high: 0.2
   clip_ratio_low: 0.2
   # 可训练入口：
-  #   ./scripts/train_rlinf.sh mlp pick_place piper
-  #   ./scripts/train_rlinf.sh va pick_place piper
-  #   MODEL_PATH=/path/to/gr00t-checkpoint ./scripts/train_rlinf.sh val pick_place openarm
-  # VA / VAL 换骨干时改对应模板里的 model 包和 actor.model。
+  #   ./scripts/train_rlinf.sh mlp box_flip piper
+  #   ./scripts/train_rlinf.sh speed_rlt box_flip piper
+  # 实际模板通过 action@joint_action 配置关节目标，模型动作维度须一致。
 
 env:
   group_name: "EnvGroup"
   enable_offload: False
 
 # 训练时通过 CLI 覆盖：
-#   env.train=../../simulation_rl_infra/.../env/pick_place
+#   env.train=../../simulation_rl_infra/.../env/box_flip_piper
 # 或软链接到 RLinf examples/embodiment/config/env/

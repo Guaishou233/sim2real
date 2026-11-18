@@ -1,0 +1,17 @@
+# 三路相机只声明语义；具体连杆、位姿和镜头参数随所选 Robot Asset 加载。
+# LEMO 先按 640x400 鱼眼渲染，再将整图压到模型使用的 224x224（不裁剪）。
+head_rgb:
+  robot: robot
+  asset_camera: head
+  height: 224
+  width: 224
+left_wrist_rgb:
+  robot: robot
+  asset_camera: left_wrist
+  height: 224
+  width: 224
+right_wrist_rgb:
+  robot: robot
+  asset_camera: right_wrist
+  height: 224
+  width: 224

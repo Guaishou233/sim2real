@@ -4,23 +4,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from simulation_rl_infra.rlinf.tasks.bimanual_box import SimRLInfraBimanualBoxEnv
-from simulation_rl_infra.rlinf.tasks.nut_thread import SimRLInfraNutThreadEnv
-from simulation_rl_infra.rlinf.tasks.pick_place import SimRLInfraPickPlaceEnv
-from simulation_rl_infra.rlinf.tasks.soft_lift import SimRLInfraSoftLiftEnv
+from simulation_rl_infra.rlinf.tasks.box_flip import SimRLInfraBoxFlipEnv
 
 REGISTER_SIM_RL_INFRA_ENVS: dict[str, Any] = {
-    "SimRL-Infra-PickPlace-OpenArm-IK-Rel-v0": SimRLInfraPickPlaceEnv,
-    "SimRL-Infra-PickPlace-OpenArm-v0": SimRLInfraPickPlaceEnv,
-    "SimRL-Infra-PickPlace-Piper-v0": SimRLInfraPickPlaceEnv,
-    "SimRL-Infra-BimanualBox-OpenArm-v0": SimRLInfraBimanualBoxEnv,
-    "SimRL-Infra-BimanualBox-Piper-v0": SimRLInfraBimanualBoxEnv,
-    "SimRL-Infra-SoftLift-OpenArm-v0": SimRLInfraSoftLiftEnv,
-    "SimRL-Infra-SoftLift-Piper-v0": SimRLInfraSoftLiftEnv,
-    "SimRL-Infra-NutThread-OpenArm-v0": SimRLInfraNutThreadEnv,
-    "SimRL-Infra-NutThread-Forge-v0": SimRLInfraNutThreadEnv,
-    "SimRL-Infra-NutThread-Piper-v0": SimRLInfraNutThreadEnv,
-    "Isaac-Forge-NutThread-Direct-v0": SimRLInfraNutThreadEnv,
+    "SimRL-Infra-BoxFlip-Piper-v0": SimRLInfraBoxFlipEnv,
 }
 
 # 兼容旧名

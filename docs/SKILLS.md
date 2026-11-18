@@ -22,7 +22,7 @@
 | 改场景 / 物体 / 相机 | `i4h-workflow-scene-edit` |
 | `teleop_demo.py` 采集 | `i4h-workflow-dataset-teleop` |
 | 轨迹增强 | `i4h-workflow-dataset-mimic` |
-| `train_rsl_rl.sh` / RLinf | `i4h-workflow-train-rl` |
+| `train_rlinf.sh` | `i4h-workflow-train-rl` |
 | `eval_task.py` / 物理门禁 | `i4h-workflow-validate` |
 | Piper USD / 场景卡顿 | `omniverse-usd-performance-tuning` |
 

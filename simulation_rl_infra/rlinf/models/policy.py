@@ -1,7 +1,7 @@
 """VA / VAL 策略。
 
-VA 只看主相机、腕相机和 7 维本体状态。
-VAL 在此之外读任务指令。两者都输出 N×7 的动作块，供 RLinf PPO 训练。
+VA 只看主相机、腕相机和配置维度的本体状态。
+VAL 在此之外读任务指令。两者输出 N×action_dim 的关节目标块，供 RLinf PPO 训练。
 `vla` 与 `val` 是同一个模型。没有 checkpoint 时从随机初始化开始训练。
 """
 
@@ -56,8 +56,10 @@ class ChunkVisionPolicy(nn.Module, BasePolicy):
         self.torch_compile_enabled = False
         self.use_language = use_language
         self.kind = "val" if use_language else "va"
-        self.action_dim = int(_cfg_value(cfg, "action_dim", 7))
-        self.state_dim = int(_cfg_value(cfg, "state_dim", 7))
+        self.action_dim = int(_cfg_value(cfg, "action_dim", 0))
+        self.state_dim = int(_cfg_value(cfg, "state_dim", self.action_dim))
+        if self.action_dim < 1 or self.state_dim < 1:
+            raise ValueError("configure positive action_dim and state_dim for joint targets")
         self.num_action_chunks = int(_cfg_value(cfg, "num_action_chunks", 4))
         self.image_size = int(_cfg_value(cfg, "image_size", 64))
         hidden = int(_cfg_value(cfg, "hidden_dim", 256))
@@ -91,6 +93,7 @@ class ChunkVisionPolicy(nn.Module, BasePolicy):
 
     def export_config(self) -> dict[str, Any]:
         return {
+            "action_interface": "joint_targets",
             "kind": self.kind,
             "action_dim": self.action_dim,
             "state_dim": self.state_dim,
@@ -231,13 +234,14 @@ class ChunkVisionPolicy(nn.Module, BasePolicy):
         return mean, logstd
 
 
-def exercise_ppo(model: nn.Module, *, logprob_type: str, reward_type: str, action_dim: int = 7) -> float:
+def exercise_ppo(model: nn.Module, *, logprob_type: str, reward_type: str, action_dim: int,
+                 observations: dict | None = None) -> float:
     """用一条假批次走 RLinf 的 PPO loss，确认 logprob / value 形状能反传。"""
     import rlinf.algorithms  # noqa: F401
     from rlinf.algorithms.registry import policy_loss
 
     device = next(model.parameters()).device
-    obs = _exercise_obs(model, device)
+    obs = _exercise_obs(model, device) if observations is None else observations
     _actions, result = model.predict_action_batch(obs, mode="train")
     forward_inputs = {
         key: _plain_tensor(value, device) if torch.is_tensor(value) else value
@@ -277,6 +281,8 @@ def exercise_ppo(model: nn.Module, *, logprob_type: str, reward_type: str, actio
 
 
 def _exercise_obs(model: nn.Module, device: torch.device) -> dict[str, Any]:
+    if hasattr(model, "exercise_obs"):
+        return model.exercise_obs(device)
     if hasattr(model, "encoder"):
         image = int(getattr(model, "image_size", 16))
         state_dim = int(getattr(model, "state_dim", 7))
@@ -351,6 +357,8 @@ def load_policy(path: str, kind: str | None = None) -> ChunkVisionPolicy:
     if not isinstance(payload, dict) or "state_dict" not in payload:
         raise ValueError(f"Checkpoint {path} must contain state_dict and config")
     config = dict(payload.get("config") or {})
+    if config.get("action_interface") != "joint_targets":
+        raise ValueError("checkpoint must declare action_interface=joint_targets; verify units/order before migration")
     saved_kind = normalize_kind(payload.get("kind") or config.get("kind") or kind or "va")
     if kind is not None and normalize_kind(kind) != saved_kind:
         raise ValueError(f"Checkpoint kind is {saved_kind}, requested {normalize_kind(kind)}")
@@ -394,6 +402,8 @@ def _as_batched_image(image: Any) -> torch.Tensor | None:
 
 
 def _stack_views(main, wrist, *, batch: int, image_size: int, device, dtype) -> torch.Tensor:
+    if torch.is_tensor(wrist) and wrist.ndim == 5:
+        wrist = wrist[:, 0]  # This two-view backbone uses the first configured wrist camera.
     main_t = _view_nchw(_as_batched_image(main), batch, image_size, device, dtype)
     wrist_t = _view_nchw(_as_batched_image(wrist), batch, image_size, device, dtype)
     if main_t is None and wrist_t is None:

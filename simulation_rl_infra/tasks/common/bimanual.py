@@ -166,25 +166,3 @@ def bind_ee_commands(cfg, left_ee: str, right_ee: str) -> None:
     if hasattr(cfg.commands, "right_ee_pose"):
         cfg.commands.right_ee_pose.body_name = right_ee
         cfg.commands.right_ee_pose.debug_vis = False
-
-
-def apply_openarm_bi_actions(
-    cfg,
-    *,
-    left_ee: str = "openarm_left_hand",
-    right_ee: str = "openarm_right_hand",
-    stand_top_z: float | None = None,
-) -> None:
-    """兼容入口。关节、夹爪和 USD 由 Robot Asset Adapter 安装。"""
-    from simulation_rl_infra.robots import install_arm_control
-
-    install_arm_control(cfg, "openarm_bi", stand_top_z=stand_top_z)
-    bind_ee_commands(cfg, left_ee, right_ee)
-
-
-def apply_piper_bi_actions(cfg, *, left_ee: str = "left_link6", right_ee: str = "right_link6") -> None:
-    """兼容入口。关节、夹爪和 USD 由 Robot Asset Adapter 安装。"""
-    from simulation_rl_infra.robots import install_arm_control
-
-    install_arm_control(cfg, "piper_bi")
-    bind_ee_commands(cfg, left_ee, right_ee)

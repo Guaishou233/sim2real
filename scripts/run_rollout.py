@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -15,15 +16,26 @@ install_lab3_cli()
 from isaaclab.app import add_launcher_args, launch_simulation
 
 parser = argparse.ArgumentParser()
-parser.add_argument("--task", default="pick_place", choices=["pick_place", "bimanual_box", "soft_lift", "nut_thread", "pick_place_ik"])
+parser.add_argument("--task", default="box_flip", choices=["box_flip"])
 parser.add_argument("--num_envs", type=int, default=1)
 parser.add_argument("--steps", type=int, default=50)
 parser.add_argument("--seed", type=int, default=0)
 parser.add_argument("--out", type=str, default="simulation_rl_infra/outputs/trajectories")
+parser.add_argument("--realtime", action="store_true", help="按 60 Hz 实时播，方便看视口")
+parser.add_argument("--hold", action="store_true", help="跑完后保留窗口，按 Ctrl+C 结束")
+parser.add_argument("--env_spacing", type=float, default=None, help="环境间距，默认按场景足迹自动给")
 add_launcher_args(parser)
 args = parser.parse_args()
 
+import os
+
+if getattr(args, "visualizer", None) is None and os.environ.get("DISPLAY"):
+    # Lab 3 默认无界面；本机有图形桌面时默认开 Kit 视口，方便看多环境。
+    args.visualizer = ["kit"]
+    print("[rollout] 已请求 Kit 视口（--viz kit）。", flush=True)
+
 import torch
+import numpy as np
 
 import simulation_rl_infra
 
@@ -36,10 +48,11 @@ from simulation_rl_infra.tasks import TASK_ENV_IDS
 
 def main() -> None:
     env_id = TASK_ENV_IDS[args.task]
-    cfg = load_rl_cfg(env_id)
-    cfg.scene.num_envs = args.num_envs
+    cfg = load_rl_cfg(env_id, num_envs=args.num_envs)
+    if getattr(args, "env_spacing", None) is not None:
+        cfg.env_spacing = float(args.env_spacing)
     env = make_rl_env(env_id, cfg)
-    policy = DummyPolicy(chunk_size=1, noise=0.05, seed=args.seed)
+    policy = DummyPolicy(action_dim=env.action_spec.action_dim, chunk_size=1, noise=0.05, seed=args.seed)
 
     obs, _ = env.reset(seed=args.seed)
     robot_asset_id = getattr(cfg, "robot_asset_id", "unknown")
@@ -50,19 +63,24 @@ def main() -> None:
         robot_asset_id=robot_asset_id,
         instruction=instruction,
         seed=args.seed,
+        action_config=env.action_spec.to_config(),
     )
 
+    loop_t0 = time.perf_counter()
     for t in range(args.steps):
-        action_chunk = policy.predict(images={}, proprioception={}, instruction=instruction)
-        # 环境动作维度可能 >7（双臂）；不足则 pad / 截断到 action space
-        act = torch.zeros(env.num_envs, env.action_space.shape[-1], device=env.device)
-        flat = torch.as_tensor(action_chunk.actions[0], device=env.device)
-        n = min(act.shape[-1], flat.numel())
-        act[:, :n] = flat[:n]
+        rows = [policy.predict(images={}, proprioception=row, instruction=instruction)[0]
+                for row in obs["policy"]["joint_state"]]
+        act = torch.as_tensor(np.stack(rows), device=env.device)
+        flat = act[0]
         obs, reward, terminated, truncated, info = env.step(act)
         success = False
-        if isinstance(info, dict):
-            success = bool(info.get("success", torch.zeros(1))[0].item()) if "success" in info else False
+        if isinstance(info, dict) and "success" in info:
+            flag = info["success"]
+            if hasattr(flag, "detach"):
+                flag = flag.detach().cpu().reshape(-1)[0]
+            if isinstance(flag, (list, tuple)):
+                flag = flag[0]
+            success = bool(flag.item() if hasattr(flag, "item") else flag)
         episode.append(
             TrajectoryStep(
                 observation={"step": t},
@@ -74,6 +92,10 @@ def main() -> None:
         )
         if bool(terminated[0] or truncated[0]):
             break
+        if args.realtime:
+            budget = (t + 1) / 60.0 - (time.perf_counter() - loop_t0)
+            if budget > 0.0:
+                time.sleep(budget)
 
     episode.metrics = {
         "length": episode.length,
@@ -82,6 +104,13 @@ def main() -> None:
     }
     path = TrajectoryWriter(args.out).write(episode)
     print(f"saved trajectory: {path}")
+    if args.hold:
+        print("[rollout] 窗口保留中，按 Ctrl+C 结束。", flush=True)
+        try:
+            while True:
+                time.sleep(0.1)
+        except KeyboardInterrupt:
+            pass
     env.close()
 
 

@@ -1,1 +1,0 @@
-"""Pick & Place task configs."""

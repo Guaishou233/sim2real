@@ -1,0 +1,16 @@
+{
+  "repository": "Speed-RLtoken",
+  "commit": "b325f8126df26b9a1017a8d16d973418ddb21b70",
+  "files": {
+    "actor.py": "ca4db67433f730d9ad5d434956030577286cdf280874adf3c2519f590ed0ad8e",
+    "token.py": "5993766ea3fa253083b3b19ca97814a48854332beaa4c30efb10bc2dceead757",
+    "dino_tokens.py": "bc44897ef63d3a02ee040f3ef933dc18d62991e10aba68a370e27d9ee3ce822f",
+    "common.py": "0cabcb1f6d4ed15610474a904648ebc923900d778835e240c55e1a0090cefd0a"
+  },
+  "extracted": {
+    "file": "token_encoder.py",
+    "source": "spool.py:TokenEncoder",
+    "source_sha256": "f75e7d8edde0a7fea2c0f50b2b7ff904ba75934e8c362555c25b5663adbde36d"
+  },
+  "changes": "Core files byte-for-byte; TokenEncoder extracted to avoid data/marks/server imports. PPO adapter is separate."
+}

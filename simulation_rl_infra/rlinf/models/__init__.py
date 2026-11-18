@@ -21,5 +21,11 @@ def register_va_val_models() -> bool:
     register_model("va", build_rlinf_policy, category="embodied", force=True)
     register_model("val", build_rlinf_policy, category="embodied", force=True)
     register_model("vla", build_rlinf_policy, category="embodied", force=True)
+    from simulation_rl_infra.rlinf.models.speed_ppo import build_speed_ppo
+    from simulation_rl_infra.rlinf.models.speed_context import install_speed_context_transport
+
+    install_speed_context_transport()
+
+    register_model("speed_rlt_ppo", build_speed_ppo, category="embodied", force=True)
     install_rollout_mode_bridge()
     return True

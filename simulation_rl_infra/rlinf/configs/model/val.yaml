@@ -1,33 +1,15 @@
-# GR00T N1.5。视觉和语言骨干在加载时冻结，只训练 action head。
-# 权重目录需要 config.json。换 checkpoint 时只改 model_path。
-model_type: gr00t
+model_type: "val"
 
-model_path: ${oc.env:SIMRL_ROOT}/assets/model/RLinf-Gr00t-SFT-Stack-cube
+# 空路径表示随机初始化。填 .pt 文件时从该 checkpoint 继续训练。
+model_path: ""
 
-precision: bf16
-trust_remote_code: true
-is_lora: false
+action_dim: ${joint_action.action_dim}
+state_dim: ${joint_action.action_dim}
+num_action_chunks: 1
+image_size: 64
+hidden_dim: 256
 
-action_dim: 7
-num_action_chunks: 16
-denoising_steps: 4
-
-obs_converter_type: isaaclab_stack_cube
-embodiment_tag: isaaclab_franka
+precision: "32"
 add_value_head: true
-
-rl_head_config:
-  joint_logprob: false
-  noise_method: flow_sde
-  ignore_last: false
-  safe_get_logprob: false
-  noise_anneal: false
-  noise_params: [0.7, 0.3, 400]
-  noise_level: 0.5
-  add_value_head: ${..add_value_head}
-  chunk_critic_input: false
-  detach_critic_input: true
-  disable_dropout: true
-  use_vlm_value: false
-  value_vlm_mode: mean_token
-  padding_value: 570
+is_lora: false
+lora_rank: 32

@@ -130,15 +130,35 @@ def main() -> None:
     os.environ.setdefault("RLINF_EXT_MODULE", "simulation_rl_infra.rlinf.extension")
 
     _relax_hydra_version_base()
-    from simulation_rl_infra.rlinf.extension import register
+    from simulation_rl_infra.rlinf.extension import REGISTER_SIM_RL_INFRA_ENVS, register
 
     registered = register()
-    if "SimRL-Infra-PickPlace-OpenArm-v0" not in registered:
-        raise RuntimeError("business env was not registered into RLinf")
+    missing = [env_id for env_id in REGISTER_SIM_RL_INFRA_ENVS if env_id not in registered]
+    if missing:
+        raise RuntimeError(f"business env was not registered into RLinf: {', '.join(missing)}")
 
     if "--dry-run" in sys.argv:
         dry_run(sys.argv[1:])
         return
+
+    # Compose once before starting workers, so absent custom-model assets fail locally.
+    from hydra import compose, initialize_config_dir
+    from omegaconf import OmegaConf
+
+    config_path, config_name, overrides = _split_hydra_args(sys.argv[1:])
+    if config_name == "simrl_ppo_speed_rlt" and not any(arg.startswith("--") for arg in overrides):
+        with initialize_config_dir(config_dir=str(config_path)):
+            cfg = compose(config_name=config_name, overrides=overrides)
+        from simulation_rl_infra.rlinf.models.speed_features import validate_feature_config
+        from simulation_rl_infra.rlinf.models.speed_ppo import SpeedRltPPOPolicy
+        if cfg.algorithm.logprob_type != "chunk_level" or cfg.algorithm.reward_type != "chunk_level":
+            raise ValueError("Original Speed Actor PPO requires chunk-level likelihood and rewards")
+        action = cfg.joint_action
+        if action.mode != "absolute" or action.units != "degrees" or list(action.gripper_range) != [0, 100]:
+            raise ValueError("Original Speed Actor uses absolute degrees and 0..100 gripper openings")
+        # Validate native network dimensions/checkpoint format before starting distributed workers.
+        SpeedRltPPOPolicy(OmegaConf.to_container(cfg.actor.model, resolve=True))
+        validate_feature_config(OmegaConf.to_container(cfg.actor.model.features, resolve=True))
 
     train_py = rlinf / "examples" / "embodiment" / "train_embodied_agent.py"
     if not train_py.is_file():

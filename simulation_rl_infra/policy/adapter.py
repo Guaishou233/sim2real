@@ -1,5 +1,4 @@
-"""Policy Adapter：VA/VLA 统一调用形态（一期仅接口预留）。"""
-
+"""Policy adapters returning arrays of configured joint targets, shape (horizon, action_dim)."""
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
@@ -7,27 +6,19 @@ from typing import Any, Mapping, Sequence
 
 import numpy as np
 
-from simulation_rl_infra.protocol.action import ActionChunk
-
 
 class PolicyAdapter(ABC):
-    """统一 Policy 主接口。机型差异不得穿透到本层。"""
-
-    name: str = "base"
-    supports_vla: bool = False
+    name = "base"
+    supports_vla = False
 
     @abstractmethod
-    def predict(
-        self,
-        images: Mapping[str, Any],
-        proprioception: Mapping[str, Any] | Sequence[float] | np.ndarray,
-        instruction: str = "",
-        **kwargs: Any,
-    ) -> ActionChunk:
-        """返回 Action Chunk：N × [Δx,Δy,Δz,Δroll,Δpitch,Δyaw,gripper]。"""
+    def predict(self, images: Mapping[str, Any],
+                proprioception: Mapping[str, Any] | Sequence[float] | np.ndarray,
+                instruction: str = "", **kwargs: Any) -> np.ndarray:
+        """Return per-arm [joint targets..., gripper opening] in the configured units/order."""
 
     def reset(self) -> None:
-        """Episode 边界重置（可选）。"""
+        pass
 
     def load_checkpoint(self, path: str) -> None:
         raise NotImplementedError(f"{self.name} does not implement load_checkpoint")
@@ -37,120 +28,91 @@ class PolicyAdapter(ABC):
 
 
 class ReservedVLAPolicyAdapter(PolicyAdapter):
-    """VA/VLA 接入占位：π0 / OpenVLA / GR00T 等后续在此实现。"""
-
     name = "reserved_vla"
     supports_vla = True
 
-    def __init__(self, model_name: str = "pi0.5", chunk_size: int = 8) -> None:
-        self.model_name = model_name
-        self.chunk_size = chunk_size
-        self._loaded = False
+    def __init__(self, model_name="pi0.5", chunk_size=8, **kwargs):
+        self.model_name, self.chunk_size = model_name, chunk_size
 
-    def predict(
-        self,
-        images: Mapping[str, Any],
-        proprioception: Mapping[str, Any] | Sequence[float] | np.ndarray,
-        instruction: str = "",
-        **kwargs: Any,
-    ) -> ActionChunk:
-        raise RuntimeError(
-            f"VA/VLA adapter reserved (model={self.model_name}). "
-            "一期不接入真实 VLA 权重；请使用 DummyPolicy 或 RLinf RL actor。"
-        )
+    def predict(self, images, proprioception, instruction="", **kwargs) -> np.ndarray:
+        raise RuntimeError(f"Joint-target VLA adapter not implemented: {self.model_name}")
 
-    def load_checkpoint(self, path: str) -> None:
-        self._loaded = True
-        raise RuntimeError(
-            f"Reserved: would load VLA checkpoint from {path!r} (model={self.model_name})."
-        )
+    def load_checkpoint(self, path):
+        raise RuntimeError(f"Joint-target VLA checkpoint loader not implemented: {self.model_name}")
 
 
 class VisionChunkPolicyAdapter(PolicyAdapter):
-    """加载 VA 或 VAL 权重，按统一接口返回 7 维动作块。"""
-
-    def __init__(self, kind: str = "val", chunk_size: int = 4) -> None:
+    def __init__(self, kind="val", chunk_size=4, action_dim=None):
         from simulation_rl_infra.rlinf.models.policy import normalize_kind
 
         self.kind = normalize_kind(kind)
-        self.name = self.kind
-        self.supports_vla = self.kind == "val"
-        self.chunk_size = chunk_size
+        self.name, self.supports_vla = self.kind, self.kind == "val"
+        self.chunk_size, self.action_dim = chunk_size, action_dim
         self._model = None
 
-    def load_checkpoint(self, path: str) -> None:
+    def load_checkpoint(self, path):
         from simulation_rl_infra.rlinf.models.policy import load_policy
 
-        self._model = load_policy(path, kind=self.kind)
-        self.chunk_size = self._model.num_action_chunks
+        model = load_policy(path, kind=self.kind)
+        if self.action_dim is not None and model.action_dim != self.action_dim:
+            raise ValueError(f"checkpoint action_dim={model.action_dim}, configured {self.action_dim}")
+        self._model = model
+        self.chunk_size, self.action_dim = model.num_action_chunks, model.action_dim
 
-    def predict(
-        self,
-        images: Mapping[str, Any],
-        proprioception: Mapping[str, Any] | Sequence[float] | np.ndarray,
-        instruction: str = "",
-        **kwargs: Any,
-    ) -> ActionChunk:
+    def predict(self, images, proprioception, instruction="", **kwargs) -> np.ndarray:
         if self._model is None:
             raise RuntimeError(f"{self.kind} checkpoint is not loaded")
         state = _proprio_vector(proprioception)
+        if state.size != self._model.state_dim:
+            raise ValueError(f"expected {self._model.state_dim} state values, got {state.size}")
         actions = self._model.act_numpy(images, state, instruction)
-        return ActionChunk(actions=actions)
+        if actions.shape != (self.chunk_size, self.action_dim) or not np.isfinite(actions).all():
+            raise ValueError(f"invalid joint targets from policy: {actions.shape}")
+        return actions
 
 
 class VAPolicyAdapter(VisionChunkPolicyAdapter):
-    """视觉-动作策略：不使用语言。"""
-
-    def __init__(self, chunk_size: int = 4, **kwargs: Any) -> None:
-        super().__init__("va", chunk_size=chunk_size)
+    def __init__(self, chunk_size=4, **kwargs):
+        super().__init__("va", chunk_size=chunk_size, action_dim=kwargs.get("action_dim"))
 
 
 class VALPolicyAdapter(VisionChunkPolicyAdapter):
-    """视觉-动作-语言策略。kind=vla 与 val 相同。"""
-
-    def __init__(self, chunk_size: int = 4, **kwargs: Any) -> None:
-        super().__init__(kwargs.get("kind", "val"), chunk_size=chunk_size)
+    def __init__(self, chunk_size=4, **kwargs):
+        super().__init__(kwargs.get("kind", "val"), chunk_size=chunk_size, action_dim=kwargs.get("action_dim"))
 
 
-def _proprio_vector(proprioception: Mapping[str, Any] | Sequence[float] | np.ndarray) -> np.ndarray:
+def _proprio_vector(proprioception) -> np.ndarray:
     if isinstance(proprioception, Mapping):
-        if "states" in proprioception:
-            vector = np.asarray(proprioception["states"], dtype=np.float32).reshape(-1)
+        if "joint_state" in proprioception:
+            proprioception = proprioception["joint_state"]
+        elif "states" in proprioception:
+            proprioception = proprioception["states"]
         else:
-            parts = [
-                np.asarray(proprioception[key], dtype=np.float32).reshape(-1)
-                for key in ("eef_pos", "eef_axis_angle", "gripper")
-                if key in proprioception
-            ]
-            if not parts:
-                raise ValueError("proprioception mapping needs states or eef_pos/eef_axis_angle/gripper")
-            vector = np.concatenate(parts)
-    else:
-        vector = np.asarray(proprioception, dtype=np.float32).reshape(-1)
-    if vector.shape[0] < 7:
-        raise ValueError(f"proprioception must have at least 7 values, got {vector.shape[0]}")
-    return vector[:7]
+            raise ValueError("proprioception must contain joint_state or states")
+    if hasattr(proprioception, "detach"):
+        proprioception = proprioception.detach().cpu().numpy()
+    vector = np.asarray(proprioception, dtype=np.float32)
+    if vector.ndim != 1 or not vector.size or not np.isfinite(vector).all():
+        raise ValueError(f"expected one finite state vector, got {vector.shape}")
+    return vector
 
 
 class DummyPolicy(PolicyAdapter):
-    """零动作 / 随机噪声策略，用于链路冒烟与接口联调。"""
+    """Hold measured joint targets with optional noise in action-config units."""
 
     name = "dummy"
 
-    def __init__(self, chunk_size: int = 1, noise: float = 0.0, seed: int = 0) -> None:
-        self.chunk_size = chunk_size
-        self.noise = noise
+    def __init__(self, *, action_dim: int, chunk_size=1, noise=0.0, seed=0):
+        if action_dim < 1 or chunk_size < 1 or noise < 0:
+            raise ValueError("action_dim/chunk_size must be positive and noise nonnegative")
+        self.action_dim, self.chunk_size, self.noise = action_dim, chunk_size, noise
         self._rng = np.random.default_rng(seed)
 
-    def predict(
-        self,
-        images: Mapping[str, Any],
-        proprioception: Mapping[str, Any] | Sequence[float] | np.ndarray,
-        instruction: str = "",
-        **kwargs: Any,
-    ) -> ActionChunk:
-        if self.noise <= 0.0:
-            return ActionChunk.zeros(self.chunk_size)
-        actions = self._rng.normal(0.0, self.noise, size=(self.chunk_size, 7)).astype(np.float32)
-        actions[:, -1] = np.clip(actions[:, -1], -1.0, 1.0)
-        return ActionChunk(actions=actions)
+    def predict(self, images, proprioception, instruction="", **kwargs) -> np.ndarray:
+        state = _proprio_vector(proprioception)
+        if state.size != self.action_dim:
+            raise ValueError(f"expected {self.action_dim} joint state values, got {state.size}")
+        actions = np.repeat(state[None], self.chunk_size, axis=0)
+        if self.noise:
+            actions += self._rng.normal(0, self.noise, actions.shape).astype(np.float32)
+        return actions

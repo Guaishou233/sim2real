@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
+import re
 from typing import Any
 
 
@@ -33,6 +34,16 @@ class RobotAssetConfig:
     left_ee_body_name: str = ""
     right_ee_body_name: str = ""
     notes: str = ""
+    family: str = ""
+    body_prim_paths: dict[str, str] = field(default_factory=dict)
+    # 机型随资产携带的相机标定。任务只引用语义名，不写死具体连杆、位姿或内参。
+    camera_calibrations: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # 完整 CAD 碰撞体中相互穿插的内部配合件；只过滤列出的两片碰撞几何。
+    self_collision_filtered_pairs: list[tuple[str, str]] = field(default_factory=list)
+    # 当前资产是否通过 PhysX 快速物理复制的多环境跟随检查。
+    physx_replication_compatible: bool = True
+    # 左右臂座固定关节，相对资产默认 prim；用于调整双臂中心距。
+    arm_mount_joint_paths: dict[str, str] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -44,15 +55,21 @@ class RobotAssetConfig:
     def ee_body(self, side: str) -> str:
         return self.left_ee_body_name if side == "left" else self.right_ee_body_name
 
+    def ee_prim_path(self, side: str) -> str:
+        """末端连杆相对机器人 USD 默认 prim 的路径，支持嵌套连杆。"""
+        body = self.ee_body(side)
+        return self.body_prim_paths.get(body, body)
+
     def gripper_expr(self, side: str) -> list[str]:
         expr = self.left_gripper_expr if side == "left" else self.right_gripper_expr
         return list(expr)
 
     def gripper_command(self, side: str, state: str) -> dict[str, float]:
-        """该侧夹爪开/合指令。单臂没有 left_/right_ 前缀时，整表算左臂。"""
+        """按资产的该侧夹爪表达式筛选开/合指令，不要求关节名称带左右前缀。"""
         table = self.gripper_open if state == "open" else self.gripper_close
-        token = f"{side}_"
-        picked = {key: value for key, value in table.items() if token in key}
+        expressions = self.gripper_expr(side)
+        picked = {key: value for key, value in table.items()
+                  if any(key == expr or re.fullmatch(expr, key) for expr in expressions)}
         if picked:
             return picked
         if self.modality == "unimanual" and side == "left":
@@ -70,5 +87,5 @@ class RobotAssetConfig:
         return {key: self.ik_or_osc_params[key] for key in keys if key in self.ik_or_osc_params}
 
     def workspace_name(self) -> str:
-        """桌面布局用的机型短名：openarm / piper。"""
-        return "piper" if "piper" in self.brand else "openarm"
+        """配置中使用的机型短名；新资产可以显式指定 family。"""
+        return self.family or self.robot_asset_id.removesuffix("_uni").removesuffix("_bi")

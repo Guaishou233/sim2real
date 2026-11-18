@@ -2,7 +2,7 @@
 
 已安装 rlinf 时继承 IsaaclabBaseEnv；否则保留同名骨架，便于单测和注册检查。
 观测对齐当前 RLinf：main_images / wrist_images / states / task_descriptions。
-动作保持 7 维末端增量，在 step 里按任务展开。
+动作直接交给环境的 JointActionAdapter，维度与单位来自关节动作配置。
 """
 
 from __future__ import annotations
@@ -16,12 +16,6 @@ from simulation_rl_infra.physics_select import (
     physics_choice_from_cfg,
     resolve_physics_selection,
 )
-from simulation_rl_infra.rlinf.action_interface import (
-    control_spec,
-    expand_policy_action,
-    install_chunk_interface,
-)
-from simulation_rl_infra.rlinf.utils import quat_xyzw_to_axis_angle
 
 try:
     from rlinf.envs.sim.isaaclab.isaaclab_env import IsaaclabBaseEnv  # type: ignore
@@ -48,7 +42,7 @@ except ImportError:
 
 
 class SimRLInfraIsaaclabTaskEnv(IsaaclabBaseEnv):
-    """业务任务通用适配：front/wrist 图像、7 维本体状态、任务文本。"""
+    """业务任务适配：图像、可变维度本体状态、任务文本及关节动作。"""
 
     front_cam_key: str = "front_camera"
     wrist_cam_key: str = "wrist_camera"
@@ -56,28 +50,52 @@ class SimRLInfraIsaaclabTaskEnv(IsaaclabBaseEnv):
     camera_width: int = 128
 
     def _make_env_function(self) -> Callable:
-        self._control = control_spec(self.isaaclab_env_id)
         env_id = self.isaaclab_env_id
         num_envs = self.cfg.init_params.num_envs
         height, width = _camera_size(self.cfg, self.camera_height, self.camera_width)
-        spec = self._control
         seed = getattr(self, "seed", 0)
         self.enable_cameras = _flag(self.cfg, "enable_cameras", True)
         enable_cameras = self.enable_cameras
+        show_viewport = _flag(self.cfg, "show_viewport", False)
         physics_backend, physics_parser = physics_choice_from_cfg(self.cfg)
         resolve_physics_selection(physics_backend, physics_parser)
+        from omegaconf import OmegaConf
+        task_options = {}
+        for key in ("action_adapter", "cameras", "reward_config", "control_hz", "robot_asset_id"):
+            value = self.cfg.init_params.get(key)
+            if value is not None:
+                task_options[key] = OmegaConf.to_container(value, resolve=True) if OmegaConf.is_config(value) else value
+        if task_options.get("cameras") and not enable_cameras:
+            raise ValueError("configured camera observations require enable_cameras=true")
+        if "reward_config" in task_options:
+            task_options["reward_config"]["max_episode_steps"] = int(self.cfg.max_episode_steps)
 
         def make_env_isaaclab():
             import argparse
             import os
 
-            os.environ.pop("DISPLAY", None)
+            if show_viewport:
+                if os.environ.get("HEADLESS") == "1":
+                    os.environ["HEADLESS"] = "0"
+                if not os.environ.get("DISPLAY"):
+                    print(
+                        "[simrl] 当前进程没有 DISPLAY，Kit 窗口不会出现。请在本机图形桌面的终端里启动。",
+                        flush=True,
+                    )
+                else:
+                    print("[simrl] 打开 Kit 视口。环境步进时画面会刷新，策略更新时会停住。", flush=True)
+            else:
+                os.environ.pop("DISPLAY", None)
+            from simulation_rl_infra.rlinf.isaac_process import ensure_isaaclab_core
+            ensure_isaaclab_core()
             from isaaclab.app import add_launcher_args, launch_simulation
 
             parser = argparse.ArgumentParser()
             add_launcher_args(parser)
             launch_args = parser.parse_args([])
             launch_args.enable_cameras = enable_cameras
+            if show_viewport:
+                launch_args.visualizer = ["kit"]
             # 上下文要活过这次返回，否则生成器被回收时会关掉 Kit。
             # Lab 3 在进入 launch_simulation 之后才有 omni.kit。
             launch = launch_simulation(None, launch_args)
@@ -85,6 +103,10 @@ class SimRLInfraIsaaclabTaskEnv(IsaaclabBaseEnv):
             self._launch = launch
             import omni.kit.app
 
+            if show_viewport and physics_backend == "physx":
+                from simulation_rl_infra.rlinf.isaac_process import enable_physx_debug_ui
+
+                enable_physx_debug_ui()
             sim_app = omni.kit.app.get_app()
             import simulation_rl_infra
 
@@ -92,29 +114,90 @@ class SimRLInfraIsaaclabTaskEnv(IsaaclabBaseEnv):
             from simulation_rl_infra.envs import load_rl_cfg, make_rl_env
 
             isaac_env_cfg = load_rl_cfg(env_id)
-            isaac_env_cfg.scene.num_envs = num_envs
+            for key, value in task_options.items():
+                setattr(isaac_env_cfg, key, value)
+            if hasattr(isaac_env_cfg, "scene"):
+                isaac_env_cfg.scene.num_envs = num_envs
+            if hasattr(isaac_env_cfg, "num_envs"):
+                isaac_env_cfg.num_envs = num_envs
             if hasattr(isaac_env_cfg, "seed"):
                 isaac_env_cfg.seed = seed
-            kind = apply_physics_selection(isaac_env_cfg, physics_backend, physics_parser)
-            physics_cfg = isaac_env_cfg.sim.physics
-            solver_cfg = getattr(physics_cfg, "solver_cfg", None)
-            solver = getattr(solver_cfg, "solver_type", "") if solver_cfg is not None else ""
-            print(
-                f"[simrl] physics backend={physics_backend} parser={physics_parser} "
-                f"selection={kind} cfg={type(physics_cfg).__name__} solver={solver or kind}"
-            )
-            install_chunk_interface(isaac_env_cfg, spec, height, width, enable_cameras=enable_cameras)
+            if hasattr(isaac_env_cfg, "sim"):
+                if isaac_env_cfg.sim is None:
+                    from simulation_rl_infra.envs.scene import (
+                        build_simulation_cfg,
+                        read_scene,
+                        resolve_task_scene,
+                    )
+                    from simulation_rl_infra.envs.usd_task_env import robot_key
+
+                    spec = resolve_task_scene(
+                        str(isaac_env_cfg.task_name), robot_key(str(isaac_env_cfg.robot_asset_id))
+                    )
+                    device = getattr(isaac_env_cfg, "device", None) or "cuda:0"
+                    isaac_env_cfg.sim = build_simulation_cfg(read_scene(spec.usd_path).physics, device=device)
+                kind = apply_physics_selection(isaac_env_cfg, physics_backend, physics_parser)
+                physics_cfg = isaac_env_cfg.sim.physics
+                solver_cfg = getattr(physics_cfg, "solver_cfg", None)
+                solver = getattr(solver_cfg, "solver_type", "") if solver_cfg is not None else ""
+                print(
+                    f"[simrl] physics backend={physics_backend} parser={physics_parser} "
+                    f"selection={kind} cfg={type(physics_cfg).__name__} solver={solver or kind}"
+                )
+            else:
+                print(
+                    f"[simrl] physics backend={physics_backend} parser={physics_parser} "
+                    "场景物理使用任务 USD 里的 PhysicsScene"
+                )
             env = make_rl_env(env_id, isaac_env_cfg, render_mode="rgb_array")
             return env, sim_app
 
         return make_env_isaaclab
 
     def step(self, actions=None, auto_reset=True):
-        spec = getattr(self, "_control", None)
-        if spec is None:
-            spec = control_spec(self.isaaclab_env_id)
-            self._control = spec
-        return super().step(expand_policy_action(actions, spec), auto_reset=auto_reset)
+        # Isaac Lab may return termination tensors on CPU, while RLinf keeps
+        # elapsed_steps and metrics on the simulator device.  Keep this
+        # adapter's step implementation here so the fix remains in the
+        # project checkout instead of depending on an ignored third_party
+        # patch.
+        obs, step_reward, terminations, truncations, infos = self.env.step(actions)
+        device = self.device
+        step_reward = step_reward.to(device)
+        terminations = terminations.to(device)
+        truncations = truncations.to(device)
+        obs = self._wrap_obs(obs)
+
+        self._elapsed_steps += 1
+        truncations = (self.elapsed_steps >= self.cfg.max_episode_steps) | truncations
+        dones = terminations | truncations
+
+        infos = self._record_metrics(step_reward, terminations, infos)
+        if self.ignore_terminations:
+            infos["episode"]["success_at_end"] = torch.as_tensor(infos.get("success", terminations), device=device)
+            terminations[:] = False
+
+        if dones.any() and auto_reset and self.auto_reset:
+            obs, infos = self._handle_auto_reset(dones, obs, infos)
+
+        return obs, step_reward, terminations, truncations, infos
+
+    def _record_metrics(self, step_reward, terminations, infos):
+        if "success" not in infos:
+            return super()._record_metrics(step_reward, terminations, infos)
+        success = torch.as_tensor(infos["success"], device=self.device, dtype=torch.bool)
+        failure = torch.as_tensor(infos["fallen"], device=self.device, dtype=torch.bool)
+        self.returns += step_reward
+        self.success_once |= success
+        self.fail_once |= failure
+        infos["episode"] = {
+            "success_once": self.success_once.clone(),
+            "success_at_end": self.success_once.clone(),
+            "return": self.returns.clone(),
+            "episode_len": self.elapsed_steps.clone(),
+            "reward": self.returns / self.elapsed_steps.clamp_min(1),
+            "failure_at_end": self.fail_once.clone(),
+        }
+        return infos
 
     def _wrap_obs(self, obs: dict[str, Any]) -> dict[str, Any]:
         policy = obs["policy"] if isinstance(obs, dict) and isinstance(obs.get("policy"), dict) else obs
@@ -142,21 +225,9 @@ class SimRLInfraIsaaclabTaskEnv(IsaaclabBaseEnv):
         return torch.zeros(self.num_envs, self.camera_height, self.camera_width, 3)
 
     def _build_states(self, policy: dict) -> torch.Tensor:
-        if "eef_pos" in policy and "gripper_pos" in policy and "eef_quat" in policy:
-            pos = policy["eef_pos"]
-            quat = policy["eef_quat"]
-            grip = policy["gripper_pos"]
-            if grip.ndim == 1:
-                grip = grip.unsqueeze(-1)
-            elif grip.shape[-1] != 1:
-                grip = grip.mean(dim=-1, keepdim=True)
-            return torch.cat([pos, quat_xyzw_to_axis_angle(quat), grip], dim=-1)
-        if "joint_pos" in policy:
-            return policy["joint_pos"]
-        parts = [policy[key] for key in ("object_position", "target_object_position", "actions") if key in policy]
-        if parts:
-            return torch.cat(parts, dim=-1)
-        return torch.zeros(self.num_envs, 7)
+        if "joint_state" not in policy:
+            raise ValueError("policy observation must contain measured joint_state")
+        return policy["joint_state"]
 
 
 def _flag(cfg, key: str, default: bool) -> bool:

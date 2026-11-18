@@ -20,7 +20,7 @@ simulation_rl_infra/          # 仓库根
 
 1. **Isaac Sim + Isaac Lab**（含 `isaaclab` / `isaaclab_tasks` / `isaaclab_assets` / `isaaclab_rl`）
 2. **Nucleus 资产**：OpenArm、Factory M16、YCB、KLT（见 `ASSET_MANIFEST.md`）
-3. **RLinf / RSL-RL**（Online RL；`./scripts/setup_lab3.sh` 会一并装上）
+3. **RLinf**（Online RL；`./scripts/setup_lab3.sh` 会一并装上）
 
 本仓库自带 Piper 网格、脚本演示策略、任务配置、评测与视频产物；**不**内嵌完整 Isaac Sim。
 

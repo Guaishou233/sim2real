@@ -127,6 +127,7 @@ def bimanual_config() -> RobotAssetConfig:
         left_ee_body_name="left_link6",
         right_ee_body_name="right_link6",
         notes="双 Piper：左右臂各一，用于搬箱任务。",
+        arm_mount_joint_paths={side: f"joints/world_to_{side}_base" for side in ("left", "right")},
     )
 
 

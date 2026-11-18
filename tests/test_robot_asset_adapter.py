@@ -8,7 +8,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from simulation_rl_infra.rlinf.action_interface import control_spec
 from simulation_rl_infra.robots import get_robot_asset
 
 
@@ -39,22 +38,6 @@ def test_bimanual_assets_drive_joints_gripper_and_ik() -> None:
     assert openarm.gripper_command("left", "open") == {"openarm_left_finger_joint.*": 0.044}
     assert openarm.ee_body("right") == "openarm_right_hand"
     assert openarm.workspace_name() == "openarm"
-
-
-def test_control_spec_reads_the_asset() -> None:
-    piper = get_robot_asset("piper_bi")
-    spec = control_spec("SimRL-Infra-PickPlace-Piper-v0")
-    assert spec.active_side == piper.active_side
-    assert spec.left.joints == tuple(piper.arm_joints("left"))
-    assert spec.left.ee == piper.ee_body("left")
-    assert spec.left.open_expr == tuple(piper.gripper_command("left", "open").items())
-    assert spec.wrist_body == "left_link6"
-
-    openarm = get_robot_asset("openarm_bi")
-    box = control_spec("SimRL-Infra-BimanualBox-OpenArm-v0")
-    assert box.bimanual is True
-    assert box.right.joints == tuple(openarm.arm_joints("right"))
-    assert box.right.grip_patterns == tuple(openarm.gripper_expr("right"))
 
 
 def test_unimanual_gripper_has_no_side_prefix() -> None:

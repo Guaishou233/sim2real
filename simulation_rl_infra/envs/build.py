@@ -1,66 +1,100 @@
 """三条环境构建线路。
 
-- ``load_rl_cfg`` / ``make_rl_env``：Gym 注册的 ``ManagerBasedRLEnv``，含奖励和终止。
-- ``build_scripted_cfg`` / ``make_scripted_env``：``ManagerBasedScriptedEnv``，按配置安装场景。
-- ``build_teleop_cfg`` / ``make_teleop_env``：直接打开场景 USD，不再按配置重搭场景。
+- ``load_rl_cfg`` / ``make_rl_env``：翻箱环境，含奖励。
+- ``build_scripted_cfg`` / ``make_scripted_env``：同一份配置，策略脚本线路。
+- ``build_teleop_cfg`` / ``make_teleop_env``：同一份配置，遥操线路。
 
-已写好的场景 USD 由 ``resolve_scenes`` 读取，并按 Isaac Sim 里点 Play 的方式播放。
-脚本演示复用场景安装和策略观测，不实例化 RL 配置。
+三条线路都从 ``rlinf/configs/env/<task>_<robot>.yaml`` 读取场景 USD、物理和机器人，
+再走 Isaac Lab 标准链路（``SimulationContext`` + ``InteractiveScene``）。场景物理由
+``physics_cfg`` 按 USD 对齐；机器人由 Asset Adapter 挂到 ``InteractiveScene``。
+不要把一条线路的配置交给另一条，也不要在配置里另摆物体。
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-from simulation_rl_infra.envs.interaction_cfg import ScriptedTabletopEnvCfg
-from simulation_rl_infra.envs.resolve_scenes import resolve_scene_usd
+from simulation_rl_infra.envs.scene import resolve_task_scene
+from simulation_rl_infra.envs.scene.cameras import load_robot_camera_profile
+from simulation_rl_infra.envs.usd_task_env import UsdTaskCfg
 from simulation_rl_infra.envs.usd_teleop_env import UsdTeleopCfg
-from simulation_rl_infra.tasks.rl_setup import apply_task_observations
-from simulation_rl_infra.tasks.scene_install import install_task_scene
+
+_INSTRUCTION = "Flip the parcels on the conveyor."
 
 
 def load_rl_cfg(env_id: str, *, device: str | None = None, num_envs: int | None = None):
-    """从 Gym 注册表取出 RL 环境配置。调用前需先 ``register_tasks``。"""
-    if device is not None or num_envs is not None:
-        from isaaclab_tasks.utils import parse_env_cfg
+    """从 Gym 注册表取出 RL 环境配置。调用前需先 ``register_tasks``。
 
-        return parse_env_cfg(env_id, device=device, num_envs=num_envs)
+    场景 USD 只有一份，多环境是它的克隆；``num_envs`` / ``device`` 显式覆盖时
+    以参数为准。
+    """
     from isaaclab_tasks.utils import load_cfg_from_registry
 
-    return load_cfg_from_registry(env_id, "env_cfg_entry_point")
-
-
-def make_rl_env(env_id: str, cfg: Any, **kwargs):
-    """用 RL 配置构造已注册的 Gym 环境，并返回去掉包装后的环境。"""
-    line = getattr(cfg, "line", "")
-    if line in {"teleop", "scripted"}:
-        raise TypeError(f"{env_id} 属于 RL 线路，不能使用 {line} 配置 {type(cfg).__name__}")
-    import gymnasium as gym
-
-    return gym.make(env_id, cfg=cfg, **kwargs).unwrapped
-
-
-def build_scripted_cfg(task: str, robot: str) -> ScriptedTabletopEnvCfg:
-    """脚本演示：单环境、固定控制频率、与训练相同的 policy 观测，没有奖励和终止。"""
-    cfg = ScriptedTabletopEnvCfg()
-    _install_interaction(cfg, task, robot)
+    cfg = load_cfg_from_registry(env_id, "env_cfg_entry_point")
+    if num_envs is not None:
+        count = max(1, int(num_envs))
+        cfg.num_envs = count
+        scene = getattr(cfg, "scene", None)
+        if scene is not None and hasattr(scene, "num_envs"):
+            scene.num_envs = count
+    if device is not None:
+        cfg.device = device
     return cfg
 
 
-def make_scripted_env(cfg: ScriptedTabletopEnvCfg, *, seed: int | None = None, render_mode: str | None = None):
+def make_rl_env(env_id: str, cfg: Any, **kwargs):
+    """用 RL 配置构造翻箱环境。"""
+    del env_id
+    line = getattr(cfg, "line", "")
+    if line in {"teleop", "scripted"}:
+        raise TypeError(f"RL 线路不能使用 {line} 配置 {type(cfg).__name__}")
+    from simulation_rl_infra.envs.usd_task_env import UsdTaskEnv
+
+    return UsdTaskEnv(cfg, **kwargs)
+
+
+def build_scripted_cfg(task: str, robot: str | None = None) -> UsdTaskCfg:
+    """策略脚本：读取任务配置里的场景 USD 和机器人。没有并行环境和桌面重搭。"""
+    spec = resolve_task_scene(task, robot)
+    return UsdTaskCfg(
+        usd_path=spec.usd_path,
+        robot_prim_path=spec.robot_prim_path,
+        task_name=task,
+        robot_asset_id=(spec.robot_spawn.asset_id if spec.robot_spawn else ""),
+        line="scripted",
+        robot=spec.robot,
+        robot_spawn=spec.robot_spawn,
+        robot_spawns=spec.robot_spawns,
+        cameras=load_robot_camera_profile(spec.robot_spawns),
+        num_envs=1,
+        default_instruction=spec.instruction or _INSTRUCTION,
+    )
+
+
+def make_scripted_env(cfg: UsdTaskCfg, *, seed: int | None = None, render_mode: str | None = None):
     _require_line(cfg, "scripted")
     if seed is not None:
         cfg.seed = int(seed)
-    from simulation_rl_infra.envs.scripted_env import ManagerBasedScriptedEnv
+    from simulation_rl_infra.envs.usd_task_env import UsdTaskEnv
 
-    return ManagerBasedScriptedEnv(cfg, render_mode=render_mode)
+    return UsdTaskEnv(cfg, render_mode=render_mode, seed=seed)
 
 
-def build_teleop_cfg(task: str, robot: str, usd_path: str | None = None) -> UsdTeleopCfg:
-    """遥操：打开场景 USD。``task`` / ``robot`` 不参与搭场景。"""
-    del task, robot
-    path = resolve_scene_usd(usd_path)
-    return UsdTeleopCfg(usd_path=str(path))
+def build_teleop_cfg(task: str, robot: str | None = None, usd_path: str | None = None) -> UsdTeleopCfg:
+    """遥操：读取与 RL / 脚本相同的任务配置。"""
+    spec = resolve_task_scene(task, robot, usd_path)
+    return UsdTeleopCfg(
+        usd_path=spec.usd_path,
+        robot_prim_path=spec.robot_prim_path,
+        robot=spec.robot,
+        robot_spawn=spec.robot_spawn,
+        robot_spawns=spec.robot_spawns,
+        cameras=load_robot_camera_profile(spec.robot_spawns),
+        num_envs=1,
+        task_name=task,
+        robot_asset_id=(spec.robot_spawn.asset_id if spec.robot_spawn else ""),
+        default_instruction=spec.instruction or _INSTRUCTION,
+    )
 
 
 def make_teleop_env(cfg: UsdTeleopCfg, *, seed: int | None = None):
@@ -72,16 +106,6 @@ def make_teleop_env(cfg: UsdTeleopCfg, *, seed: int | None = None):
     from simulation_rl_infra.envs.usd_teleop_env import UsdTeleopEnv
 
     return UsdTeleopEnv(cfg, seed=seed)
-
-
-def _install_interaction(cfg, task: str, robot: str) -> None:
-    install_task_scene(cfg, task, robot)
-    cfg.scene.num_envs = 1
-    apply_task_observations(cfg, task=task, robot=robot)
-    if cfg.task_name != task or not str(cfg.robot_asset_id).startswith(robot):
-        raise RuntimeError(
-            f"场景安装后的任务标识是 {cfg.task_name}/{cfg.robot_asset_id}，请求的是 {task}/{robot}"
-        )
 
 
 def _require_line(cfg, line: str) -> None:

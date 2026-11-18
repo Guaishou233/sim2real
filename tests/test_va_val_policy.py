@@ -1,4 +1,4 @@
-"""VA / VAL 策略与 7 维动作展开。"""
+"""VA / VAL joint-target policies and variable observation dimensions."""
 
 from __future__ import annotations
 
@@ -10,7 +10,6 @@ import torch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from simulation_rl_infra.rlinf.action_interface import control_spec, expand_policy_action
 from simulation_rl_infra.rlinf.models.policy import ChunkVisionPolicy, build_policy, load_policy
 from simulation_rl_infra.rlinf.tasks.base import SimRLInfraIsaaclabTaskEnv
 
@@ -20,25 +19,6 @@ def test_xyzw_identity_is_zero_axis_angle() -> None:
 
     axis_angle = quat_xyzw_to_axis_angle(torch.tensor([[0.0, 0.0, 0.0, 1.0]]))
     assert torch.allclose(axis_angle, torch.zeros(1, 3), atol=1e-5)
-
-
-def test_control_spec_and_expand() -> None:
-    pick = control_spec("SimRL-Infra-PickPlace-OpenArm-v0")
-    assert pick.active_side == "right"
-    assert pick.bimanual is False
-    assert pick.env_action_dim == 7
-    action = torch.tensor([[0.1, 0.2, 0.0, 0.0, 0.3, 0.0, -1.0]])
-    assert expand_policy_action(action, pick).shape == (1, 7)
-
-    box = control_spec("SimRL-Infra-BimanualBox-OpenArm-v0")
-    expanded = expand_policy_action(action, box)
-    assert expanded.shape == (1, 14)
-    assert torch.allclose(expanded[0, 1], torch.tensor(-0.2))
-    assert torch.allclose(expanded[0, 6:12], action[0, :6])
-
-    piper = control_spec("SimRL-Infra-PickPlace-Piper-v0")
-    assert piper.active_side == "left"
-    assert piper.wrist_body == "left_link6"
 
 
 def test_wrap_obs_matches_rlinf_keys() -> None:
@@ -53,7 +33,7 @@ def test_wrap_obs_matches_rlinf_keys() -> None:
         "policy": {
             "front_camera": torch.zeros(2, 4, 5, 3),
             "wrist_camera": torch.ones(2, 4, 5, 3),
-            "eef_pos": torch.tensor([[0.1, 0.2, 0.3], [0.0, 0.0, 0.0]]),
+            "joint_state": torch.tensor([[0.1, 0.2, 0.3, 0., 0., 0., 0.], [0.] * 7]),
             "eef_quat": torch.tensor([[0.0, 0.0, 0.0, 1.0], [0.0, 0.0, 0.0, 1.0]]),
             "gripper_pos": torch.zeros(2, 2),
         }
@@ -80,6 +60,7 @@ def test_scratch_va_builds_and_missing_file_fails() -> None:
     model = build_policy(
         {
             "model_type": "va",
+            "action_dim": 7,
             "model_path": "",
             "image_size": 16,
             "hidden_dim": 32,
@@ -88,7 +69,7 @@ def test_scratch_va_builds_and_missing_file_fails() -> None:
     )
     assert model.kind == "va"
     try:
-        build_policy({"model_type": "val", "model_path": "/tmp/simrl-missing-val.pt"})
+        build_policy({"model_type": "val", "action_dim": 7, "model_path": "/tmp/simrl-missing-val.pt"})
     except FileNotFoundError as exc:
         assert "checkpoint" in str(exc)
         return
@@ -154,7 +135,7 @@ def test_cameras_off_keeps_states_only() -> None:
     env.wrist_cam_key = "wrist_camera"
     obs = {
         "policy": {
-            "eef_pos": torch.zeros(1, 3),
+            "joint_state": torch.zeros(1, 7),
             "eef_quat": torch.tensor([[0.0, 0.0, 0.0, 1.0]]),
             "gripper_pos": torch.zeros(1, 1),
         }

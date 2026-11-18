@@ -18,7 +18,7 @@ import numpy as np
 @dataclass
 class TrajectoryStep:
     observation: dict[str, Any]
-    action: list[float]
+    action: list[float]  # joint targets in EpisodeRecord.action_config units/order
     reward: float
     done: bool
     success: bool = False
@@ -27,8 +27,7 @@ class TrajectoryStep:
     joint_pos: list[float] | None = None
     ee_pose_left: list[float] | None = None
     ee_pose_right: list[float] | None = None
-    gripper: list[float] | None = None  # [left, right] 开=+1 / 关=-1
-    action_chunk_7d: list[float] | None = None
+    gripper: list[float] | None = None  # per-arm openings in action_config.gripper_range
     camera_keys: list[str] | None = None
 
 
@@ -39,6 +38,7 @@ class EpisodeRecord:
     robot_asset_id: str
     instruction: str
     seed: int | None
+    action_config: dict[str, Any] = field(default_factory=dict)
     steps: list[TrajectoryStep] = field(default_factory=list)
     metrics: dict[str, Any] = field(default_factory=dict)
     created_at: float = field(default_factory=time.time)

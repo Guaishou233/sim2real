@@ -1,8 +1,8 @@
 """把启动配置里的物理后端和解析器落到 Isaac Lab 的 ``sim.physics``。
 
 RLinf 读 ``simulation_rl_infra/rlinf/configs/physics.yaml``，也可以在命令后追加 Hydra 覆盖。
-RSL-RL 读环境变量 ``SIMRL_PHYSICS_BACKEND`` / ``SIMRL_PHYSICS_PARSER``，
-``./scripts/train_rsl_rl.sh`` 也接受同样的 ``physics_backend=`` / ``physics_parser=``。
+``./scripts/train_rlinf.sh`` 接受 ``physics_backend=`` / ``physics_parser=``。
+没有命令行覆盖时，也可以读环境变量 ``SIMRL_PHYSICS_BACKEND`` / ``SIMRL_PHYSICS_PARSER``。
 创建环境前按组合换成对应配置：
 
 - ``physx`` + ``physx``：保留任务自己写好的 PhysX 配置

@@ -3,9 +3,9 @@ model_type: "mlp_policy"
 # 空路径表示随机初始化。MODEL_PATH 指向 .pt 时，启动脚本把它写到 runner.ckpt_path。
 model_path: ""
 
-# 末端位置 3 + 轴角 3 + 夹爪 1。动作是 7 维末端增量，双手任务由环境展开。
+# 观测为箱体7维特征；动作维度与关节目标语义由 joint_action 配置决定。
 obs_dim: 7
-action_dim: 7
+action_dim: ${joint_action.action_dim}
 num_action_chunks: 1
 
 precision: "32"

@@ -1,0 +1,12 @@
+# 只读取 PhysX 刚体结果。翻面阈值约143度，需连续稳定3个控制步。
+target_up_z: -0.8
+fallen_z: 0.45
+stable_steps: 3
+# 允许随传送带以0.25m/s平移；仍排除快速抛掷和旋转。
+max_linear_speed: 0.35
+max_angular_speed: 0.25
+progress_weight: 1.0
+box_bonus: 1.0
+success_bonus: 3.0
+fall_penalty: 3.0
+max_episode_steps: ${env.train.max_episode_steps}

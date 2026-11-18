@@ -72,6 +72,25 @@ def rigid_material(**kwargs):
     return PhysxRigidBodyMaterialCfg(**kwargs)
 
 
+def set_articulation_self_collisions(spawn, enabled: bool) -> None:
+    """统一任务自碰撞策略，保留资产原有的求解器参数和其余物理属性。"""
+    from isaaclab_newton.sim.schemas import NewtonArticulationCfg
+    from isaaclab_physx.sim.schemas import PhysxArticulationCfg
+
+    fragments = list(spawn.articulation_props or [])
+    # 多物理资产可能带 newton:selfCollisionEnabled=False，两个命名空间必须一致。
+    for cls, field in (
+        (PhysxArticulationCfg, "enabled_self_collisions"),
+        (NewtonArticulationCfg, "self_collision_enabled"),
+    ):
+        matches = [fragment for fragment in fragments if isinstance(fragment, cls)]
+        if not matches:
+            fragments.append(cls(**{field: enabled}))
+        for fragment in matches:
+            setattr(fragment, field, enabled)
+    spawn.articulation_props = fragments
+
+
 def set_disable_gravity(spawn, enabled: bool) -> None:
     from isaaclab_physx.sim.schemas import PhysxRigidBodyCfg
 

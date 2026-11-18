@@ -1,13 +1,14 @@
-# MLP 训练模板。只读 7 维本体状态，不读相机和语言。
+# MLP 训练模板。读 7 维箱体状态，输出配置维度的关节目标。
 # 网络用 RLinf 自带的 mlp_policy，本仓库不另写一份 MLP。
 # 价值头按动作步输出，所以 reward / logprob 用 action_level。
-#   ./scripts/train_rlinf.sh mlp pick_place piper
-#   MODEL_PATH=/path/to/mlp.pt ./scripts/train_rlinf.sh mlp pick_place piper
+#   ./scripts/train_rlinf.sh mlp box_flip piper
+#   MODEL_PATH=/path/to/mlp.pt ./scripts/train_rlinf.sh mlp box_flip piper
 defaults:
   - physics
-  - env/pick_place@env.train
-  - env/pick_place@env.eval
+  - env/box_flip_piper@env.train
+  - env/box_flip_piper@env.eval
   - model/mlp@actor.model
+  - action@joint_action: piper_dual_joint
   - hybrid_engines/fsdp@actor.fsdp_config
   - weight_syncer/patch_syncer@weight_syncer
   - override hydra/job_logging: stdout
@@ -69,6 +70,8 @@ algorithm:
 env:
   group_name: EnvGroup
   train:
+    init_params:
+      action_adapter: ${joint_action}
     physics_backend: ${physics_backend}
     physics_parser: ${physics_parser}
     rollout_epoch: 1
@@ -76,6 +79,7 @@ env:
     group_size: 1
     reward_coef: 1.0
     enable_cameras: false
+    show_viewport: false
     max_episode_steps: 8
     max_steps_per_rollout_epoch: 8
     auto_reset: true
@@ -83,6 +87,8 @@ env:
     use_fixed_reset_state_ids: false
     seed: 0
   eval:
+    init_params:
+      action_adapter: ${joint_action}
     physics_backend: ${physics_backend}
     physics_parser: ${physics_parser}
     rollout_epoch: 1
@@ -130,7 +136,7 @@ actor:
   model:
     model_type: mlp_policy
     obs_dim: 7
-    action_dim: 7
+    action_dim: ${joint_action.action_dim}
     num_action_chunks: 1
     precision: "32"
     add_value_head: true

@@ -3,8 +3,8 @@ model_type: "va"
 # 空路径表示随机初始化。填 .pt 文件时从该 checkpoint 继续训练。
 model_path: ""
 
-action_dim: 7
-state_dim: 7
+action_dim: ${joint_action.action_dim}
+state_dim: ${joint_action.action_dim}
 num_action_chunks: 1
 image_size: 64
 hidden_dim: 256

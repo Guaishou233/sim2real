@@ -1,16 +1,15 @@
-# VA 训练模板。主相机、腕相机和 7 维本体状态，不读语言。
-# 骨干在 defaults 的 model 包和 actor.model 里改，不要另建 train yaml。
-# value 是每步一个标量，所以 reward / logprob 用 chunk_level。
-#   ./scripts/train_rlinf.sh va pick_place piper
-#   MODEL_PATH=/path/to/va.pt ./scripts/train_rlinf.sh va pick_place piper
+# VA PPO: configured joint targets and measured joint observations.
 defaults:
   - physics
-  - env/pick_place@env.train
-  - env/pick_place@env.eval
+  - env/box_flip_piper@env.train
+  - env/box_flip_piper@env.eval
   - model/va@actor.model
+  - action@joint_action: piper_dual_joint
+  - cameras@camera_observations: speed_three_rgb
   - hybrid_engines/fsdp@actor.fsdp_config
   - weight_syncer/patch_syncer@weight_syncer
   - override hydra/job_logging: stdout
+  -  _self_
 
 hydra:
   run:
@@ -32,7 +31,7 @@ runner:
     project_name: sim_rl_infra
     experiment_name: simrl_ppo_va
     logger_backends: ["tensorboard"]
-  max_epochs: 2
+  max_epochs: 100
   max_steps: -1
   only_eval: false
   val_check_interval: -1
@@ -68,6 +67,9 @@ algorithm:
 env:
   group_name: EnvGroup
   train:
+    init_params:
+      action_adapter: ${joint_action}
+      cameras: ${camera_observations}
     physics_backend: ${physics_backend}
     physics_parser: ${physics_parser}
     rollout_epoch: 1
@@ -75,17 +77,17 @@ env:
     group_size: 1
     reward_coef: 1.0
     enable_cameras: true
+    show_viewport: false
     max_episode_steps: 8
     max_steps_per_rollout_epoch: 8
     auto_reset: true
     ignore_terminations: false
     use_fixed_reset_state_ids: false
     seed: 0
-    init_params:
-      front_camera:
-        height: 64
-        width: 64
   eval:
+    init_params:
+      action_adapter: ${joint_action}
+      cameras: ${camera_observations}
     physics_backend: ${physics_backend}
     physics_parser: ${physics_parser}
     rollout_epoch: 1
@@ -99,10 +101,6 @@ env:
     ignore_terminations: true
     use_fixed_reset_state_ids: false
     seed: 1
-    init_params:
-      front_camera:
-        height: 64
-        width: 64
     video_cfg:
       save_video: false
       info_on_video: false
@@ -115,7 +113,17 @@ rollout:
   pipeline_stage_num: 1
   enable_torch_compile: false
   enable_cuda_graph: false
+  # 训练用 actor.model 建网络。纯测评只读这一节，所以结构从 actor 引用过来。
   model:
+    model_type: ${actor.model.model_type}
+    state_dim: ${actor.model.state_dim}
+    image_size: ${actor.model.image_size}
+    hidden_dim: ${actor.model.hidden_dim}
+    action_dim: ${actor.model.action_dim}
+    num_action_chunks: ${actor.model.num_action_chunks}
+    add_value_head: ${actor.model.add_value_head}
+    add_q_head: ${actor.model.add_q_head}
+    is_lora: ${actor.model.is_lora}
     model_path: ${actor.model.model_path}
     precision: ${actor.model.precision}
 
@@ -128,13 +136,14 @@ actor:
   enable_offload: false
   model:
     model_type: va
-    action_dim: 7
-    state_dim: 7
-    num_action_chunks: 1
+    state_dim: ${joint_action.action_dim}
     image_size: 64
     hidden_dim: 256
+    action_dim: ${joint_action.action_dim}
+    num_action_chunks: 1
     precision: "32"
     add_value_head: true
+    add_q_head: false
     is_lora: false
   optim:
     lr: 3.0e-4

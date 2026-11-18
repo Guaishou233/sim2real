@@ -1,11 +1,3 @@
-from .bimanual_box import SimRLInfraBimanualBoxEnv
-from .nut_thread import SimRLInfraNutThreadEnv
-from .pick_place import SimRLInfraPickPlaceEnv
-from .soft_lift import SimRLInfraSoftLiftEnv
+from .box_flip import SimRLInfraBoxFlipEnv
 
-__all__ = [
-    "SimRLInfraBimanualBoxEnv",
-    "SimRLInfraNutThreadEnv",
-    "SimRLInfraPickPlaceEnv",
-    "SimRLInfraSoftLiftEnv",
-]
+__all__ = ["SimRLInfraBoxFlipEnv"]

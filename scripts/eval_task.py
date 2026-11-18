@@ -78,7 +78,7 @@ def main() -> int:
     else:
         raise ValueError(args.mode)
 
-    summary["metric_keys"] = TASK_METRIC_KEYS.get(args.task, TASK_METRIC_KEYS["pick_place"])
+    summary["metric_keys"] = TASK_METRIC_KEYS[args.task]
     path = write_eval_report(summary, args.out)
     print(f"eval report -> {path}")
     print(summary)

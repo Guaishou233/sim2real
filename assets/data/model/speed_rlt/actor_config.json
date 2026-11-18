@@ -1,0 +1,9 @@
+{
+  "z_dim": 256,
+  "chunk": 30,
+  "knots": 3,
+  "max_off": 3.0,
+  "max_change": 1.0,
+  "hidden": 256,
+  "n_critics": 10
+}

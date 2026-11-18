@@ -1,15 +1,15 @@
-# VAL / VLA 训练模板。带任务指令的 PPO 只改这一份，不要再复制 train yaml。
-# 模型参数在 model/val.yaml：本地 GR00T N1.5，冻结视觉和语言，只训练 action head。
-# 单卡 4090：1 个环境、16 步（等于动作块长度，batch=1）、1 个 epoch。
-#   ./scripts/train_rlinf.sh val pick_place openarm
+# VAL PPO: configured joint targets and measured joint observations.
 defaults:
   - physics
-  - env/pick_place@env.train
-  - env/pick_place@env.eval
+  - env/box_flip_piper@env.train
+  - env/box_flip_piper@env.eval
   - model/val@actor.model
+  - action@joint_action: piper_dual_joint
+  - cameras@camera_observations: speed_three_rgb
   - hybrid_engines/fsdp@actor.fsdp_config
   - weight_syncer/patch_syncer@weight_syncer
   - override hydra/job_logging: stdout
+  -  _self_
 
 hydra:
   run:
@@ -29,15 +29,15 @@ runner:
   logger:
     log_path: ${oc.env:SIMRL_ROOT}/outputs/rlinf
     project_name: sim_rl_infra
-    experiment_name: simrl_ppo_val_pick_place
+    experiment_name: simrl_ppo_val
     logger_backends: ["tensorboard"]
-  max_epochs: 1
+  max_epochs: 100
   max_steps: -1
   only_eval: false
   val_check_interval: -1
   save_interval: 1
-  seq_length: 4096
-  max_prompt_length: 30
+  seq_length: 1
+  max_prompt_length: 1
   resume_dir: null
   ckpt_path: null
 
@@ -67,39 +67,40 @@ algorithm:
 env:
   group_name: EnvGroup
   train:
+    init_params:
+      action_adapter: ${joint_action}
+      cameras: ${camera_observations}
     physics_backend: ${physics_backend}
     physics_parser: ${physics_parser}
     rollout_epoch: 1
     total_num_envs: 1
     group_size: 1
     reward_coef: 1.0
-    max_episode_steps: 16
-    max_steps_per_rollout_epoch: 16
-    auto_reset: false
+    enable_cameras: true
+    show_viewport: false
+    max_episode_steps: 8
+    max_steps_per_rollout_epoch: 8
+    auto_reset: true
     ignore_terminations: false
     use_fixed_reset_state_ids: false
     seed: 0
-    init_params:
-      front_camera:
-        height: 256
-        width: 256
   eval:
+    init_params:
+      action_adapter: ${joint_action}
+      cameras: ${camera_observations}
     physics_backend: ${physics_backend}
     physics_parser: ${physics_parser}
     rollout_epoch: 1
     total_num_envs: 1
     group_size: 1
     reward_coef: 1.0
-    max_episode_steps: 16
-    max_steps_per_rollout_epoch: 16
-    auto_reset: false
+    enable_cameras: true
+    max_episode_steps: 8
+    max_steps_per_rollout_epoch: 8
+    auto_reset: true
     ignore_terminations: true
     use_fixed_reset_state_ids: false
     seed: 1
-    init_params:
-      front_camera:
-        height: 256
-        width: 256
     video_cfg:
       save_video: false
       info_on_video: false
@@ -108,31 +109,45 @@ env:
 rollout:
   group_name: RolloutGroup
   backend: huggingface
-  enable_offload: true
+  enable_offload: false
   pipeline_stage_num: 1
+  enable_torch_compile: false
+  enable_cuda_graph: false
+  # 训练用 actor.model 建网络。纯测评只读这一节，所以结构从 actor 引用过来。
   model:
+    model_type: ${actor.model.model_type}
+    state_dim: ${actor.model.state_dim}
+    image_size: ${actor.model.image_size}
+    hidden_dim: ${actor.model.hidden_dim}
+    action_dim: ${actor.model.action_dim}
+    num_action_chunks: ${actor.model.num_action_chunks}
+    add_value_head: ${actor.model.add_value_head}
+    add_q_head: ${actor.model.add_q_head}
+    is_lora: ${actor.model.is_lora}
     model_path: ${actor.model.model_path}
     precision: ${actor.model.precision}
 
 actor:
   group_name: ActorGroup
   training_backend: fsdp
-  micro_batch_size: 1
-  global_batch_size: 1
+  micro_batch_size: 8
+  global_batch_size: 8
   seed: 0
-  enable_offload: true
+  enable_offload: false
   model:
-    model_type: gr00t
-    is_lora: false
+    model_type: val
+    state_dim: ${joint_action.action_dim}
+    image_size: 64
+    hidden_dim: 256
+    action_dim: ${joint_action.action_dim}
+    num_action_chunks: 1
+    precision: "32"
     add_value_head: true
-    embodiment_tag: isaaclab_franka
-    obs_converter_type: isaaclab_stack_cube
-    action_dim: 7
-    num_action_chunks: 16
-    denoising_steps: 4
+    add_q_head: false
+    is_lora: false
   optim:
-    lr: 1.0e-5
-    value_lr: 2.0e-5
+    lr: 3.0e-4
+    value_lr: 3.0e-4
     adam_beta1: 0.9
     adam_beta2: 0.95
     adam_eps: 1.0e-8
@@ -142,7 +157,7 @@ actor:
   fsdp_config:
     strategy: fsdp
     sharding_strategy: no_shard
-    gradient_checkpointing: true
+    gradient_checkpointing: false
     use_orig_params: false
     mixed_precision:
       param_dtype: ${actor.model.precision}

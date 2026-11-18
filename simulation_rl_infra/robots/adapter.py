@@ -18,6 +18,7 @@ def _ensure_defaults() -> None:
         return
     from . import openarm as openarm_spec
     from . import piper as piper_spec
+    from . import lemo as lemo_spec
 
     _REGISTRY.update(
         {
@@ -25,6 +26,7 @@ def _ensure_defaults() -> None:
             "openarm_bi": openarm_spec.bimanual_config,
             "piper_uni": piper_spec.unimanual_config,
             "piper_bi": piper_spec.bimanual_config,
+            "lemo_bi": lemo_spec.bimanual_config,
         }
     )
     _ARTICULATION.update(
@@ -33,6 +35,7 @@ def _ensure_defaults() -> None:
             "openarm_bi": openarm_spec.bimanual_articulation_cfg,
             "piper_uni": piper_spec.unimanual_articulation_cfg,
             "piper_bi": piper_spec.bimanual_articulation_cfg,
+            "lemo_bi": lemo_spec.bimanual_articulation_cfg,
         }
     )
 
@@ -44,11 +47,21 @@ def list_robot_assets() -> list[str]:
 
 def get_robot_asset(robot_asset_id: str) -> RobotAssetConfig:
     _ensure_defaults()
+    robot_asset_id = resolve_robot_asset_id(robot_asset_id)
     if robot_asset_id not in _REGISTRY:
         raise KeyError(
             f"Unknown robot_asset_id={robot_asset_id!r}. Available: {list_robot_assets()}"
         )
     return _REGISTRY[robot_asset_id]()
+
+
+def resolve_robot_asset_id(name: str) -> str:
+    """接受已注册 asset_id 或机型短名；短名优先选择双臂资产。"""
+    _ensure_defaults()
+    for candidate in (name, f"{name}_bi", f"{name}_uni"):
+        if candidate in _REGISTRY:
+            return candidate
+    raise KeyError(f"Unknown robot asset {name!r}. Available: {list_robot_assets()}")
 
 
 def register_robot_asset(
@@ -65,6 +78,7 @@ def register_robot_asset(
 def get_articulation_cfg(robot_asset_id: str, *, high_pd: bool = True):
     """该机型的 Isaac ArticulationCfg。high_pd 是任务空间 / 关节伺服用的硬 PD。"""
     _ensure_defaults()
+    robot_asset_id = resolve_robot_asset_id(robot_asset_id)
     if robot_asset_id not in _ARTICULATION:
         raise KeyError(
             f"No articulation cfg for robot_asset_id={robot_asset_id!r}. Available: {list_robot_assets()}"
@@ -95,113 +109,7 @@ def spawn_robot(
     env_cfg.scene.robot = get_articulation_cfg(robot_asset_id, high_pd=high_pd).replace(prim_path=prim_path)
 
 
-def install_arm_control(
-    env_cfg,
-    robot_asset_id: str,
-    *,
-    mode: str = "joint",
-    stand_top_z: float | None = None,
-    workspace: bool = True,
-    bimanual: bool = True,
-) -> None:
-    """按资产规格安装手臂与夹爪。
-
-    mode="joint"：关节位置伺服，并铺桌面、绑定关节观测。训练 / 脚本演示走这条。
-    mode="ik"：差分 IK，只替换动作，不重铺场景。RLinf 的 7 维 Action Chunk 走这条。
-    bimanual=False 时 IK 只驱动 active_side，另一侧动作置空。
-    """
-    asset = get_robot_asset(robot_asset_id)
-    if mode == "ik":
-        _install_ik_actions(env_cfg, asset, bimanual=bimanual)
-        return
-    if mode != "joint":
-        raise ValueError(f"Unknown arm control mode {mode!r}")
-    if workspace:
-        from simulation_rl_infra.tasks.common.bimanual import apply_table_workspace
-
-        apply_table_workspace(env_cfg, robot=asset.workspace_name(), stand_top_z=stand_top_z)
-    _install_joint_actions(env_cfg, asset)
-    from simulation_rl_infra.tasks.common.bimanual import bind_arm_observations, bind_ee_commands
-
-    bind_arm_observations(env_cfg, asset.arm_joints("left"), asset.arm_joints("right"))
-    bind_ee_commands(env_cfg, asset.left_ee_body_name, asset.right_ee_body_name)
 
 
-def _install_joint_actions(env_cfg, asset: RobotAssetConfig) -> None:
-    from simulation_rl_infra.tasks import mdp as l_mdp
-
-    scale = asset.joint_action_scale()
-    actions = env_cfg.actions
-    for side in ("left", "right"):
-        joints = asset.arm_joints(side)
-        grip = asset.gripper_expr(side)
-        setattr(
-            actions,
-            f"{side}_arm_action",
-            l_mdp.JointPositionActionCfg(
-                asset_name="robot",
-                joint_names=joints,
-                scale=scale,
-                use_default_offset=True,
-            )
-            if joints
-            else None,
-        )
-        setattr(
-            actions,
-            f"{side}_gripper_action",
-            l_mdp.BinaryJointPositionActionCfg(
-                asset_name="robot",
-                joint_names=grip,
-                open_command_expr=asset.gripper_command(side, "open"),
-                close_command_expr=asset.gripper_command(side, "close"),
-            )
-            if grip
-            else None,
-        )
-
-
-def _install_ik_actions(env_cfg, asset: RobotAssetConfig, *, bimanual: bool) -> None:
-    from isaaclab.controllers.differential_ik_cfg import DifferentialIKControllerCfg
-    from isaaclab.envs.mdp.actions.actions_cfg import (
-        BinaryJointPositionActionCfg,
-        DifferentialInverseKinematicsActionCfg,
-    )
-
-    scale = asset.ik_action_scale()
-    controller_kwargs = asset.ik_controller_kwargs()
-
-    def arm(side: str):
-        return DifferentialInverseKinematicsActionCfg(
-            asset_name="robot",
-            joint_names=asset.arm_joints(side),
-            body_name=asset.ee_body(side),
-            controller=DifferentialIKControllerCfg(**controller_kwargs),
-            scale=scale,
-        )
-
-    def grip(side: str):
-        return BinaryJointPositionActionCfg(
-            asset_name="robot",
-            joint_names=asset.gripper_expr(side),
-            open_command_expr=asset.gripper_command(side, "open"),
-            close_command_expr=asset.gripper_command(side, "close"),
-        )
-
-    actions = env_cfg.actions
-    if bimanual:
-        for side in ("left", "right"):
-            setattr(actions, f"{side}_arm_action", arm(side))
-            setattr(actions, f"{side}_gripper_action", grip(side))
-        return
-    inactive = "left" if asset.active_side == "right" else "right"
-    active = asset.active_side
-    setattr(actions, f"{inactive}_arm_action", None)
-    setattr(actions, f"{inactive}_gripper_action", None)
-    setattr(actions, f"{active}_arm_action", arm(active))
-    setattr(actions, f"{active}_gripper_action", grip(active))
-
-
-# 一期默认主用机型：OpenArm（Isaac Lab 内置资产可直接跑通）
 DEFAULT_PRIMARY_ROBOT = "openarm_uni"
 DEFAULT_BIMANUAL_ROBOT = "openarm_bi"

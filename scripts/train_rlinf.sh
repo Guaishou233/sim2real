@@ -1,15 +1,13 @@
 #!/usr/bin/env bash
-# 用当前 RLinf 环境适配跑 PPO。
-# 训练配置三份：MLP（simrl_ppo_mlp.yaml）、VA（simrl_ppo_va.yaml）、VAL（simrl_ppo_val.yaml）。
-# MLP 用 RLinf 自带的 mlp_policy，只读 7 维本体状态。
-# VA / VAL 的骨干写在各自模板里。VAL 当前是 GR00T，要换模型就改那份 yaml。
+# 用当前 RLinf 环境适配跑传送带翻箱 PPO。
+# MLP 用 RLinf 自带的 mlp_policy，只读 7 维快递盒状态。场景是 ConveyorBelt.usd。
 #
-#   ./scripts/train_rlinf.sh mlp pick_place piper
-#   ./scripts/train_rlinf.sh va pick_place piper
-#   ./scripts/train_rlinf.sh val pick_place openarm
+#   ./scripts/train_rlinf.sh mlp box_flip piper
 #
 # 只检查配置和一条 PPO 反传，不启动 Isaac：
-#   ./scripts/train_rlinf.sh mlp pick_place piper --dry-run
+#   ./scripts/train_rlinf.sh mlp box_flip piper --dry-run
+# 在本机图形桌面打开 Kit 窗口：
+#   ./scripts/train_rlinf.sh mlp box_flip piper --viz
 #
 # NUM_ENVS、MAX_EPOCHS、MAX_STEPS、NUM_ACTION_CHUNKS、IMAGE_SIZE 可覆盖。
 # 未设置时沿用模板里的值。MAX_STEPS 必须能被动作块长度整除。
@@ -17,35 +15,31 @@
 set -euo pipefail
 
 SIMRL_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck disable=SC1091
+source "$SIMRL_ROOT/scripts/lab3_env.sh"
 
 usage() {
   cat <<EOF
 用法:
-  ./scripts/train_rlinf.sh <mlp|va|val> [task] [robot] [--dry-run] [Hydra 覆盖...]
+  ./scripts/train_rlinf.sh mlp|speed_rlt box_flip [机型或资产ID] [--dry-run] [--viz] [Hydra 覆盖...]
 
-task:  pick_place | bimanual_box | soft_lift | nut_thread
-robot: openarm | piper
-
-mlp  加载 MLP 模板 simrl_ppo_mlp.yaml。只读 7 维本体状态，不启相机。
-     网络是 RLinf 的 mlp_policy。MODEL_PATH 可选，指向 .pt 权重。
-va   加载 VA 模板 simrl_ppo_va.yaml。当前是主相机 + 腕相机 + 本体状态。
-val  加载 VAL 模板 simrl_ppo_val.yaml。vla 相同。骨干在 model/val.yaml，
-     默认用仓库里的 GR00T checkpoint。MODEL_PATH 可改成别的目录。
+只打开 assets/Sences/ConveyorBelt.usd，由任务配置 robot.asset_id 选择机械臂。
+机型可选 lemo / piper / openarm 或已注册资产 ID；省略时直接读取任务配置。
+场景 USD、物理、机器人写在同一份任务配置里，遥操和策略脚本也读它。
+mlp 加载 simrl_ppo_mlp.yaml，只读 7 维快递盒状态，不启相机。
+speed_rlt 加载 simrl_ppo_speed_rlt.yaml，本仓移植的原始 Speed-RLtoken Actor + PPO 适配。
+--viz 在本机图形桌面打开 Kit 窗口。画面在环境步进时刷新。
+PhysX 可视训练同时启用碰撞显示菜单及 Window > Physics > Debug 面板。
 
 物理后端和解析器写在 simulation_rl_infra/rlinf/configs/physics.yaml。
-也可以在命令后覆盖，train 和 eval 一起换：
+也可以在命令后覆盖：
   physics_backend=physx|newton
   physics_parser=physx|newton|mujoco_warp
-  physx+physx 用任务原有 PhysX。
-  newton+newton 用 Newton 自己的 USD 解析器（Kamino）。
-  newton+mujoco_warp 用 Newton 后端的 MuJoCo Warp。
 
 示例:
-  ./scripts/train_rlinf.sh mlp pick_place piper --dry-run
-  ./scripts/train_rlinf.sh mlp pick_place piper physics_backend=newton physics_parser=newton
-  ./scripts/train_rlinf.sh mlp pick_place piper
-  ./scripts/train_rlinf.sh va pick_place piper
-  ./scripts/train_rlinf.sh val pick_place openarm
+  ./scripts/train_rlinf.sh mlp box_flip piper --dry-run
+  ./scripts/train_rlinf.sh mlp box_flip piper
+  ./scripts/train_rlinf.sh mlp box_flip piper --viz
 EOF
 }
 
@@ -55,62 +49,78 @@ if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
 fi
 
 DRY=0
+VIZ=0
 ARGS_IN=()
 for arg in "$@"; do
   if [[ "$arg" == "--dry-run" ]]; then
     DRY=1
+  elif [[ "$arg" == "--viz" ]]; then
+    VIZ=1
   else
     ARGS_IN+=("$arg")
   fi
 done
 
-KIND="${ARGS_IN[0]:-va}"
-if [[ "$KIND" == "pick_place" || "$KIND" == "bimanual_box" || "$KIND" == "soft_lift" || "$KIND" == "nut_thread" ]]; then
-  KIND="va"
-  TASK="${ARGS_IN[0]}"
-  ROBOT="${ARGS_IN[1]:-openarm}"
+KIND="${ARGS_IN[0]:-mlp}"
+if [[ "$KIND" == "box_flip" ]]; then
+  KIND="mlp"
+  TASK="box_flip"
+  ROBOT="${ARGS_IN[1]:-}"
   EXTRA=("${ARGS_IN[@]:2}")
-else
-  if [[ "$KIND" == "gr00t" ]]; then
-    echo "GR00T 不是单独的训练配置。它写在 VAL 模板里：" >&2
-    echo "  simulation_rl_infra/rlinf/configs/train/simrl_ppo_val.yaml" >&2
-    echo "  MODEL_PATH=/path/to/gr00t-checkpoint ./scripts/train_rlinf.sh val ${ARGS_IN[1]:-pick_place} ${ARGS_IN[2]:-openarm}" >&2
-    exit 2
-  fi
-  if [[ "$KIND" != "mlp" && "$KIND" != "va" && "$KIND" != "val" && "$KIND" != "vla" ]]; then
-    echo "未知模板: $KIND" >&2
-    usage >&2
-    exit 2
-  fi
-  TASK="${ARGS_IN[1]:-pick_place}"
-  ROBOT="${ARGS_IN[2]:-openarm}"
+elif [[ "$KIND" == "mlp" || "$KIND" == "speed_rlt" ]]; then
+  TASK="${ARGS_IN[1]:-box_flip}"
+  ROBOT="${ARGS_IN[2]:-}"
   EXTRA=("${ARGS_IN[@]:3}")
+else
+  echo "支持传送带翻箱的 mlp / speed_rlt PPO 训练" >&2
+  usage >&2
+  exit 2
+fi
+if [[ "$ROBOT" == *=* ]]; then
+  EXTRA=("$ROBOT" "${EXTRA[@]}")
+  ROBOT=""
+fi
+if [[ "$TASK" != "box_flip" ]]; then
+  echo "未知任务: $TASK。只接受 box_flip。" >&2
+  exit 2
 fi
 
 lookup() {
-  case "$1:$2" in
-    pick_place:openarm) echo "SimRL-Infra-PickPlace-OpenArm-v0" ;;
-    pick_place:piper) echo "SimRL-Infra-PickPlace-Piper-v0" ;;
-    bimanual_box:openarm) echo "SimRL-Infra-BimanualBox-OpenArm-v0" ;;
-    bimanual_box:piper) echo "SimRL-Infra-BimanualBox-Piper-v0" ;;
-    soft_lift:openarm) echo "SimRL-Infra-SoftLift-OpenArm-v0" ;;
-    soft_lift:piper) echo "SimRL-Infra-SoftLift-Piper-v0" ;;
-    nut_thread:openarm) echo "SimRL-Infra-NutThread-OpenArm-v0" ;;
-    nut_thread:piper) echo "SimRL-Infra-NutThread-Piper-v0" ;;
-    *) echo "未知任务或机型: $1 $2" >&2; exit 2 ;;
-  esac
+  "$SIMRL_PYTHON" - "$TASK" "$ROBOT" <<'PY'
+import sys
+from simulation_rl_infra.envs.scene import load_task_config
+raw = load_task_config(sys.argv[1], sys.argv[2] or None)
+print(raw["init_params"]["id"])
+PY
 }
 
 instruction() {
-  case "$1" in
-    pick_place) echo "Pick the object and place it into the bin." ;;
-    bimanual_box) echo "Use both arms to lift the box and place it at the target." ;;
-    soft_lift) echo "Pinch and lift the deformable box with both hands." ;;
-    nut_thread) echo "Align the nut and thread it onto the bolt." ;;
-  esac
+  "$SIMRL_PYTHON" - "$TASK" "$ROBOT" <<'PY'
+import sys
+from simulation_rl_infra.envs.scene import load_task_config
+raw = load_task_config(sys.argv[1], sys.argv[2] or None)
+print(raw.get("init_params", {}).get("task_description", "Flip the parcels on the conveyor."))
+PY
 }
 
+ASSET_ID="$("$SIMRL_PYTHON" - "$TASK" "$ROBOT" <<'PY'
+import sys
+from simulation_rl_infra.envs.scene.catalog import TASK_CONFIG_DIR, load_task_config
+from simulation_rl_infra.robots import resolve_robot_asset_id
+task, robot = sys.argv[1:]
+raw = load_task_config(task, robot or None)
+asset = raw["robot"]["asset_id"]
+if robot and not (TASK_CONFIG_DIR / f"{task}_{robot}.yaml").is_file():
+    asset = robot
+print(resolve_robot_asset_id(asset))
+PY
+)"
+ROBOT_LABEL="${ROBOT:-$ASSET_ID}"
+
 case "$KIND" in
+  speed_rlt)
+    CONFIG_NAME="simrl_ppo_speed_rlt"
+    ;;
   mlp)
     CONFIG_NAME="simrl_ppo_mlp"
     ;;
@@ -130,9 +140,22 @@ yaml_value() {
 
 MODEL_TYPE="$(yaml_value model_type)"
 CHUNK="${NUM_ACTION_CHUNKS:-$(yaml_value num_action_chunks)}"
-NUM_ENVS="${NUM_ENVS:-$(yaml_value total_num_envs)}"
+if [[ "$KIND" == "speed_rlt" ]]; then
+  NUM_ENVS="${NUM_ENVS:-1}"
+elif [[ "$TASK" == "box_flip" ]]; then
+  if [[ -n "${NUM_ENVS:-}" && "$NUM_ENVS" != "1" ]]; then
+    echo "[rlinf] box_flip 只打开一份 ConveyorBelt.usd，环境数改为 1（请求的是 $NUM_ENVS）" >&2
+  fi
+  NUM_ENVS=1
+else
+  NUM_ENVS="${NUM_ENVS:-$(yaml_value total_num_envs)}"
+fi
 MAX_EPOCHS="${MAX_EPOCHS:-$(yaml_value max_epochs)}"
-MAX_STEPS="${MAX_STEPS:-$(yaml_value max_episode_steps)}"
+if [[ "$TASK" == "box_flip" && -z "${MAX_STEPS:-}" ]]; then
+  MAX_STEPS=240
+else
+  MAX_STEPS="${MAX_STEPS:-$(yaml_value max_episode_steps)}"
+fi
 
 if [[ "$MODEL_TYPE" == "gr00t" ]]; then
   if [[ -z "${MODEL_PATH:-}" ]]; then
@@ -171,8 +194,6 @@ export SIMRL_RLINF_CONFIG="$SIMRL_ROOT/simulation_rl_infra/rlinf/configs"
 export EMBODIED_PATH="${EMBODIED_PATH:-$RLINF_DIR/examples/embodiment}"
 export RLINF_EXT_MODULE=simulation_rl_infra.rlinf.extension
 
-# shellcheck disable=SC1091
-source "$SIMRL_ROOT/scripts/lab3_env.sh"
 export PYTHONPATH="$SIMRL_ROOT:$RLINF_DIR${PYTHONPATH:+:$PYTHONPATH}"
 export OMNI_KIT_ACCEPT_EULA="${OMNI_KIT_ACCEPT_EULA:-YES}"
 
@@ -212,7 +233,7 @@ python_for_isaaclab() {
 HYDRA=(
   --config-path "$SIMRL_RLINF_CONFIG/train"
   --config-name "$CONFIG_NAME"
-  "runner.logger.experiment_name=simrl_${KIND}_${TASK}_${ROBOT}"
+  "runner.logger.experiment_name=simrl_${KIND}_${TASK}_${ROBOT_LABEL}"
   "runner.max_epochs=$MAX_EPOCHS"
   "actor.micro_batch_size=$BATCH"
   "actor.global_batch_size=$BATCH"
@@ -226,6 +247,10 @@ HYDRA=(
   "env.eval.init_params.id=$ENV_ID"
   "env.train.init_params.task_description=$TEXT"
   "env.eval.init_params.task_description=$TEXT"
+  "env.train.robot.asset_id=$ASSET_ID"
+  "env.eval.robot.asset_id=$ASSET_ID"
+  "++env.train.init_params.robot_asset_id=$ASSET_ID"
+  "++env.eval.init_params.robot_asset_id=$ASSET_ID"
 )
 
 if [[ -n "${NUM_ACTION_CHUNKS:-}" ]]; then
@@ -249,7 +274,11 @@ if [[ -n "${MODEL_PATH:-}" ]]; then
   fi
 fi
 
-if [[ -n "${IMAGE_SIZE:-}" && "$MODEL_TYPE" == "mlp_policy" ]]; then
+if [[ -n "${IMAGE_SIZE:-}" && "$KIND" == "speed_rlt" ]]; then
+  for camera in head_rgb left_wrist_rgb right_wrist_rgb; do
+    HYDRA+=("camera_observations.$camera.height=$IMAGE_SIZE" "camera_observations.$camera.width=$IMAGE_SIZE")
+  done
+elif [[ -n "${IMAGE_SIZE:-}" && "$MODEL_TYPE" == "mlp_policy" ]]; then
   echo "[rlinf] MLP 不读图像，忽略 IMAGE_SIZE=$IMAGE_SIZE" >&2
 elif [[ -n "${IMAGE_SIZE:-}" ]]; then
   HYDRA+=(
@@ -273,11 +302,18 @@ if [[ -z "$TRAIN_PYTHON" && -x "$RLINF_DIR/.venv/bin/python" ]]; then
   fi
 fi
 
-echo "[rlinf] template=$KIND model=$MODEL_TYPE task=$TASK robot=$ROBOT env=$ENV_ID"
+echo "[rlinf] template=$KIND model=$MODEL_TYPE task=$TASK robot=$ASSET_ID env=$ENV_ID"
 echo "[rlinf] envs=$NUM_ENVS steps=$MAX_STEPS chunk=$CHUNK batch=$BATCH epochs=$MAX_EPOCHS"
 if [[ -n "$TRAIN_PYTHON" ]]; then
   echo "[rlinf] python=$TRAIN_PYTHON"
   echo "[rlinf] isaaclab=${ISAACLAB_PATH:-unset}"
+fi
+if [[ "$VIZ" == "1" ]]; then
+  HYDRA+=("env.train.show_viewport=true")
+  echo "[rlinf] Kit 视口：环境步进时能看到传送带，策略更新时画面会停住"
+  if [[ -z "${DISPLAY:-}" ]]; then
+    echo "[rlinf] 当前终端没有 DISPLAY，窗口不会出现。请在本机图形桌面的终端里运行。" >&2
+  fi
 fi
 if [[ "$DRY" == "1" ]]; then
   echo "[rlinf] dry-run：检查配置并做一次 PPO 反传，不启动 Isaac"

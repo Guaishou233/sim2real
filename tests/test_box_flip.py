@@ -1,0 +1,121 @@
+"""传送带翻箱任务的场景、奖励和 RLinf 接线。不启动 Kit。"""
+
+from __future__ import annotations
+
+import math
+
+import torch
+
+from simulation_rl_infra.envs.box_flip_env import covers_env
+from simulation_rl_infra.envs.scene.catalog import resolve_task_scene
+from simulation_rl_infra.envs.usd_task_env import UsdTaskEnv
+from simulation_rl_infra.rlinf.extension import REGISTER_SIM_RL_INFRA_ENVS
+from simulation_rl_infra.rlinf.tasks.box_flip import SimRLInfraBoxFlipEnv
+from simulation_rl_infra.tasks.box_flip.env_cfg import PiperBoxFlipEnvCfg
+from simulation_rl_infra.tasks.box_flip.score import (
+    BoxPose,
+    body_up_z,
+    observation_vector,
+    pose_from_xyzw,
+    score_boxes,
+)
+from simulation_rl_infra.tasks.registry import resolve_env_id
+
+# 纯奖励测试用的三盒样本，不代表场景必须有三只盒子。
+BOX_PATHS = ("/World/longbox_a10", "/World/longbox_a10_01", "/World/longbox_a10_02")
+
+
+def _pose(path: str, quat, z: float = 0.84) -> BoxPose:
+    return BoxPose(path, (2.1, -10.0, z), quat)
+
+
+def _quat_x(degrees: float) -> tuple[float, float, float, float]:
+    half = math.radians(degrees) * 0.5
+    return (math.cos(half), math.sin(half), 0.0, 0.0)
+
+
+def test_upright_box_is_not_flipped() -> None:
+    poses = tuple(_pose(path, (1.0, 0.0, 0.0, 0.0)) for path in BOX_PATHS)
+    outcome = score_boxes(tuple(1.0 for _ in poses), poses)
+    assert outcome.reward == 0.0
+    assert outcome.success is False
+    assert outcome.fallen is False
+    assert body_up_z((1.0, 0.0, 0.0, 0.0)) == 1.0
+
+
+def test_tipping_all_boxes_succeeds() -> None:
+    upright = tuple(_pose(path, (1.0, 0.0, 0.0, 0.0)) for path in BOX_PATHS)
+    tipped = tuple(_pose(path, _quat_x(90.0)) for path in BOX_PATHS)
+    outcome = score_boxes(tuple(body_up_z(pose.quat_wxyz) for pose in upright), tipped)
+    assert outcome.success is True
+    assert all(outcome.flipped)
+    assert outcome.reward > 1.0
+    vector = observation_vector(tipped)
+    assert len(vector) == 7
+
+
+def test_fallen_box_is_not_success() -> None:
+    poses = tuple(_pose(path, (1.0, 0.0, 0.0, 0.0), z=0.1) for path in BOX_PATHS)
+    outcome = score_boxes(tuple(1.0 for _ in poses), poses)
+    assert outcome.fallen is True
+    assert outcome.success is False
+    assert outcome.reward < 0.0
+
+
+def test_physx_identity_quat_is_upright() -> None:
+    pose = pose_from_xyzw(BOX_PATHS[0], (2.0, -10.0, 0.84, 0.0, 0.0, 0.0, 1.0))
+    assert abs(body_up_z(pose.quat_wxyz) - 1.0) < 1.0e-6
+
+
+def test_scene_is_conveyor_belt_usd() -> None:
+    spec = resolve_task_scene("box_flip", "piper")
+    assert spec.usd_path.endswith("assets/Sences/ConveyorBelt.usd")
+    assert spec.robot_prim_path == ""
+    assert resolve_env_id("box_flip", "piper") == "SimRL-Infra-BoxFlip-Piper-v0"
+    env = UsdTaskEnv(PiperBoxFlipEnvCfg())
+    assert env.cfg.usd_path.endswith("ConveyorBelt.usd")
+    assert env.action_space.shape == (1, env.action_spec.action_dim)
+    assert "ConveyorBeltdemo.usd" not in env.cfg.usd_path
+
+
+def test_reset_accepts_rlinf_env_ids() -> None:
+    assert covers_env(None) is True
+    assert covers_env(slice(None)) is True
+    assert covers_env(torch.tensor([0], dtype=torch.int64)) is True
+    assert covers_env(torch.tensor([1], dtype=torch.int64)) is False
+    assert covers_env(torch.tensor([], dtype=torch.int64)) is False
+
+    env = UsdTaskEnv(PiperBoxFlipEnvCfg())
+    opened = {"n": 0}
+    poses = tuple(_pose(path, (1.0, 0.0, 0.0, 0.0)) for path in BOX_PATHS)
+
+    def open_scene(env_ids=None) -> None:
+        opened["n"] += 1
+        opened["ids"] = env_ids
+
+    from types import SimpleNamespace
+    dim = env.action_spec.action_dim
+    env._env.action_adapter = SimpleNamespace(reset=lambda ids: None, observe=lambda: torch.zeros(1, dim))
+    env._env.runtime.reset = open_scene
+    env._env._bind_boxes = lambda: None
+    env._env._read_poses = lambda: (poses,)
+
+    obs, info = env.reset(seed=0, env_ids=torch.tensor([0], dtype=torch.int64))
+    assert opened["n"] == 1
+    assert info == {}
+    assert tuple(obs["policy"]["box_state"].shape) == (1, 7)
+
+    skipped, _ = env.reset(seed=1, env_ids=torch.tensor([3], dtype=torch.int64))
+    assert opened["n"] == 1
+    assert skipped is obs
+
+
+def test_rlinf_keeps_seven_dim_state() -> None:
+    assert REGISTER_SIM_RL_INFRA_ENVS["SimRL-Infra-BoxFlip-Piper-v0"] is SimRLInfraBoxFlipEnv
+    env = SimRLInfraBoxFlipEnv.__new__(SimRLInfraBoxFlipEnv)
+    env.num_envs = 1
+    env.task_description = "Flip the parcels on the conveyor."
+    env.enable_cameras = False
+    wrapped = env._wrap_obs({"policy": {"box_state": torch.zeros(1, 7), "joint_state": torch.zeros(1, 14)}})
+    assert tuple(wrapped["states"].shape) == (1, 7)
+    assert wrapped["task_descriptions"] == ["Flip the parcels on the conveyor."]

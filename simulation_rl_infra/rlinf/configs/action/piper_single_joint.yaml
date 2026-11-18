@@ -1,0 +1,10 @@
+# 仅驱动唯一双臂机器人中的左臂；场景生成仍由 env/box_flip_piper.yaml 决定。
+# 通用关节接口/MLP 可用；原始 Speed-RLtoken Actor 固定双臂14维，不支持此配置。
+action_dim: 7
+mode: absolute
+units: degrees
+gripper_range: [0, 100]
+max_step_radians: 0.15
+arms:
+  - robot: robot
+    asset_side: left

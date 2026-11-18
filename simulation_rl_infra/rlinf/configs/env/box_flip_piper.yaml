@@ -1,0 +1,103 @@
+env_type: isaaclab
+total_num_envs: 1
+
+auto_reset: True
+ignore_terminations: False
+use_rel_reward: False
+seed: 0
+
+max_episode_steps: 240
+max_steps_per_rollout_epoch: 240
+
+video_cfg:
+  save_video: False
+  info_on_video: False
+  video_base_dir: ./videos/box_flip_piper
+
+# 场景 USD、物理、机器人三件事只在这里配置。
+# 强化学习、策略脚本、遥操三条线路都读同一份文件。
+scene:
+  usd: assets/Sences/ConveyorBelt.usd
+  prim: /World
+  # USD 里没有机械臂；robot 段由 Asset Adapter 挂到 InteractiveScene。
+  robot_prim: ""
+
+physics:
+  backend: physx
+  parser: physx
+  device: cuda:0
+
+robot:
+  # 一个机器人实例；asset_id 选择机型，继承 USD 唯一生成点的位置和朝向。
+  mode: single
+  asset_id: lemo_bi
+  # 机器人生成点来自场景 USD；机器人 prim 挂在生成点 prim 下面。
+  # USD 点位绕 Z 轴 130°；机器人完整继承生成点朝向，不追加旋转。
+  spawn_point: /World/robopoint
+  # 子节点名默认取资产机型名（piper / lemo / openarm），也可用 child_prim 覆盖。
+  # 可选：在 USD 生成点上再加世界坐标偏移。
+  base_offset: [0.0, 0.0, 0.0]
+  # 左右臂座中心距，单位米；null 保留机型原值（LEMO 0.75 m，Piper 0.32 m）。
+  # 例如 0.90 会将双臂围绕原中点对称拉开；支持 lemo_bi / piper_bi。
+  arm_spacing: 0.4
+  control: joint
+  # 同一机器人内的左右臂及非相邻连杆参与物理碰撞；三条线路统一生效。
+  self_collisions: true
+  active_side: left
+
+# 遥操输入：默认真机反馈驱动仿真；改为 keyboard 或用 --teleop-mode keyboard 切换。
+teleop:
+  mode: real_robot
+  # 真实遥操按注册资产选择唯一主臂来源。仿真端的 ROS 域与远端相互独立。
+  stations:
+    piperx_leaders:
+      robot_asset_id: piper_bi
+      aliases: [piperx, piper-x]
+      input: piperx_can
+      ssh_host: rk3588s-ubuntu
+      local_domain: 47
+      left_usb_serial: "0020002A4648570A20303731"
+      right_usb_serial: "001F00294648570A20303731"
+      gripper_open_mm: 100.0
+    lemo_leaders:
+      robot_asset_id: lemo_bi
+      input: lemo_ros
+      ssh_host: lemo
+      local_domain: 48
+      ros_setup: /opt/ros/humble/setup.bash
+      workspace_setup: /home/lemo/lemo_1.0.1.4/install/local_setup.bash
+      discovery_profile: /home/lemo/lemo_1.0.1.4/config/deploy/discovery/super_client.xml
+      remote_domain: 0
+      machine_profile: /etc/lemo/machine.yaml
+      leader_topics: [/left_leader_data, /right_leader_data]
+  keyboard:
+    joint_speed_degrees: 30.0
+    gripper_speed_percent: 100.0
+  real_robot:
+    # ROS 订阅独立于 Isaac 进程，使用与 ROS 发行版匹配的解释器。
+    python: /usr/bin/python3
+    # 留空时继承 ROS 环境；未加载环境且 /opt/ros 只有一个发行版时自动发现。
+    ros_setup: ""
+    startup_timeout_s: 10.0
+    max_state_age_s: 0.5
+    joint_units: radians
+    gripper_range: [0.0, 100.0]
+    # 顺序对应 action_adapter 的受控臂；当前为左臂、右臂。
+    # 未配置 *_names 时，JointState.position 必须恰好包含该臂的关节数/一个夹爪值。
+    # 合并的 /joint_states 可将多个 topic 设为同一话题，并用 *_names 选择关节。
+    arms:
+      - joint_topic: /hdas/feedback_arm_left
+        gripper_topic: /hdas/feedback_gripper_left
+        joint_names: []
+        gripper_names: []
+      - joint_topic: /hdas/feedback_arm_right
+        gripper_topic: /hdas/feedback_gripper_right
+        joint_names: []
+        gripper_names: []
+
+init_params:
+  id: SimRL-Infra-BoxFlip-Piper-v0
+  num_envs: 1
+  task_description: "Flip the parcels on the conveyor."
+
+

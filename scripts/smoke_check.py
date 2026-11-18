@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""无仿真冒烟：协议 / 资产适配 / Gym 注册 / RLinf 扩展表 / 物理门禁 / Action 桥。
+"""无仿真冒烟：观测协议 / 资产适配 / Gym 注册 / RLinf 扩展表 / 物理门禁 / 关节动作。
 
 说明：完整 Gym 注册需要 Isaac/pxr；无 Sim 时仍校验协议与门禁，并跳过 gym.spec。
 可用：source ~/.venvs/lab3/bin/activate && python scripts/smoke_check.py
@@ -17,38 +17,27 @@ sys.path.insert(0, str(ROOT))
 
 
 def main() -> int:
-    # 避免 policy/__init__ 拉取 scripted_demo → objects → pxr
-    from simulation_rl_infra.policy.action_bridge import ActionChunkBridge, BIMANUAL_JOINT_ACTION_DIM
+    # 机型资产和动作桥不依赖场景 USD。
     from simulation_rl_infra.policy.adapter import DummyPolicy, ReservedVLAPolicyAdapter
-    from simulation_rl_infra.protocol import ACTION_DIM, ActionChunk
+    from simulation_rl_infra.robots.action_adapter import JointActionSpec, default_joint_config
+    from simulation_rl_infra.envs.scene import resolve_task_scene
+    import numpy as np
     from simulation_rl_infra.robots import DEFAULT_PRIMARY_ROBOT, get_robot_asset, list_robot_assets
     from simulation_rl_infra.rlinf import register
     from simulation_rl_infra.eval import assert_physics_ok, evaluate_physics, evaluate_random_baseline
     from simulation_rl_infra.tasks.registry import TASK_ENV_IDS
 
-    chunk = ActionChunk.zeros(4)
-    assert chunk.actions.shape == (4, ACTION_DIM)
-
-    policy = DummyPolicy(chunk_size=2, noise=0.01)
-    out = policy.predict(images={}, proprioception=[0.0] * 10, instruction="test")
-    assert out.chunk_size == 2
-
-    vla = ReservedVLAPolicyAdapter()
+    scene_spec = resolve_task_scene("box_flip", "piper")
+    joint_spec = JointActionSpec(default_joint_config(scene_spec.robot_spawns), scene_spec.robot_spawns)
+    policy = DummyPolicy(action_dim=joint_spec.action_dim, chunk_size=2, noise=0.01)
+    out = policy.predict(images={}, proprioception=np.zeros(joint_spec.action_dim), instruction="test")
+    assert out.shape == (2, joint_spec.action_dim)
     try:
-        vla.predict({}, [], "pick")
+        ReservedVLAPolicyAdapter().predict({}, np.zeros(joint_spec.action_dim), "test")
         raise AssertionError("VLA reserved should raise")
     except RuntimeError:
         pass
-
-    bridge = ActionChunkBridge(primary_side="left")
-    sample = ActionChunk(actions=[0.1, -0.05, 0.02, 0.0, 0.1, -0.1, -1.0])
-    joint = bridge.to_joint_position_action(sample)
-    assert joint.shape == (BIMANUAL_JOINT_ACTION_DIM,)
-    back = bridge.from_joint_position_action(joint)
-    assert back.actions.shape == (1, ACTION_DIM)
-    assert abs(float(back.actions[0, 0]) - 0.1) < 1e-5
-    assert float(back.actions[0, -1]) < 0.0
-    print(f"[ok] action bridge dim={BIMANUAL_JOINT_ACTION_DIM}")
+    print(f"[ok] joint targets dim={joint_spec.action_dim}")
 
     ok, reasons = evaluate_physics(precontact_moves=0, airborne_frames=0, max_obj_step=0.01)
     assert ok and not reasons
@@ -88,13 +77,10 @@ def main() -> int:
 
     registry = register()
     print(f"[ok] rlinf registry size={len(registry)}")
-    assert "SimRL-Infra-PickPlace-Piper-v0" in registry
+    assert "SimRL-Infra-BoxFlip-Piper-v0" in registry
+    assert "SimRL-Infra-PickPlace-Piper-v0" not in registry
 
-    from simulation_rl_infra.tasks.nut_thread.forge_cfg import NutThreadMigrationSpec
-
-    plan = NutThreadMigrationSpec(target_robot_asset_id="openarm_uni")
-
-    for task in ("pick_place", "bimanual_box", "soft_lift", "nut_thread"):
+    for task in TASK_ENV_IDS:
         summary = evaluate_random_baseline(task, num_episodes=5, seed=0)
         print(f"[ok] metrics stub {task}: success_rate={summary['success_rate']:.2f}")
 
@@ -103,9 +89,8 @@ def main() -> int:
         "tasks": TASK_ENV_IDS,
         "rlinf_envs": list(registry.keys()),
         "primary_robot": primary.to_dict(),
-        "nut_thread_migration": plan.checklist,
         "physics_gate": {"max_precontact_moves": 8, "max_airborne_frames": 0, "max_obj_step": 0.055},
-        "action_bridge_dim": BIMANUAL_JOINT_ACTION_DIM,
+        "joint_action_dim": joint_spec.action_dim,
         "gym_registered": gym_ok,
     }
     out_path = ROOT / "outputs" / "smoke_report.json"

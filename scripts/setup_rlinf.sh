@@ -31,10 +31,8 @@ echo "[rlinf] 源码: $RLINF_DIR"
 
 DST_ENV="$RLINF_DIR/examples/embodiment/config/env"
 if [[ -d "$DST_ENV" ]]; then
-  for f in pick_place bimanual_box soft_lift nut_thread; do
-    ln -sfn "$SIMRL_ROOT/simulation_rl_infra/rlinf/configs/env/${f}.yaml" "$DST_ENV/l_infra_${f}.yaml"
-    echo "[rlinf] linked env/l_infra_${f}.yaml"
-  done
+  ln -sfn "$SIMRL_ROOT/simulation_rl_infra/rlinf/configs/env/box_flip_piper.yaml" "$DST_ENV/l_infra_box_flip.yaml"
+  echo "[rlinf] linked env/l_infra_box_flip.yaml"
 fi
 
 # shellcheck disable=SC1091
