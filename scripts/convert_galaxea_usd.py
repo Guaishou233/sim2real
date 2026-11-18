@@ -31,15 +31,11 @@ sys.path.insert(0, str(ROOT))
 lab_source = Path(os.environ.get("ISAACLAB_PATH", ROOT / "third_party/IsaacLab")) / "source/isaaclab"
 if lab_source.is_dir():
     sys.path.insert(0, str(lab_source))
-from simulation_rl_infra.lab3 import install_lab3_cli
-
-install_lab3_cli()
-
-from isaaclab.app import add_launcher_args, launch_simulation
+from isaaclab.app import launch_simulation
+from simulation_rl_infra import parse_launcher_args
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--models", nargs="+", choices=MODELS, default=list(MODELS))
-add_launcher_args(parser)
 
 
 def source_info(name: str) -> tuple[Path, ET.Element, list[dict[str, str]]]:
@@ -256,6 +252,6 @@ def main(args: argparse.Namespace) -> int:
 
 
 if __name__ == "__main__":
-    args = parser.parse_args()
+    args = parse_launcher_args(parser)
     with launch_simulation(None, args):
         raise SystemExit(main(args))

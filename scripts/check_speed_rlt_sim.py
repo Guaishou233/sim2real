@@ -10,15 +10,15 @@ from pathlib import Path
 
 
 def main():
-    from isaaclab.app import add_launcher_args, launch_simulation
+    from isaaclab.app import launch_simulation
+    from simulation_rl_infra import parse_launcher_args
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--num-envs", type=int, default=1)
     parser.add_argument("--steps", type=int, default=8)
     parser.add_argument("--line", choices=["rl", "scripted", "teleop"], default="rl")
     parser.add_argument("--robot", default=None, help="资产 ID 或机型名；默认读取任务配置")
-    add_launcher_args(parser)
-    args = parser.parse_args()
+    args = parse_launcher_args(parser)
     args.enable_cameras = True
     with launch_simulation(None, args):
         import torch

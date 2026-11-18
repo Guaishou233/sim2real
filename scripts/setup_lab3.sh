@@ -45,7 +45,6 @@ Isaac Sim、录像、Robomimic、RLinf、软体四面体网格、pytest。
 选项:
   --venv PATH       虚拟环境目录（也可用 LAB3_VENV）
   --isaaclab PATH   已有 Isaac Lab 源码根（也可用 ISAACLAB_PATH）
-  --with-rlinf      已包含在默认安装里，保留该参数以兼容旧命令
   --force           环境里已有 Isaac Lab 时仍按锁定版本重装依赖
   -h, --help        显示本说明
 
@@ -58,7 +57,6 @@ EOF
 while [[ $# -gt 0 ]]; do
   case "$1" in
     -h|--help) usage; exit 0 ;;
-    --with-rlinf) shift ;;
     --force) FORCE=1; shift ;;
     --venv)
       [[ $# -ge 2 ]] || { echo "缺少 --venv 的路径" >&2; exit 2; }

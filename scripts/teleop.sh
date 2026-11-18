@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Select the simulated robot and its physical leaders together.
+# Select the simulated robot; keyboard input is the task default.
 set -eo pipefail
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$script_dir/lab3_env.sh"

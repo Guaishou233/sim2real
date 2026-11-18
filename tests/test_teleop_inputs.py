@@ -164,10 +164,12 @@ def test_ros_helper_selects_named_joints_without_assuming_message_order():
         helper.select_positions(msg, {**stream, "names": ["j1", "missing"]})
 
 
-def test_teleop_default_is_real_robot_and_keyboard_override_is_independent():
-    assert load_teleop_settings("box_flip")["mode"] == "real_robot"
-    assert load_teleop_settings("box_flip", mode="keyboard")["mode"] == "keyboard"
-    assert load_teleop_settings("box_flip")["mode"] == "real_robot"
+def test_teleop_default_is_keyboard_and_real_robot_override_is_independent():
+    assert load_teleop_settings("box_flip")["mode"] == "keyboard"
+    assert load_teleop_settings("box_flip", mode="real_robot")["mode"] == "real_robot"
+    settings = load_teleop_settings("box_flip")
+    assert settings["mode"] == "keyboard"
+    assert "station" not in settings["real_robot"]
     with pytest.raises(ValueError, match="real_robot or keyboard"):
         load_teleop_settings("box_flip", mode="unknown")
 
@@ -176,17 +178,19 @@ def test_teleop_default_is_real_robot_and_keyboard_override_is_independent():
                                                ("Piper-X", "piper_bi", "piperx_can"),
                                                ("LEMO", "lemo_bi", "lemo_ros")])
 def test_teleop_model_selects_matching_leaders(name, asset, source):
-    settings = load_teleop_settings("box_flip", name)
+    settings = load_teleop_settings("box_flip", name, mode="real_robot")
     assert settings["robot_asset_id"] == asset
     station = settings["real_robot"]["station"]
     assert station["robot_asset_id"] == asset and station["input"] == source
-    assert "station" not in load_teleop_settings("box_flip", name, mode="keyboard")["real_robot"]
+    defaults = load_teleop_settings("box_flip", name)
+    assert defaults["mode"] == "keyboard"
+    assert "station" not in defaults["real_robot"]
 
 
 def test_teleop_conflicting_station_is_rejected_and_local_remains_selectable():
     with pytest.raises(ValueError, match="匹配"):
-        load_teleop_settings("box_flip", "lemo", station_name="piperx_leaders")
-    assert "station" not in load_teleop_settings("box_flip", "piper", station_name="local")["real_robot"]
+        load_teleop_settings("box_flip", "lemo", mode="real_robot", station_name="piperx_leaders")
+    assert "station" not in load_teleop_settings("box_flip", "piper", mode="real_robot", station_name="local")["real_robot"]
 
 
 def test_lemo_encoder_direction_offsets_and_gripper_endpoints():

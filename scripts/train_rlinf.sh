@@ -62,20 +62,14 @@ for arg in "$@"; do
 done
 
 KIND="${ARGS_IN[0]:-mlp}"
-if [[ "$KIND" == "box_flip" ]]; then
-  KIND="mlp"
-  TASK="box_flip"
-  ROBOT="${ARGS_IN[1]:-}"
-  EXTRA=("${ARGS_IN[@]:2}")
-elif [[ "$KIND" == "mlp" || "$KIND" == "speed_rlt" ]]; then
-  TASK="${ARGS_IN[1]:-box_flip}"
-  ROBOT="${ARGS_IN[2]:-}"
-  EXTRA=("${ARGS_IN[@]:3}")
-else
-  echo "支持传送带翻箱的 mlp / speed_rlt PPO 训练" >&2
+if [[ "$KIND" != "mlp" && "$KIND" != "speed_rlt" ]]; then
+  echo "训练命令的第一个位置参数应为 mlp 或 speed_rlt，收到 $KIND" >&2
   usage >&2
   exit 2
 fi
+TASK="${ARGS_IN[1]:-box_flip}"
+ROBOT="${ARGS_IN[2]:-}"
+EXTRA=("${ARGS_IN[@]:3}")
 if [[ "$ROBOT" == *=* ]]; then
   EXTRA=("$ROBOT" "${EXTRA[@]}")
   ROBOT=""
@@ -117,21 +111,7 @@ PY
 )"
 ROBOT_LABEL="${ROBOT:-$ASSET_ID}"
 
-case "$KIND" in
-  speed_rlt)
-    CONFIG_NAME="simrl_ppo_speed_rlt"
-    ;;
-  mlp)
-    CONFIG_NAME="simrl_ppo_mlp"
-    ;;
-  va)
-    CONFIG_NAME="simrl_ppo_va"
-    ;;
-  val|vla)
-    CONFIG_NAME="simrl_ppo_val"
-    KIND="val"
-    ;;
-esac
+CONFIG_NAME="simrl_ppo_${KIND}"
 
 CONFIG_FILE="$SIMRL_ROOT/simulation_rl_infra/rlinf/configs/train/${CONFIG_NAME}.yaml"
 yaml_value() {

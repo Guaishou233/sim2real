@@ -45,9 +45,9 @@ robot:
   self_collisions: true
   active_side: left
 
-# 遥操输入：默认真机反馈驱动仿真；改为 keyboard 或用 --teleop-mode keyboard 切换。
+# 遥操输入：默认键盘控制仿真；真机反馈需显式选择 --teleop-mode real_robot。
 teleop:
-  mode: real_robot
+  mode: keyboard
   # 真实遥操按注册资产选择唯一主臂来源。仿真端的 ROS 域与远端相互独立。
   stations:
     piperx_leaders:

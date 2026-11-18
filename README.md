@@ -13,7 +13,7 @@
 | 生成点 | USD 中的 `/World/robopoint`；继承位置和绕 Z 轴 130° 的朝向 |
 | 任务物体 | 从 USD 动态发现 `longbox` / `longbox_*` 下的有效动态刚体；本次整理时识别到 `/World/longbox_a10` 一个盒子 |
 | 动作 | 默认 14 维绝对关节目标，关节单位为度、夹爪开度为 0–100 |
-| 遥操 | 按机型选择真实主臂工作站；也支持本地 ROS 2 反馈和键盘 |
+| 遥操 | 默认键盘控制仿真；显式启用真机模式后按机型选择主臂工作站，也支持本地 ROS 2 反馈 |
 | 强化学习 | RLinf Online PPO：MLP 箱体状态策略、Speed-RLT 视觉修正策略 |
 | 多环境 | 整份 USD 克隆与按环境复位；MLP 启动脚本目前仍强制单环境 |
 | 数据 | JSON 动作轨迹与回合元数据；完整视觉训练数据采集尚未接通 |
@@ -45,23 +45,31 @@ export OMNI_KIT_ACCEPT_EULA=yes
 
 仿真主路径使用 PhysX GPU。可视化需要可访问的图形桌面和正确的 `DISPLAY`。真实遥操还需要匹配的 ROS 2 Python 环境，以及所选工作站的 SSH / ROS / CAN 接入条件。
 
+直接运行仿真 Python 脚本时使用 Isaac Lab 3 的完整参数名。用 `--device cuda:0` 指定启动设备，用 `--viz kit` 打开 Kit 视口，用 `--viz none` 显式关闭视口。相机由入口按任务需要启用。未知参数和已弃用的参数值会在启动仿真前报错。
+
 ## 遥操
 
-[teleop.sh](scripts/teleop.sh) 统一选择仿真机器人与真实主臂。终端中不传机型时会提示选择；明确传入机型可直接启动：
+[teleop.sh](scripts/teleop.sh) 选择仿真机器人，**默认使用键盘遥操，不启动真机反馈连接**。终端中不传机型时会提示选择；明确传入机型可直接启动：
 
 ```bash
-# 真实主臂控制仿真机器人
+# 默认键盘控制仿真机器人
 ./scripts/teleop.sh lemo
 ./scripts/teleop.sh piper
 
-# 键盘控制仿真 LEMO
+# 也可显式指定键盘输入
 ./scripts/teleop.sh lemo --teleop-mode keyboard
-
-# 真实主臂短时检查：连续收到新鲜输入并步进 20 次后退出
-./scripts/teleop.sh lemo --check
 
 # 每两秒输出目标值与仿真实测关节值
 ./scripts/teleop.sh lemo --log-joints
+```
+
+任务 YAML 的 `teleop.mode` 及该字段缺失时的回退值均为 `keyboard`。真机模式需显式传入 `--teleop-mode real_robot`，或主动将配置改为 `real_robot`。以下命令会访问主臂工作站，仅在现场允许使用真机后执行：
+
+```bash
+./scripts/teleop.sh lemo --teleop-mode real_robot
+
+# 真实主臂短时检查：连续收到新鲜输入并步进 20 次后退出
+./scripts/teleop.sh lemo --teleop-mode real_robot --check
 ```
 
 真实主臂配置位于任务 YAML 的 `teleop.stations`：
@@ -76,7 +84,7 @@ export OMNI_KIT_ACCEPT_EULA=yes
 已有本地 `sensor_msgs/JointState` 发布源时，使用 `local` 跳过工作站桥接：
 
 ```bash
-./scripts/teleop.sh lemo --teleop-station local
+./scripts/teleop.sh lemo --teleop-mode real_robot --teleop-station local
 ```
 
 本地模式读取 `teleop.real_robot` 配置。默认四路话题是 `/hdas/feedback_arm_left`、`/hdas/feedback_gripper_left`、`/hdas/feedback_arm_right`、`/hdas/feedback_gripper_right`。臂反馈默认使用弧度，夹爪为 0–100；可配置关节名称、单位和开度范围。默认等待超时 10 秒，反馈超过 0.5 秒未更新则暂停跟随并保持当前姿态，等待和过期期间不记录演示步。
@@ -232,7 +240,7 @@ robot:
   control: joint
   self_collisions: true
 teleop:
-  mode: real_robot
+  mode: keyboard
 ```
 
 `arm_spacing` 是左右臂座中心距，单位米；`null` 保留源资产间距。目前 LEMO / Piper 双臂有安装关节元数据，OpenArm 未提供该间距适配，切换时需要将该项设为 `null`。调整只作用于内存 stage，完整运动链、关节锚点与腕相机一起移动。

@@ -12,15 +12,11 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from simulation_rl_infra.lab3 import install_lab3_cli
-
-install_lab3_cli()
-
-from isaaclab.app import add_launcher_args, launch_simulation
+from isaaclab.app import launch_simulation
+from simulation_rl_infra import parse_launcher_args
 
 parser = argparse.ArgumentParser(description="Re-convert Piper dual URDF → USD")
-add_launcher_args(parser)
-args = parser.parse_args()
+args = parse_launcher_args(parser)
 
 from isaaclab.sim.converters import UrdfConverter, UrdfConverterCfg
 

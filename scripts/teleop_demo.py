@@ -6,8 +6,8 @@
 ``InteractiveScene``）重建。场景 USD 里没有机械臂，配置里的 ``robot`` 段会把
 对应机型挂到 USD 中配置的生成点。传送带速度以 USD 为准。
 
-- 默认 ``--policy teleop``：``UsdTeleopEnv``，从任务 YAML 的 ``teleop.mode`` 选择真机或键盘。
-- ``--teleop-mode keyboard``：键盘逐关节控制；兼容旧 ``--policy keyboard``。按 P 或关闭窗口后落盘。
+- 默认 ``--policy teleop``：``UsdTeleopEnv``，任务 YAML 的 ``teleop.mode`` 默认为键盘逐关节控制。
+- ``--teleop-mode`` 可覆盖输入模式；真机反馈需显式选择 ``real_robot``。按 P 或关闭窗口后落盘。
 - ``--policy scripted``：``UsdTaskEnv``。按步播放，并记录快递盒是否翻面。
 """
 
@@ -21,11 +21,8 @@ from contextlib import ExitStack
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from simulation_rl_infra.lab3 import install_lab3_cli
-
-install_lab3_cli()
-
-from isaaclab.app import add_launcher_args, launch_simulation
+from isaaclab.app import launch_simulation
+from simulation_rl_infra import parse_launcher_args
 
 parser = argparse.ArgumentParser(description="ConveyorBelt.usd teleop / scripted playback")
 parser.add_argument("--task", default="box_flip", choices=["box_flip"])
@@ -35,10 +32,10 @@ parser.add_argument("--seed", type=int, default=0)
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 parser.add_argument("--out_dir", type=str, default=str(_REPO_ROOT / "outputs" / "demos" / "full"))
 parser.add_argument("--failed_dir", type=str, default=str(_REPO_ROOT / "outputs" / "demos" / "failed"))
-parser.add_argument("--policy", default="teleop", choices=["teleop", "keyboard", "scripted"])
+parser.add_argument("--policy", default="teleop", choices=["teleop", "scripted"])
 parser.add_argument("--teleop-mode", choices=["real_robot", "keyboard"], default=None,
-                    help="覆盖任务配置 teleop.mode；默认真机 ROS 2 反馈，keyboard 为键盘关节控制")
-parser.add_argument("--teleop-station", metavar="NAME", help="默认按机型选择主臂；local 使用当前 ROS 环境")
+                    help="覆盖任务配置 teleop.mode；默认 keyboard 键盘关节控制，real_robot 为真机 ROS 2 反馈")
+parser.add_argument("--teleop-station", metavar="NAME", help="real_robot 模式按机型选择主臂；local 使用当前 ROS 环境")
 parser.add_argument("--check", action="store_true", help="真实主臂短时验证，读取反馈并步进仿真后自动断开")
 parser.add_argument("--log-joints", action="store_true", help="每两秒输出一次遥操目标和仿真实测关节值")
 parser.add_argument(
@@ -46,14 +43,11 @@ parser.add_argument(
     default="",
     help="覆盖任务表里的场景 USD。默认 assets/Sences/ConveyorBelt.usd",
 )
-add_launcher_args(parser)
-args = parser.parse_args()
+args = parse_launcher_args(parser)
 # Camera sensors are installed inside the env after Kit starts.
 args.enable_cameras = True
 if args.policy == "scripted" and args.teleop_mode is not None:
     parser.error("--teleop-mode 只用于遥操，不能与 --policy scripted 一起使用")
-if args.policy == "keyboard" and args.teleop_mode == "real_robot":
-    parser.error("--policy keyboard 与 --teleop-mode real_robot 冲突")
 teleop_settings = {}
 if args.teleop_station and args.policy != "teleop":
     parser.error("--teleop-station 只适用于遥操工作站")
@@ -61,8 +55,7 @@ if args.policy != "scripted":
     from simulation_rl_infra.teleop import load_teleop_settings
 
     teleop_settings = load_teleop_settings(
-        args.task, args.robot, mode="keyboard" if args.policy == "keyboard" else args.teleop_mode,
-        station_name=args.teleop_station,
+        args.task, args.robot, mode=args.teleop_mode, station_name=args.teleop_station,
     )
     args.robot = teleop_settings["robot_asset_id"]
     if not args.check and getattr(args, "visualizer", None) is None:

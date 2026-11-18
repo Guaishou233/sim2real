@@ -15,7 +15,7 @@ def load_teleop_settings(task: str, robot: str | None = None, *, mode: str | Non
     settings = deepcopy(task_config.get("teleop") or {})
     if not isinstance(settings, dict):
         raise ValueError("teleop must be a configuration mapping")
-    settings["mode"] = mode or settings.get("mode", "real_robot")
+    settings["mode"] = mode or settings.get("mode", "keyboard")
     if settings["mode"] not in {"real_robot", "keyboard"}:
         raise ValueError("teleop.mode must be real_robot or keyboard")
     stations = settings.get("stations", {})

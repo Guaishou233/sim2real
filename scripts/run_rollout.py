@@ -9,11 +9,8 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from simulation_rl_infra.lab3 import install_lab3_cli
-
-install_lab3_cli()
-
-from isaaclab.app import add_launcher_args, launch_simulation
+from isaaclab.app import launch_simulation
+from simulation_rl_infra import parse_launcher_args, register_tasks
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--task", default="box_flip", choices=["box_flip"])
@@ -24,8 +21,7 @@ parser.add_argument("--out", type=str, default="simulation_rl_infra/outputs/traj
 parser.add_argument("--realtime", action="store_true", help="按 60 Hz 实时播，方便看视口")
 parser.add_argument("--hold", action="store_true", help="跑完后保留窗口，按 Ctrl+C 结束")
 parser.add_argument("--env_spacing", type=float, default=None, help="环境间距，默认按场景足迹自动给")
-add_launcher_args(parser)
-args = parser.parse_args()
+args = parse_launcher_args(parser)
 
 import os
 
@@ -37,9 +33,7 @@ if getattr(args, "visualizer", None) is None and os.environ.get("DISPLAY"):
 import torch
 import numpy as np
 
-import simulation_rl_infra
-
-simulation_rl_infra.register_tasks()
+register_tasks()
 from simulation_rl_infra.data import EpisodeRecord, TrajectoryStep, TrajectoryWriter
 from simulation_rl_infra.envs import load_rl_cfg, make_rl_env
 from simulation_rl_infra.policy import DummyPolicy
