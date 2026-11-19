@@ -195,7 +195,8 @@ def make_mimic_followers_passive(stage, robot: ET.Element) -> None:
 
 def main(args: argparse.Namespace) -> int:
     from isaaclab.sim.converters import UrdfConverter, UrdfConverterCfg
-    from pxr import Usd
+    from pxr import Usd, UsdPhysics
+    from lemo_appearance import add_lemo_appearance
 
     for name in args.models:
         urdf, robot, mappings = source_info(name)
@@ -227,6 +228,14 @@ def main(args: argparse.Namespace) -> int:
             pending = destination.with_suffix(".pending.usd")
             try:
                 stage.Flatten().Export(str(pending))
+                flat = Usd.Stage.Open(str(pending))
+                # Multi-physics conversion can emit convexHull on individual meshes.
+                for prim in flat.Traverse():
+                    if prim.HasAPI(UsdPhysics.MeshCollisionAPI):
+                        UsdPhysics.MeshCollisionAPI(prim).GetApproximationAttr().Set(COLLISION_APPROXIMATION)
+                if name == "LEMO":
+                    add_lemo_appearance(flat)
+                flat.GetRootLayer().Save()
                 report = validate_usd(pending, robot)
                 os.replace(pending, destination)
             finally:

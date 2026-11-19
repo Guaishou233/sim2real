@@ -119,6 +119,11 @@ def install_cameras(runtime, config: dict) -> None:
 def read_cameras(runtime, config: dict) -> dict[str, torch.Tensor]:
     if not config:
         return {}
+    with runtime.camera_capture():
+        return _capture_rgb(runtime, config)
+
+
+def _capture_rgb(runtime, config) -> dict[str, torch.Tensor]:
     runtime.sim.render()
     result = {}
     for name in config:

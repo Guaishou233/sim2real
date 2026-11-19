@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import math
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -119,6 +120,8 @@ class SceneRuntime:
         self.bodies: SceneRigidBodies | None = None
         self._opened = False
         self._owns_sim = False
+        self._collider_view = None
+        self.camera_capture = nullcontext
 
     # ------------------------------------------------------------------
     # 只读信息
@@ -232,6 +235,16 @@ class SceneRuntime:
         self.conveyors.bind(plates)
         self.conveyors.drive()
         self.bodies.validate()
+        if self.sim.has_gui:
+            if is_newton:
+                from .newton_collider_view import NewtonColliderViewportControl
+
+                self._collider_view = NewtonColliderViewportControl(self.sim)
+            else:
+                from .collider_view import PhysxColliderViewportControl
+
+                self._collider_view = PhysxColliderViewportControl(self.scene.sensors.values())
+                self.camera_capture = self._collider_view.camera_capture
         self._opened = True
         if self.robots:
             # 关节目标和根位姿都回到任务配置的开局值，避免第一帧被零目标拽走。
@@ -297,6 +310,10 @@ class SceneRuntime:
             self.scene.update(dt)
 
     def close(self) -> None:
+        if self._collider_view is not None:
+            self._collider_view.close()
+            self._collider_view = None
+            self.camera_capture = nullcontext
         self.scene = None
         self.robot = None
         self.robots = {}

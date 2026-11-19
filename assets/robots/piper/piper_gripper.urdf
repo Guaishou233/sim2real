@@ -26,13 +26,8 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="/home/whisper/IsaacLab/simulation_rl_infra/assets/robots/piper/meshes/dae/base_Link.dae" />
+          filename="meshes/dae/base_Link.dae" />
       </geometry>
-      <material
-        name="">
-        <color
-          rgba="0.59216 0.61961 0.65098 1" />
-      </material>
     </visual>
     <collision>
       <origin
@@ -40,7 +35,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="/home/whisper/IsaacLab/simulation_rl_infra/assets/robots/piper/meshes/dae/base_Link.dae" />
+          filename="meshes/dae/base_Link.dae" />
       </geometry>
     </collision>
   </link>
@@ -66,13 +61,8 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="/home/whisper/IsaacLab/simulation_rl_infra/assets/robots/piper/meshes/dae/J1.dae" />
+          filename="meshes/dae/J1.dae" />
       </geometry>
-      <material
-        name="">
-        <color
-          rgba="0.59216 0.61961 0.65098 1" />
-      </material>
     </visual>
     <collision>
       <origin
@@ -80,7 +70,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="/home/whisper/IsaacLab/simulation_rl_infra/assets/robots/piper/meshes/dae/J1.dae" />
+          filename="meshes/dae/J1.dae" />
       </geometry>
     </collision>
   </link>
@@ -124,7 +114,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="/home/whisper/IsaacLab/simulation_rl_infra/assets/robots/piper/meshes/dae/J2.dae" />
+          filename="meshes/dae/J2.dae" />
       </geometry>
     </visual>
     <collision>
@@ -133,7 +123,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="/home/whisper/IsaacLab/simulation_rl_infra/assets/robots/piper/meshes/dae/J2.dae" />
+          filename="meshes/dae/J2.dae" />
       </geometry>
     </collision>
   </link>
@@ -177,13 +167,8 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="/home/whisper/IsaacLab/simulation_rl_infra/assets/robots/piper/meshes/dae/J3.dae" />
+          filename="meshes/dae/J3.dae" />
       </geometry>
-      <material
-        name="">
-        <color
-          rgba="0.59216 0.61961 0.65098 1" />
-      </material>
     </visual>
     <collision>
       <origin
@@ -191,7 +176,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="/home/whisper/IsaacLab/simulation_rl_infra/assets/robots/piper/meshes/dae/J3.dae" />
+          filename="meshes/dae/J3.dae" />
       </geometry>
     </collision>
   </link>
@@ -235,13 +220,8 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="/home/whisper/IsaacLab/simulation_rl_infra/assets/robots/piper/meshes/dae/J4.dae" />
+          filename="meshes/dae/J4.dae" />
       </geometry>
-      <material
-        name="">
-        <color
-          rgba="0.69804 0.69804 0.69804 0.875" />
-      </material>
     </visual>
     <collision>
       <origin
@@ -249,7 +229,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="/home/whisper/IsaacLab/simulation_rl_infra/assets/robots/piper/meshes/dae/J4.dae" />
+          filename="meshes/dae/J4.dae" />
       </geometry>
     </collision>
   </link>
@@ -293,13 +273,8 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="/home/whisper/IsaacLab/simulation_rl_infra/assets/robots/piper/meshes/dae/J5.dae" />
+          filename="meshes/dae/J5.dae" />
       </geometry>
-      <material
-        name="">
-        <color
-          rgba="0.59216 0.61961 0.65098 1" />
-      </material>
     </visual>
     <collision>
       <origin
@@ -307,7 +282,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="/home/whisper/IsaacLab/simulation_rl_infra/assets/robots/piper/meshes/dae/J5.dae" />
+          filename="meshes/dae/J5.dae" />
       </geometry>
     </collision>
   </link>
@@ -351,13 +326,8 @@
         rpy="-1.57 0 3.14" />
       <geometry>
         <mesh
-          filename="/home/whisper/IsaacLab/simulation_rl_infra/assets/robots/piper/meshes/dae/gripper_base_100_v2.dae" scale="0.8 0.8 0.8"/>
+          filename="meshes/dae/gripper_base_100_v2.dae" scale="0.8 0.8 0.8"/>
       </geometry>
-      <material
-        name="">
-        <color
-          rgba="1 1 1 1" />
-      </material>
     </visual>
     <collision>
       <origin
@@ -365,7 +335,7 @@
         rpy="-1.57 0 3.14" />
       <geometry>
         <mesh
-          filename="/home/whisper/IsaacLab/simulation_rl_infra/assets/robots/piper/meshes/dae/gripper_base_100_v2.dae" scale="0.8 0.8 0.8"/>
+          filename="meshes/dae/gripper_base_100_v2.dae" scale="0.8 0.8 0.8"/>
       </geometry>
     </collision>
   </link>
@@ -391,15 +361,12 @@
 <link name="link7">
   <visual>
     <geometry>
-      <mesh filename="/home/whisper/IsaacLab/simulation_rl_infra/assets/robots/piper/meshes/dae/J7.dae" />
+      <mesh filename="meshes/dae/J7.dae" />
     </geometry>
-    <material name="LightGrey">
-      <color rgba="0.7 0.7 0.7 1.0"/>
-    </material>
   </visual>
   <collision>
     <geometry>
-      <mesh filename="/home/whisper/IsaacLab/simulation_rl_infra/assets/robots/piper/meshes/dae/J7.dae" />
+      <mesh filename="meshes/dae/J7.dae" />
     </geometry>
   </collision>
   <inertial>
@@ -443,16 +410,13 @@
         <visual>
         <origin xyz="0 0 0" rpy="0 0 0" />
         <geometry>
-          <mesh filename="/home/whisper/IsaacLab/simulation_rl_infra/assets/robots/piper/meshes/dae/J8.dae" />
+          <mesh filename="meshes/dae/J8.dae" />
         </geometry>
-        <material name="">
-            <color rgba="0.792156862745098 0.819607843137255 0.933333333333333 1" />
-        </material>
         </visual>
         <collision>
         <origin xyz="0 0 0" rpy="0 0 0" />
         <geometry>
-          <mesh filename="/home/whisper/IsaacLab/simulation_rl_infra/assets/robots/piper/meshes/dae/J8.dae" />
+          <mesh filename="meshes/dae/J8.dae" />
         </geometry>
         </collision>
     </link>

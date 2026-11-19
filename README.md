@@ -47,6 +47,15 @@ export OMNI_KIT_ACCEPT_EULA=yes
 
 直接运行仿真 Python 脚本时使用 Isaac Lab 3 的完整参数名。用 `--device cuda:0` 指定启动设备，用 `--viz kit` 打开 Kit 视口，用 `--viz none` 显式关闭视口。相机由入口按任务需要启用。未知参数和已弃用的参数值会在启动仿真前报错。
 
+### 查看碰撞体
+
+遥操、脚本回放、策略评测和强化学习共用 Kit 视口顶栏的 **Colliders** 按钮。单击查看场景碰撞体，再次单击隐藏。可以在动作执行中切换，回合重置会保留显示状态。用键盘遥操查看 LEMO 时，可运行 `./scripts/teleop.sh lemo --teleop-mode keyboard`，把视角拉近到待检查的关节再切换。
+
+- **PhysX** 使用 Kit 原生碰撞显示。只想检查一根连杆时，在 Stage 树选中对应的碰撞 prim，再在视口眼睛菜单选择 **Show By Type → Physics → Colliders → Selected**。
+- **Newton/Kamino** 打开 Kit 内的 **Newton Colliders** 面板。首次打开需要构建显示几何，之后切换会复用面板。面板从相同视角显示 Newton 解析后的刚体碰撞形状。移动主视口镜头或机械臂时，两边同步更新。如果使用独立的 Newton GL 视窗，可在 **Visualization Markers → Show Collision** 中切换。
+
+按钮只控制调试显示。机器人自身碰撞由任务 YAML 的 `robot.self_collisions` 控制，即使该项为 `false`，仍可以查看各连杆的碰撞体。PhysX 显示轮廓期间，策略相机与视口分开渲染，头部和腕部 RGB 采集时隐藏调试线框。
+
 ## 遥操
 
 [teleop.sh](scripts/teleop.sh) 选择仿真机器人，**默认使用键盘遥操，不启动真机反馈连接**。终端中不传机型时会提示选择；明确传入机型可直接启动：
@@ -142,7 +151,7 @@ MAX_EPOCHS=10 ./scripts/train_rlinf.sh mlp box_flip lemo \
   runner.logger.log_path="$SIMRL_RUN_DIR"
 ```
 
-增加 `--viz` 会为这次新训练打开 Kit 视口，不会附着到已有训练进程。视口主要在环境步进时刷新。PhysX 可视训练会加载碰撞调试菜单，碰撞轮廓可在视口的 **Show By Type → Physics → Colliders** 中开启。
+增加 `--viz` 会为这次新训练打开 Kit 视口，不会附着到已有训练进程。视口主要在环境步进时刷新，顶栏的 **Colliders** 可在训练期间切换碰撞体显示。
 
 `MAX_STEPS` 控制回合与 rollout 步数，启动脚本默认设为 240；它必须能被动作块长度整除。MLP 模板单独读取时的步数是 8，经过启动脚本后会被覆盖。默认训练关闭周期评估、每轮保存 checkpoint。MLP 环境内部的奖励 tracker 仍使用默认 240 步，修改外层步数时需同时核对内部超时配置。
 
@@ -311,6 +320,14 @@ teleop:
 
 当前 `robot.self_collisions: false` 关闭同一机器人内连杆及左右臂之间的碰撞。机器人与箱子、台面等外部物体继续计算接触。遥操、脚本和 RL 在下次创建场景时读取该设置。
 
+[LEMO.usd](assets/robots/galaxea/lemo_description/usd/LEMO.usd) 默认选择 `appearance = az1_photo`。这套材质参照 AZ1 头部和腕部实拍图，为双臂配置银灰外壳、石墨色臂段、深色关节罩、银色指座和哑光黑夹指。颜色、金属度与粗糙度取自照片观感的估计值。遥操、策略脚本、RL 和两种 AZ1 冻结评测都从同一机器人资产读取材质，重新创建场景后生效。Kit 视口与 RGB 相机使用相同的外观。
+
+需要对照 [源 URDF](assets/robots/galaxea/lemo_description/urdf/LEMO.urdf) 时，在 Kit 中选中机器人根节点，将 `appearance` 变体切换为 `urdf`，即可查看原始灰色配色。两套外观共用网格和物理参数。重新运行 `convert_galaxea_usd.py --models LEMO` 会一并生成这两个变体，照片材质参数见 [lemo_appearance.py](scripts/lemo_appearance.py)。
+
+LEMO 的 [PhysX GPU 候选资产](assets/robots/galaxea/lemo_description/usd/LEMO_precise_physx.usd) 可直接在 Isaac Sim 打开。它给左右臂第 2、5、6 连杆使用闭合外壳和签名距离场（SDF）。`lemo_bi` 默认加载原版 `LEMO.usd`。对照回放在首次 `env.reset()` 前将 `env.runtime.scene_cfg.robot.spawn.usd_path` 指向候选文件的绝对路径，并在构建环境配置时开启 `robot.self_collisions`。
+
+用 0.4 m 臂距回放 1117Li 种子 1 的原始关节指令时，在第 116–131 拍，候选资产的右臂第 2、6 连杆在原始 STL 表面仍有 0.24–0.47 mm 间隙时受力。种子 0、2 的另外 32 个受力采样姿态中，最大间隙为 5.78 mm，最大采样穿入约 0.31 mm。[验证记录](assets/robots/galaxea/lemo_description/usd/LEMO_precise_physx.validation.json) 包含网格误差与固定动作回放结果。要从标准 USD 重建，使用安装了 `pymeshfix==0.18.1` 的 lab3 解释器运行 [prepare_lemo_collision_usd.py](scripts/prepare_lemo_collision_usd.py)。
+
 `arm_spacing` 是左右臂座中心距，单位米；`null` 保留源资产间距。目前 LEMO / Piper 双臂有安装关节元数据，OpenArm 未提供该间距适配，切换时需要将该项设为 `null`。调整只作用于内存 stage，完整运动链、关节锚点与腕相机一起移动。
 
 动作按受控臂逐一拼接 `[关节目标..., 夹爪开度]`。当前 LEMO / Piper 双臂为 14 维，OpenArm 双臂为 16 维；单臂布局也可配置。适配器执行方向、零偏和夹爪行程映射，并限制关节目标每步变化，默认上限 `0.15 rad`。策略接口返回 `(H,D)`，环境每步接收 `(B,D)`，单环境可传 `(D,)`；维度不符或非有限值会报错。
@@ -370,7 +387,7 @@ LEMO 三路 RGB 为 `head_rgb`、`left_wrist_rgb`、`right_wrist_rgb`，输出�
 | --- | --- |
 | [assets/Sences](assets/Sences) | 任务场景与流水线资产 |
 | [assets/robots/galaxea](assets/robots/galaxea) | LEMO 等本地机器人 URDF、网格和生成 USD |
-| [assets/robots/piper](assets/robots/piper) | Piper 本地资产 |
+| [assets/robots/piper](assets/robots/piper) | Piper 单臂与双臂资产，使用 DAE 自带的外壳、关节和夹爪分区材质 |
 | [assets/objects](assets/objects) | 场景物体与引用资源 |
 | [assets/data/model/speed_rlt](assets/data/model/speed_rlt) | Speed 配置、DINOv2 与 RL Token 权重位置 |
 | [scripts](scripts) | 环境安装、交互、训练和 USD 转换工具 |
@@ -378,4 +395,8 @@ LEMO 三路 RGB 为 `head_rgb`、`left_wrist_rgb`、`right_wrist_rgb`，输出�
 
 OpenArm 通过 Isaac Lab 资产配置解析远程资源；已有 Factory / YCB / KLT 等资源工具不代表这些任务已注册。新机型通过 `register_robot_asset()` 注册资产规格与 Articulation 工厂，再核对控制和模型接口。
 
-Piper 源资产修改后重跑 `prepare_piper_dual_urdf.py` 与 `convert_piper_usd.py`；Galaxea USD 由 `convert_galaxea_usd.py` 生成。流水线的转换、拆分和带速配置工具分别为 `convert_assembly_line_usd.py`、`split_assembly_line_usd.py`、`configure_pipeline_conveyors.py`，它们属于资产制作流程，不在每步仿真循环中。
+Piper 的源文件 [piper_gripper.urdf](assets/robots/piper/piper_gripper.urdf) 通过相对路径引用 DAE，颜色来自网格内的材质分区。Isaac Sim 使用 USD 中的 OmniPBR 材质，通用 USD 查看器可读取对应的 `UsdPreviewSurface`。在 `visual` 上添加整条连杆的颜色会覆盖分区配色。
+
+Piper 源资产修改后重跑 `prepare_piper_dual_urdf.py` 与 `convert_piper_usd.py`。核对新导入的外观时，可给转换脚本传 `--usd-dir /tmp/piper-preview`，在独立目录生成 Lab 3 分层 USD。当前仓库使用的 [双臂资产](assets/robots/piper/piper_dual.usd) 保留任务所用的固定安装关节路径。
+
+Galaxea USD 由 `convert_galaxea_usd.py` 生成。流水线的转换、拆分和带速配置工具分别为 `convert_assembly_line_usd.py`、`split_assembly_line_usd.py`、`configure_pipeline_conveyors.py`，它们属于资产制作流程，不在每步仿真循环中。

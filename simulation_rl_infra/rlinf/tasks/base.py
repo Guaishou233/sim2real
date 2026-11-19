@@ -103,10 +103,6 @@ class SimRLInfraIsaaclabTaskEnv(IsaaclabBaseEnv):
             self._launch = launch
             import omni.kit.app
 
-            if show_viewport and physics_backend == "physx":
-                from simulation_rl_infra.rlinf.isaac_process import enable_physx_debug_ui
-
-                enable_physx_debug_ui()
             sim_app = omni.kit.app.get_app()
             import simulation_rl_infra
 

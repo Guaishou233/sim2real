@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""按 config.yaml 重导 Piper dual USD。需 Isaac Sim / Lab 3。
+"""用 Isaac Sim / Lab 3 从双臂 URDF 和 DAE 网格生成 Piper 分层 USD。
 
 用法：
   ~/.venvs/lab3/bin/python scripts/convert_piper_usd.py
@@ -15,23 +15,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from isaaclab.app import launch_simulation
 from simulation_rl_infra import parse_launcher_args
 
-parser = argparse.ArgumentParser(description="Re-convert Piper dual URDF → USD")
-args = parse_launcher_args(parser)
-
-from isaaclab.sim.converters import UrdfConverter, UrdfConverterCfg
-
 ROOT = Path(__file__).resolve().parents[1]
 URDF = ROOT / "assets/robots/piper/piper_dual.urdf"
 USD_DIR = ROOT / "assets/robots/piper"
 
 
-def main() -> int:
+def main(usd_dir: Path) -> int:
+    from isaaclab.sim.converters import UrdfConverter, UrdfConverterCfg
+
     if not URDF.is_file():
         print(f"[err] missing {URDF}; run prepare_piper_dual_urdf.py first")
         return 1
     cfg = UrdfConverterCfg(
         asset_path=str(URDF),
-        usd_dir=str(USD_DIR),
+        usd_dir=str(usd_dir.resolve()),
         force_usd_conversion=True,
         fix_base=True,
         joint_drive=UrdfConverterCfg.JointDriveCfg(
@@ -49,5 +46,8 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Re-convert Piper dual URDF → USD")
+    parser.add_argument("--usd-dir", type=Path, default=USD_DIR, help="Directory for generated USD layers")
+    args = parse_launcher_args(parser)
     with launch_simulation(None, args):
-        raise SystemExit(main())
+        raise SystemExit(main(args.usd_dir))
