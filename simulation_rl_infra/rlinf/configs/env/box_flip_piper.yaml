@@ -22,6 +22,11 @@ scene:
   # USD 里没有机械臂；robot 段由 Asset Adapter 挂到 InteractiveScene。
   robot_prim: ""
 
+# 冻结 AZ1 基线要求箱子落在交接台台面并脱手。路径相对每份场景根。
+az1_baseline:
+  landing_surface_paths: [pipline/AssemblyLine/TransferTable/Worktop/Part_250/Collision]
+  time_cost_per_second: 0.01
+
 physics:
   backend: physx
   parser: physx

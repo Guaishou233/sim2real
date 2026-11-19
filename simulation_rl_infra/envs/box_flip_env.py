@@ -73,6 +73,11 @@ class BoxFlipEnv:
         self.action_adapter = None
         self.action_dim = self.action_spec.action_dim
         self.reward_tracker = TensorFlipRewardTracker(FlipRewardCfg(**getattr(cfg, "reward_config", {})))
+        self.contacts = None
+        if self.reward_tracker.cfg.landing_surface_paths:
+            if cfg.physics_backend != "physx":
+                raise ValueError("filtered landing-surface contact requires PhysX")
+            self.runtime.scene_cfg.stage.spawn.activate_contact_sensors = True
         # 只读一次源 USD，随后把实际盒子名册展开到各环境；不假定盒子数量或编号。
         self.box_suffixes = scene_box_paths("", self.usd_path)
         self.env_box_paths: tuple[tuple[str, ...], ...] = tuple(
@@ -110,6 +115,9 @@ class BoxFlipEnv:
         self.action_adapter.reset(indices)
         if not self._boxes:
             self._bind_boxes()
+            if self.reward_tracker.cfg.landing_surface_paths:
+                from simulation_rl_infra.tasks.box_flip.contacts import BoxContacts
+                self.contacts = BoxContacts(self, self.reward_tracker.cfg.landing_surface_paths)
         poses = self._read_poses()
         self.reward_tracker.reset(poses, indices)
         self._last_obs = self._observe(poses)
@@ -126,7 +134,10 @@ class BoxFlipEnv:
             raise ValueError("control_hz must divide the USD physics frequency")
         self.runtime.step(frames)
         poses = self._read_poses()
-        reward, done, timeout, flags = self.reward_tracker.step(poses, frames * physics_dt)
+        contacts = self.contacts.read() if self.contacts is not None else {}
+        landed = (contacts["worktop_contact"] & ~contacts["robot_contact"]) if contacts else None
+        reward, done, timeout, flags = self.reward_tracker.step(poses, frames * physics_dt, landed=landed)
+        flags.update(contacts)
         info = {key: mask.tolist() for key, mask in flags.items()}
         return self._observe(poses), reward, done, timeout, info
 
@@ -134,6 +145,7 @@ class BoxFlipEnv:
         if self._closed:
             return
         self._closed = True
+        self.contacts = None
         self._boxes = ()
         self.action_adapter = None
         self.runtime.close()

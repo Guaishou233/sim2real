@@ -71,11 +71,11 @@ def validate_feature_config(config: dict) -> None:
         if not exists:
             missing.append(f"{key}: {value}")
     if missing:
-        raise FileNotFoundError("缺少原始模型文件（应放入 assets/data/model/speed_rlt）：\n  "
+        raise FileNotFoundError("PPO 缺少以下模型资源：\n  "
                                 + "\n  ".join(missing)
-                                + "\n正式权重尚未提供；无权重的原模型测试请使用 scripts/test_speed_rlt.sh。")
+                                + "\n原始 AZ1 checkpoint 的仿真基线入口为 scripts/eval_az1_box_flip.py。")
     if config.get("reference_format") != "torchscript":
-        raise ValueError("this production provider requires a TorchScript export; raw Duo checkpoint loading has not been validated")
+        raise ValueError("Speed PPO requires a TorchScript export; use scripts/eval_az1_box_flip.py for raw AZ1 checkpoints")
     dino = Path(config["dinov2_path"])
     if not (dino / "config.json").is_file() or not any(dino.glob("*.safetensors")) and not any(dino.glob("*.bin")):
         raise FileNotFoundError(f"{dino}: expected local HuggingFace DINOv2 config.json and weights")

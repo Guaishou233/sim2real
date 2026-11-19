@@ -3,7 +3,7 @@
 from pathlib import Path
 
 import pytest
-from pxr import Sdf, Usd, UsdGeom, UsdPhysics
+from pxr import Sdf, Usd, UsdGeom, UsdPhysics, UsdShade
 
 from simulation_rl_infra.envs.scene.conveyor import cloned_conveyors, prepare_conveyors
 
@@ -32,6 +32,9 @@ def test_disables_owned_colliders_and_keeps_independent_bodies(split):
     # CollisionAPI 的默认值为 true；未手动创建 collisionEnabled 也应能关闭。
     for shape in shapes:
         UsdPhysics.CollisionAPI.Apply(shape)
+    rubber = UsdShade.Material.Define(stage, ROOT + "/Rubber")
+    UsdPhysics.MaterialAPI.Apply(rubber.GetPrim()).CreateDynamicFrictionAttr(0.65)
+    UsdShade.MaterialBindingAPI.Apply(body).Bind(rubber, materialPurpose="physics")
     nested = UsdGeom.Xform.Define(stage, path + "/IndependentBody").GetPrim()
     UsdPhysics.RigidBodyAPI.Apply(nested)
     nested_shape = UsdGeom.Cube.Define(stage, path + "/IndependentBody/Collision").GetPrim()
@@ -58,7 +61,13 @@ def test_disables_owned_colliders_and_keeps_independent_bodies(split):
     assert nested.HasAPI(UsdPhysics.RigidBodyAPI)
     proxy = stage.GetPrimAtPath(ROOT + "/ConveyorProxy_0")
     assert UsdPhysics.CollisionAPI(proxy).GetCollisionEnabledAttr().Get() is True
-    assert not proxy.HasAPI(UsdPhysics.RigidBodyAPI)
+    assert proxy.HasAPI(UsdPhysics.RigidBodyAPI)
+    assert not UsdPhysics.RigidBodyAPI(proxy).GetKinematicEnabledAttr().Get()
+    material, _ = UsdShade.MaterialBindingAPI(proxy).ComputeBoundMaterial("physics")
+    assert material.GetPath() == rubber.GetPath()
+    filtered = set(UsdPhysics.FilteredPairsAPI(proxy).GetFilteredPairsRel().GetTargets())
+    assert neighbour.GetPath() in filtered
+    assert nested.GetPath() not in filtered
     assert stage.GetRootLayer().ExportToString() == original
     assert prepare_conveyors(stage, ROOT) == []
 
@@ -99,7 +108,7 @@ def test_newton_imports_proxies_before_cloning_and_reads_each_world():
     stage = Usd.Stage.CreateInMemory()
     prototype = stage.DefinePrim(ROOT, "Xform")
     prototype.GetReferences().AddReference(str(SCENE))
-    source_surfaces = prepare_conveyors(stage, ROOT, source=prototype)
+    source_surfaces = prepare_conveyors(stage, ROOT, source=prototype, kinematic=True)
     clone = ROOT.replace("env_0", "env_1")
     origin = UsdGeom.Xform.Define(stage, "/World/envs/env_1")
     origin.AddTranslateOp().Set((26, 0, 0))
@@ -111,4 +120,19 @@ def test_newton_imports_proxies_before_cloning_and_reads_each_world():
         assert b.prim_path == a.prim_path.replace(ROOT, clone)
         assert b.velocity == a.velocity
         assert b.min_xy == pytest.approx((a.min_xy[0] + 26, a.min_xy[1]))
-    assert stage.GetPrimAtPath(clone + "/ConveyorProxy_0").HasAPI(UsdPhysics.CollisionAPI)
+    plate = stage.GetPrimAtPath(clone + "/ConveyorProxy_0")
+    assert plate.HasAPI(UsdPhysics.CollisionAPI)
+    assert UsdPhysics.RigidBodyAPI(plate).GetKinematicEnabledAttr().Get()
+    assert plate.GetAttribute("newton:contactMargin").Get() == pytest.approx(0.005)
+
+
+def test_standalone_stage_can_create_a_separate_proxy_root():
+    stage = Usd.Stage.CreateInMemory()
+    prim = UsdGeom.Cube.Define(stage, "/World/Belt").GetPrim()
+    UsdPhysics.CollisionAPI.Apply(prim)
+    body = UsdPhysics.RigidBodyAPI.Apply(prim)
+    body.CreateKinematicEnabledAttr(True)
+    body.CreateVelocityAttr((0.25, 0, 0))
+    surface, = prepare_conveyors(stage, ROOT)
+    assert surface.prim_path == "/World/Belt"
+    assert surface.proxy_path == ROOT + "/ConveyorProxy_0"

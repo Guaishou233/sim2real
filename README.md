@@ -161,7 +161,7 @@ MAX_EPOCHS=1 MAX_STEPS=240 ./scripts/train_rlinf.sh mlp box_flip lemo \
   physics_backend=newton physics_parser=newton runner.logger.log_path="$SIMRL_RUN_DIR"
 ```
 
-Newton 在场景克隆期间构建物理模型，因此在源环境生成静态传送带碰撞体，然后将每个环境的带面与盒子绑定。机器人使用资产中声明的碰撞过滤对。Newton 将过滤对写在刚体上，以覆盖网格分解后的全部凸体。Kamino 为每环境预留 2048 个接触点，已用默认 LEMO 完成单环境 240 步 PPO 采样与双环境状态读写检查。
+Newton 在场景克隆期间构建物理模型，因此在克隆前为每段传送带生成运动学盒形碰撞体。Kamino 使用带面的给定速度求解它与货物的摩擦接触。碰撞板取 5 mm 接触余量，使轻放的箱子由运动带面支撑，减少下方固定面板同时承重。机器人使用资产中声明的碰撞过滤对。Newton 将过滤对写在刚体上，以覆盖网格分解后的全部凸体。Kamino 为每环境预留 2048 个接触点，已用默认 LEMO 完成单环境 240 步 PPO 采样与双环境状态读写检查。
 
 翻箱任务将纸箱建模为装有轻货、质量均匀分布的 **0.50 kg** 包裹。该值是含包装的仿真假设。以箱体局部 X、Y、Z 方向的外尺寸（约 15.68 × 25.80 × 15.40 cm）按均匀长方体计算，质心取包围盒中心（距局部原点向上约 7.76 cm），主轴与箱体坐标轴对齐，三轴主惯量约为 (0.003760, 0.002012, 0.003797) kg·m²。PhysX 和 Newton 共用任务场景中 `/World/longbox_a10` 的这组显式质量属性。接触摩擦沿用原始 SimReady [纸板物理材质](materials/physics/physics_cardboard.usda)。
 
@@ -178,14 +178,14 @@ z_rl + 状态 + 参考动作块 + 已有偏移
 
 原修正 Actor 使用 3 个偏移节点插值成 30 步，默认总偏移限制 ±3°、节点相对已有偏移最多变化 ±1°；夹爪沿用基础策略。PPO 按动作块计算概率和奖励，并按环境、回合及实际执行步数维护偏移历史。
 
-正式训练入口需要以下本地资源。当前模型目录只有配置文件，正式权重尚未提供：
+本机已下载 1114g 和 1117Li 的原始 SFT 发布包，以及公开的 DINOv2。PPO 入口使用以下资源：
 
 ```text
 assets/data/model/speed_rlt/
 ├── actor_config.json           # 已有：修正 Actor 配置
 ├── dit_yuqi_random_test.json    # 已有：完整模型随机初始化测试配置
 ├── rl_token/best.pt            # 待提供：token 权重与归一化统计
-├── dinov2-base/                # 待提供：匹配的 HF 配置与权重
+├── dinov2-base/                # 本机已校验：HF 配置与权重 d73036b5…
 ├── base/reference_scripted.pt  # 待提供：真实基础策略的 TorchScript 导出
 └── actor.pt                    # 可选：已训练的原修正 Actor
 ```
@@ -193,6 +193,47 @@ assets/data/model/speed_rlt/
 基础策略导出接口为 `reference(images, states) → (B,H,14)`，`H >= 30`；图像键为 `head_cam/left_cam/right_cam`，图像为 NCHW、float32、范围 `[0,1]`，状态和输出必须使用配置的绝对关节单位。原始 Duo 训练 checkpoint 不能直接当作该 TorchScript 文件加载。
 
 补齐资源后可使用 `./scripts/train_rlinf.sh speed_rlt box_flip lemo`。`actor.model.actor_checkpoint` 可初始化原修正 Actor；`MODEL_PATH` 可加载兼容的模型权重；完整训练恢复使用 `runner.resume_dir`。恢复训练会重新复位仿真并重建偏移历史。
+
+### 原始 AZ1 checkpoint 的单环境基线
+
+[eval_az1_box_flip.py](scripts/eval_az1_box_flip.py) 通过原版 `dit_yuqi.serve_lemo.LemoPolicy` 加载 `assets/data/model/AZ1_1114g_scratch_gc14_onconv_nostill_1113jrecipe_big768x12/step_017000.pt` 和同目录的 `az1_variant.json`。从 OSS 下载的 5 个清单项均通过 SHA-256 校验。模型进程按 checkpoint 加载网络和归一化统计，执行双臂第五关节反向映射和夹爪 0–100 ↔ 0–70 映射。Isaac 进程使用任务 YAML、三路 640×400 RGB、14 维绝对关节目标和原版 SimBoard。两进程仅通过本机套接字通信。
+
+本机已将相邻 DIT_Yuqi 仓库的 `az1` 分支单独检出至 `third_party/DIT_Yuqi_az1`（`6f12995`），Speed-RLtoken 使用 `b325f81`。在其他机器上需准备这两份源码和模型解释器；本机模型进程使用 Transformers 4.51.3。以下命令每次创建独立结果目录。
+
+```bash
+source scripts/lab3_env.sh
+export OMNI_KIT_ACCEPT_EULA=yes
+export PYTHONPATH="$PWD/third_party/DIT_Yuqi_az1/src:$PWD/../Speed-RLtoken/src:$PYTHONPATH"
+"$SIMRL_PYTHON" scripts/eval_az1_box_flip.py --device cuda:0 --viz none \
+  --policy-python "$HOME/miniconda3/envs/py311/bin/python" --seeds 0 1 2 --steps 240 --video
+```
+
+每次推理生成 50 拍参考动作；30 Hz 队列余量降到 20 拍时再次请求，速度为 1，RTC 窗口为 20 拍，平滑窗口为 7。为便于同种子比较，板端与服务端均按 65 ms 推理耗时外加 40 ms 网络耗时推进仿真时钟。每个回合重置场景、队列与服务端 RTC 历史；种子控制 Duo 采样，箱子初始位置来自同一 USD。
+
+可用 `--checkpoint` 指定其他原始 AZ1 权重，入口自动读取同目录的 `az1_variant.json`。对于使用历史头部图像的模型，`board.requests.json` 的 `lag_ms` 记录所用图像距本次请求的仿真毫秒数，`lag_fallback` 表示该请求是否因没有匹配的历史帧而使用当前帧。
+
+本次将交接台台面选作有效落点，配置在任务 YAML 的 `az1_baseline`。箱子需触台、脱离机器人、局部 +Z 在世界 Z 的分量小于 −0.8，并满足速度限制连续 3 拍。每箱首次完成奖励 1，全部完成奖励 3，掉落惩罚 3。初始时间成本为每仿真秒 0.01。每拍结束时读取 PhysX 的箱体与机器人、带板、台面的成对法向力。LEMO 腕相机的滚转依据 AZ1 实拍中夹爪位于画面下方对齐，腕相机的其余外参和内参仍为估计值。
+
+`summary.json` 记录各回合成功、掉落或超时、腕部至箱体原点距离、接触拍数、关节目标限幅比例和冻结参数摘要。`steps.jsonl` 记录每个控制步。`replay.npz` 按单回合保存决策时刻和 reset 前最终观测对应的参考块、实测双臂状态、零修正偏移、区间内实际下发的目标、奖励和终止原因。按 `tick[i]:tick[i+1]` 取可变长动作区间，回报逐拍折扣，终止的 bootstrap 系数为 0，超时保留 `gamma ** steps`。三路 JPEG 与决策时刻一一对应。`--video` 另存 30 Hz 的头部、左腕、右腕同步视频。
+
+同一 USD 初态下，两个冻结 SFT 都以策略种子 0、1、2 各运行 24 秒。1114g 三次均超时，均未检测到机器人触箱。1117Li 使用 `AZ1_1117Li_ft1114g_lag31_d1116/step_008000.pt`，种子 1 有 55 拍触箱，触箱期间箱子始终受台面支撑，最大倾角 3.9°。其余两个种子未触箱。1117Li 同样三次均超时。每回合 24 次控制请求中，第一次使用当前头部帧，其余 23 次取到 1.000 或 1.133 秒前的头部帧。两轮结果分别保存在 `outputs/az1_baseline/1114g_24s_replay` 和 `outputs/az1_baseline/1117Li_24s_replay`。1114g 独立的 8 秒补测中有一个回合触箱 6 拍，未形成翻转。
+
+提供训练好的 `--rl-token /path/to/best.pt` 后，入口按 token 内嵌摘要核对本地 DINOv2，并把冻结编码器输出写入回放的 `z_rl`。这两个 OSS 发布包仅含基础策略。正例测试分别验证了机器人触箱信号和落台成功信号。当前原始 AZ1 入口用于冻结评测和回放采集；在线 TD3 的持久 Learner、Actor 权重同步及速度 Critic 训练仍待接入。
+
+### 只用 DIT_Yuqi 的冻结策略和动作队列测试 1117Li
+
+[eval_az1_dit.py](scripts/eval_az1_dit.py) 从 DIT_Yuqi 的 `az1` 分支加载 `LemoPolicy` 和 `BoardMirror`，默认权重为原始发布包 `AZ1_1117Li_ft1114g_lag31_d1116/step_008000.pt`。本机检出目录为 `third_party/DIT_Yuqi_az1_1117`，提交为 `8a8d8d0`。可用 `--dit-repo` 选择其他兼容检出。入口直接向 Isaac 关节适配器发送板端拼接、限幅后的 14 维绝对目标。在执行前后计算冻结参数摘要，同时检查已加载模块，核验整个测试未导入 `speed_rltoken` 或 `dit_yuqi.rlt`。
+
+```bash
+source scripts/lab3_env.sh
+OMNI_KIT_ACCEPT_EULA=yes OMP_NUM_THREADS=4 "$SIMRL_PYTHON" scripts/eval_az1_dit.py \
+  --device cuda:0 --viz none --steps 720 --seeds 0 1 2 --video \
+  --out "outputs/az1_baseline/1117Li_dit_only_$(date +%Y%m%d_%H%M%S)"
+```
+
+每个种子使用同一 USD 初态。为了与此前的冻结测试比较，显式使用原速、连续夹爪、平滑窗口 7、RTC 20 和 30 Hz；按 65 ms 推理加 40 ms 网络模拟时延。每个种子单独保存三相机视频、逐拍关节目标与实测状态、箱体倾角和接触标记。运行汇总包含模型和源码路径、SHA-256、板端参数、任务成功与掉落结果。
+
+### 无权重工程测试
 
 只验证无权重完整链路时使用：
 
@@ -236,13 +277,15 @@ flowchart TD
 | [data/trajectory.py](simulation_rl_infra/data/trajectory.py) | JSON 回合与轨迹写入 |
 | [tests](tests) | 动作、场景、传送带、模型、遥操等检查 |
 
-任务环境每步执行：`校验动作 → 转换关节目标 → 写入仿真 → 物理步进 → 更新场景状态 → 传送带交接 → 读取盒子位姿 → 计算奖励 → 返回关节/图像观测`。RLinf 在收集 rollout 后计算 GAE 和 returns、运行 PPO 更新，再将新权重同步给采样策略。
+任务环境每步执行：`校验动作 → 转换关节目标 → 写入关节目标与带面状态 → 物理步进（含摩擦接触）→ 更新场景状态 → 读取盒子位姿 → 计算奖励 → 返回关节/图像观测`。RLinf 在收集 rollout 后计算 GAE 和 returns、运行 PPO 更新，再将新权重同步给采样策略。
 
-`SceneRuntime` 引用整份 USD，场景级重力、时间步和求解器参数由 `physics_cfg.py` 对齐。刚体质量、惯量和碰撞来自 USD。机器人根位姿按生成点的父级局部坐标挂载，复位时使用各环境的世界位姿。
+`SceneRuntime` 引用整份 USD，场景级重力、时间步和求解器参数由 `physics_cfg.py` 对齐。机器人和货物的质量、惯量和碰撞来自 USD。机器人根位姿按生成点的父级局部坐标挂载，复位时使用各环境的世界位姿。
 
-盒子按 USD 中已有的 prim 路径注册为 `RigidObjectCfg(spawn=None)`，每个资产按环境编号批量读写。观测、传送带速度写入和局部复位共用这些 `RigidObject`，机器人关节读写走 `Articulation`。读取资产字段时，`as_torch` 直接使用 Tensor，遇到 Isaac Lab 的 `ProxyArray` 就取其共享的 `.torch` 视图。盒子观测、奖励和关节目标在仿真设备上计算，跨步保存的位姿和可修改的控制目标使用独立存储。实现见 [rigid_bodies.py](simulation_rl_infra/envs/scene/rigid_bodies.py) 和 [sim_tensors.py](simulation_rl_infra/sim_tensors.py)。
+盒子按 USD 中已有的 prim 路径注册为 `RigidObjectCfg(spawn=None)`，每个资产按环境编号批量读写。盒子观测和局部复位共用这些 `RigidObject`，机器人关节读写走 `Articulation`。读取资产字段时，`as_torch` 直接使用 Tensor，遇到 Isaac Lab 的 `ProxyArray` 就取其共享的 `.torch` 视图。盒子观测、奖励和关节目标在仿真设备上计算，跨步保存的位姿和可修改的控制目标使用独立存储。实现见 [rigid_bodies.py](simulation_rl_infra/envs/scene/rigid_bodies.py) 和 [sim_tensors.py](simulation_rl_infra/sim_tensors.py)。
 
-传送带通过内存中的静态碰撞代理和切向速度注入工作。落稳连续两步后接管盒子，并记录当时姿态；机械臂搬运、空中运动、离开带面或重新拿起时交还物理。完全支撑时锁定朝向和横向位置，放下已翻面的盒子会保留其朝向。参数与状态查询见 [conveyor.py](simulation_rl_infra/envs/scene/conveyor.py)。
+传送带的六段水平带面各有一块不可见的平整碰撞板（`ConveyorProxy_*`）。构建场景时，从 USD 中原带面的碰撞网格和带速求出板的高度、长宽和朝向，在内存中替换原带面碰撞。每个物理步开始时，运行时将板放回安装位，给板设置该段 USD 指定的切向速度。PhysX GPU 使用禁用重力的 100 kg 动态板，Newton/Kamino 使用受控的运动学板。碰撞板与相邻固定机架之间的接触被过滤，板和货物、机器人之间保留接触。
+
+箱子始终由刚体求解器积分。带面靠接触摩擦输送箱子，箱子可以打滑或倾斜。离开带边或被提起时，最后一个带面接触点消失，带面对箱子的作用随即结束，箱子保有当时的速度。带速持续施加在板上，即使带上没有货物。`runtime.conveyors.status()` 返回每块板的路径、带面名和目标速度。实现见 [conveyor.py](simulation_rl_infra/envs/scene/conveyor.py)。
 
 多环境位于 `/World/envs/env_i/ConveyorBelt`，当前场景自动间距约 26 m；`reset(env_ids=...)` 仅复位指定环境。LEMO 关闭 PhysX 快速物理复制、逐环境解析，保留场景克隆与 GPU 批量控制。
 
@@ -296,7 +339,7 @@ LEMO 三路 RGB 为 `head_rgb`、`left_wrist_rgb`、`right_wrist_rgb`，输出�
 
 朝向进度奖励为 `sum(previous_up_z - current_up_z)`；每箱首次稳定翻面 `+1`，所有盒子同时满足稳定条件后额外 `+3` 并返回 `terminated`。任一盒子掉落时本步奖励为 `-3` 并返回 `terminated`；超时返回 `truncated`。回合结束后不重复发奖。
 
-成功规则目前没有检查“由机器人完成翻转”或“放到下游指定区域”，也没有接触与抓取过程验收。遥操不使用这一奖励链路。
+常规 PPO 的成功规则未检查机器人接触或指定落点。原始 AZ1 单环境基线额外检查台面支撑与脱手，遥操使用独立的零奖励链路。
 
 ## 数据、评测与当前边界
 
@@ -325,7 +368,7 @@ LEMO 三路 RGB 为 `head_rgb`、`left_wrist_rgb`、`right_wrist_rgb`，输出�
 | [assets/robots/galaxea](assets/robots/galaxea) | LEMO 等本地机器人 URDF、网格和生成 USD |
 | [assets/robots/piper](assets/robots/piper) | Piper 本地资产 |
 | [assets/objects](assets/objects) | 场景物体与引用资源 |
-| [assets/data/model/speed_rlt](assets/data/model/speed_rlt) | 模型配置与待补齐的正式权重位置 |
+| [assets/data/model/speed_rlt](assets/data/model/speed_rlt) | Speed 配置、DINOv2 与 RL Token 权重位置 |
 | [scripts](scripts) | 环境安装、交互、训练和 USD 转换工具 |
 | [AGENTS.md](AGENTS.md) | 开发约束与修改约定 |
 

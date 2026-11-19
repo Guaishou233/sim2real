@@ -1,0 +1,1220 @@
+{
+ "name": "AZ1_1117Li_ft1114g_lag31_d1116",
+ "out_root": "/root/yyq_az1/runs",
+ "data": {
+  "caches": [
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261104_142020_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261104_162227_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261104_170513_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261104_174054_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261104_181913_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261105_095110_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261105_102617_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261105_105601_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261105_113104_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261105_142335_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261105_150211_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261105_154109_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261105_162727_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261105_170526_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261105_174754_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261106_141334_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261106_152834_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261106_160103_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261106_163556_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261109_142335_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261109_150138_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261109_154055_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261109_162326_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261109_170517_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261109_174513_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261109_182111_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261110_103025_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261110_134138_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261110_142337_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261110_150035_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261110_161242_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261110_165054_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261110_181519_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261111_095041_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261111_102521_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261111_105813_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261111_145532_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261111_162531_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261111_170742_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261111_181228_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261112_095055_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261112_102554_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261112_114355_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261112_173944_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261112_175654_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261112_182230_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261113_095155_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261113_100948_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261113_103403_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261113_111303_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261113_133458_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261113_142006_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261113_145354_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261113_152414_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261113_155640_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261113_163251_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261113_175546_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261113_182724_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261114_100132_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261114_103433_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261114_110518_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261114_144101_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261114_151130_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261114_173903_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261114_182020_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261115_100127_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261115_110119_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261115_112544_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261115_114106_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261115_133454_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261115_161802_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261115_162352_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261115_165903_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261115_171027_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261115_174421_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261115_180957_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261115_182832_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261116_094812_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261116_102559_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261116_110027_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261116_113452_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261116_134239_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261116_142015_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261116_150025_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261116_153657_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261116_162514_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261116_170533_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261116_174254_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_gc14/s_20261104_150528_soft_sort_packages_gc",
+   "/root/yyq_az1/cache/v224_30_gc14/s_20261105_182646_soft_sort_packages_gc",
+   "/root/yyq_az1/cache/v224_30_gc14/s_20261110_113337_soft_sort_packages_gc",
+   "/root/yyq_az1/cache/v224_30_gc14/s_20261111_113317_soft_sort_packages_gc"
+  ],
+  "train_eps": {
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261104_142020_soft_sort_packages_nostill_gc": 2,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261104_162227_soft_sort_packages_nostill_gc": 5,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261104_170513_soft_sort_packages_nostill_gc": 3,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261104_174054_soft_sort_packages_nostill_gc": 1,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261104_181913_soft_sort_packages_nostill_gc": 8,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261105_095110_soft_sort_packages_nostill_gc": 2,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261105_102617_soft_sort_packages_nostill_gc": 31,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261105_105601_soft_sort_packages_nostill_gc": 1,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261105_113104_soft_sort_packages_nostill_gc": 22,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261105_142335_soft_sort_packages_nostill_gc": 1,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261105_150211_soft_sort_packages_nostill_gc": 18,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261105_154109_soft_sort_packages_nostill_gc": 1,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261105_162727_soft_sort_packages_nostill_gc": 22,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261105_170526_soft_sort_packages_nostill_gc": 9,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261105_174754_soft_sort_packages_nostill_gc": 23,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261106_141334_soft_sort_packages_nostill_gc": 55,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261106_152834_soft_sort_packages_nostill_gc": 28,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261106_160103_soft_sort_packages_nostill_gc": 4,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261106_163556_soft_sort_packages_nostill_gc": 11,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261109_142335_soft_sort_packages_nostill_gc": 5,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261109_150138_soft_sort_packages_nostill_gc": 42,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261109_154055_soft_sort_packages_nostill_gc": 1,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261109_162326_soft_sort_packages_nostill_gc": 10,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261109_170517_soft_sort_packages_nostill_gc": 3,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261109_174513_soft_sort_packages_nostill_gc": 4,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261109_182111_soft_sort_packages_nostill_gc": 4,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261110_103025_soft_sort_packages_nostill_gc": 27,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261110_134138_soft_sort_packages_nostill_gc": 20,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261110_142337_soft_sort_packages_nostill_gc": 62,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261110_150035_soft_sort_packages_nostill_gc": 52,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261110_161242_soft_sort_packages_nostill_gc": 52,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261110_165054_soft_sort_packages_nostill_gc": 63,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261110_181519_soft_sort_packages_nostill_gc": 46,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261111_095041_soft_sort_packages_nostill_gc": 65,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261111_102521_soft_sort_packages_nostill_gc": 26,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261111_105813_soft_sort_packages_nostill_gc": 51,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261111_145532_soft_sort_packages_nostill_gc": 12,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261111_162531_soft_sort_packages_nostill_gc": 8,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261111_170742_soft_sort_packages_nostill_gc": 10,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261111_181228_soft_sort_packages_nostill_gc": 20,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261112_095055_soft_sort_packages_nostill": 4,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261112_102554_soft_sort_packages_nostill": 18,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261112_114355_soft_sort_packages_nostill": 4,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261112_173944_soft_sort_packages_nostill": 25,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261112_175654_soft_sort_packages_nostill": 1,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261112_182230_soft_sort_packages_nostill": 7,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261113_095155_soft_sort_packages_nostill": 1,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261113_100948_soft_sort_packages_nostill": 1,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261113_103403_soft_sort_packages_nostill": 22,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261113_111303_soft_sort_packages_nostill": 8,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261113_133458_soft_sort_packages_nostill": 7,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261113_142006_soft_sort_packages_nostill": 5,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261113_145354_soft_sort_packages_nostill": 9,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261113_152414_soft_sort_packages_nostill": 8,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261113_155640_soft_sort_packages_nostill": 42,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261113_163251_soft_sort_packages_nostill": 9,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261113_175546_soft_sort_packages_nostill": 14,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261113_182724_soft_sort_packages_nostill": 25,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261114_100132_soft_sort_packages_nostill": 1,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261114_103433_soft_sort_packages_nostill": 1,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261114_110518_soft_sort_packages_nostill": 1,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261114_144101_soft_sort_packages_nostill": 1,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261114_151130_soft_sort_packages_nostill": 1,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261114_173903_soft_sort_packages_nostill": 1,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261114_182020_soft_sort_packages_nostill": 1,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261115_100127_soft_sort_packages_nostill": 1,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261115_110119_soft_sort_packages_nostill": 9,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261115_112544_soft_sort_packages_nostill": 2,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261115_114106_soft_sort_packages_nostill": 1,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261115_133454_soft_sort_packages_nostill": 22,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261115_161802_soft_sort_packages_nostill": 4,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261115_162352_soft_sort_packages_nostill": 6,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261115_165903_soft_sort_packages_nostill": 1,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261115_171027_soft_sort_packages_nostill": 2,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261115_174421_soft_sort_packages_nostill": 16,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261115_180957_soft_sort_packages_nostill": 1,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261115_182832_soft_sort_packages_nostill": 1,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261116_094812_soft_sort_packages_nostill": 3,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261116_102559_soft_sort_packages_nostill": 8,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261116_110027_soft_sort_packages_nostill": 1,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261116_113452_soft_sort_packages_nostill": 6,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261116_134239_soft_sort_packages_nostill": 3,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261116_142015_soft_sort_packages_nostill": 10,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261116_150025_soft_sort_packages_nostill": 5,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261116_153657_soft_sort_packages_nostill": 5,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261116_162514_soft_sort_packages_nostill": 2,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261116_170533_soft_sort_packages_nostill": 11,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261116_174254_soft_sort_packages_nostill": 4,
+   "/root/yyq_az1/cache/v224_30_gc14/s_20261104_150528_soft_sort_packages_gc": 0,
+   "/root/yyq_az1/cache/v224_30_gc14/s_20261105_182646_soft_sort_packages_gc": 0,
+   "/root/yyq_az1/cache/v224_30_gc14/s_20261110_113337_soft_sort_packages_gc": 0,
+   "/root/yyq_az1/cache/v224_30_gc14/s_20261111_113317_soft_sort_packages_gc": 0
+  },
+  "joint_norm_frames": 3656470,
+  "action_norm": {
+   "q01": [
+    -91.9829811553955,
+    -73.70681762695312,
+    -94.4870986480713,
+    -67.17064486694336,
+    -70.03775787353516,
+    -59.14186177062989,
+    0.0,
+    -106.06236267089844,
+    -72.66347386169434,
+    -79.67395077514648,
+    -49.511146545410156,
+    -48.64911651611328,
+    -69.24527740478516,
+    0.0
+   ],
+   "q99": [
+    101.25189089965829,
+    73.57292408752448,
+    85.89872741699219,
+    78.67008032226568,
+    85.73889041137704,
+    62.10336565399183,
+    64.07691955566406,
+    104.04658508300781,
+    75.13111114501953,
+    77.22431828308106,
+    57.67352294921875,
+    48.12701416015625,
+    77.26565551757812,
+    63.21538543701172
+   ],
+   "delta_q": 0.001,
+   "n_delta_samples": 89424155,
+   "joint_dims": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ]
+  },
+  "manifest_summary": {
+   "note": "rebuilt on 5001 11-17 after the container reset: 11-17 1117L round (user 11-16: 等今天全部数据到位了之后完整的重新训练一下, 用新的数据微调; 今天采集的数据都是混合的, 要充分利用新的数据场景开始逐步贴近真实的): the 1114c data (OFF takes converted with grav_model_1114.json + native ON) evenly by frame = half the samples (no scene classes: 所有的夹爪规则基本都是错的), every gravity-ON take of 11-14 .. 11-16 as group new = the other half; T2 still filter; val = the 4 old val takes converted",
+   "takes": [
+    [
+     "20261104_142020",
+     "old",
+     "converted",
+     0.374
+    ],
+    [
+     "20261104_162227",
+     "old",
+     "converted",
+     0.418
+    ],
+    [
+     "20261104_170513",
+     "old",
+     "converted",
+     0.415
+    ],
+    [
+     "20261104_174054",
+     "old",
+     "converted",
+     0.419
+    ],
+    [
+     "20261104_181913",
+     "old",
+     "converted",
+     0.412
+    ],
+    [
+     "20261105_095110",
+     "old",
+     "converted",
+     0.417
+    ],
+    [
+     "20261105_102617",
+     "old",
+     "converted",
+     0.395
+    ],
+    [
+     "20261105_105601",
+     "old",
+     "converted",
+     0.417
+    ],
+    [
+     "20261105_113104",
+     "old",
+     "converted",
+     0.326
+    ],
+    [
+     "20261105_142335",
+     "old",
+     "converted",
+     0.415
+    ],
+    [
+     "20261105_150211",
+     "old",
+     "converted",
+     0.404
+    ],
+    [
+     "20261105_154109",
+     "old",
+     "converted",
+     0.419
+    ],
+    [
+     "20261105_162727",
+     "old",
+     "converted",
+     0.405
+    ],
+    [
+     "20261105_170526",
+     "old",
+     "converted",
+     0.411
+    ],
+    [
+     "20261105_174754",
+     "old",
+     "converted",
+     0.404
+    ],
+    [
+     "20261106_141334",
+     "old",
+     "converted",
+     0.347
+    ],
+    [
+     "20261106_152834",
+     "old",
+     "converted",
+     0.397
+    ],
+    [
+     "20261106_160103",
+     "old",
+     "converted",
+     0.41
+    ],
+    [
+     "20261106_163556",
+     "old",
+     "converted",
+     0.403
+    ],
+    [
+     "20261109_142335",
+     "old",
+     "converted",
+     0.414
+    ],
+    [
+     "20261109_150138",
+     "old",
+     "converted",
+     0.383
+    ],
+    [
+     "20261109_154055",
+     "old",
+     "converted",
+     0.416
+    ],
+    [
+     "20261109_162326",
+     "old",
+     "converted",
+     0.408
+    ],
+    [
+     "20261109_170517",
+     "old",
+     "converted",
+     0.413
+    ],
+    [
+     "20261109_174513",
+     "old",
+     "converted",
+     0.413
+    ],
+    [
+     "20261109_182111",
+     "old",
+     "converted",
+     0.337
+    ],
+    [
+     "20261110_103025",
+     "old",
+     "converted",
+     0.398
+    ],
+    [
+     "20261110_134138",
+     "old",
+     "converted",
+     0.399
+    ],
+    [
+     "20261110_142337",
+     "old",
+     "converted",
+     0.365
+    ],
+    [
+     "20261110_150035",
+     "old",
+     "converted",
+     0.346
+    ],
+    [
+     "20261110_161242",
+     "old",
+     "converted",
+     0.375
+    ],
+    [
+     "20261110_165054",
+     "old",
+     "converted",
+     0.327
+    ],
+    [
+     "20261110_181519",
+     "old",
+     "converted",
+     0.373
+    ],
+    [
+     "20261111_095041",
+     "old",
+     "converted",
+     0.336
+    ],
+    [
+     "20261111_102521",
+     "old",
+     "converted",
+     0.39
+    ],
+    [
+     "20261111_105813",
+     "old",
+     "converted",
+     0.36
+    ],
+    [
+     "20261111_145532",
+     "old",
+     "converted",
+     0.4
+    ],
+    [
+     "20261111_162531",
+     "old",
+     "converted",
+     0.317
+    ],
+    [
+     "20261111_170742",
+     "old",
+     "converted",
+     0.405
+    ],
+    [
+     "20261111_181228",
+     "old",
+     "converted",
+     0.4
+    ],
+    [
+     "20261112_095055",
+     "old",
+     "native-on",
+     0.412
+    ],
+    [
+     "20261112_102554",
+     "old",
+     "native-on",
+     0.402
+    ],
+    [
+     "20261112_114355",
+     "old",
+     "native-on",
+     0.195
+    ],
+    [
+     "20261112_173944",
+     "old",
+     "native-on",
+     0.159
+    ],
+    [
+     "20261112_175654",
+     "old",
+     "native-on",
+     0.249
+    ],
+    [
+     "20261112_182230",
+     "old",
+     "native-on",
+     0.412
+    ],
+    [
+     "20261113_095155",
+     "old",
+     "native-on",
+     0.154
+    ],
+    [
+     "20261113_100948",
+     "old",
+     "native-on",
+     0.25
+    ],
+    [
+     "20261113_103403",
+     "old",
+     "native-on",
+     0.396
+    ],
+    [
+     "20261113_111303",
+     "old",
+     "native-on",
+     0.409
+    ],
+    [
+     "20261113_133458",
+     "old",
+     "native-on",
+     0.412
+    ],
+    [
+     "20261113_142006",
+     "old",
+     "native-on",
+     0.415
+    ],
+    [
+     "20261113_145354",
+     "old",
+     "native-on",
+     0.412
+    ],
+    [
+     "20261113_152414",
+     "old",
+     "native-on",
+     0.411
+    ],
+    [
+     "20261113_155640",
+     "old",
+     "native-on",
+     0.377
+    ],
+    [
+     "20261113_163251",
+     "old",
+     "native-on",
+     0.41
+    ],
+    [
+     "20261113_175546",
+     "old",
+     "native-on",
+     0.416
+    ],
+    [
+     "20261113_182724",
+     "old",
+     "native-on",
+     0.396
+    ],
+    [
+     "20261114_100132",
+     "new",
+     "native-on",
+     0.415
+    ],
+    [
+     "20261114_103433",
+     "new",
+     "native-on",
+     0.414
+    ],
+    [
+     "20261114_110518",
+     "new",
+     "native-on",
+     0.413
+    ],
+    [
+     "20261114_144101",
+     "new",
+     "native-on",
+     0.414
+    ],
+    [
+     "20261114_151130",
+     "new",
+     "native-on",
+     0.415
+    ],
+    [
+     "20261114_173903",
+     "new",
+     "native-on",
+     0.414
+    ],
+    [
+     "20261114_182020",
+     "new",
+     "native-on",
+     0.497
+    ],
+    [
+     "20261115_100127",
+     "new",
+     "native-on",
+     0.167
+    ],
+    [
+     "20261115_110119",
+     "new",
+     "native-on",
+     0.327
+    ],
+    [
+     "20261115_112544",
+     "new",
+     "native-on",
+     0.209
+    ],
+    [
+     "20261115_114106",
+     "new",
+     "native-on",
+     0.187
+    ],
+    [
+     "20261115_133454",
+     "new",
+     "native-on",
+     0.479
+    ],
+    [
+     "20261115_161802",
+     "new",
+     "native-on",
+     0.05
+    ],
+    [
+     "20261115_162352",
+     "new",
+     "native-on",
+     0.498
+    ],
+    [
+     "20261115_165903",
+     "new",
+     "native-on",
+     0.155
+    ],
+    [
+     "20261115_171027",
+     "new",
+     "native-on",
+     0.475
+    ],
+    [
+     "20261115_174421",
+     "new",
+     "native-on",
+     0.236
+    ],
+    [
+     "20261115_180957",
+     "new",
+     "native-on",
+     0.261
+    ],
+    [
+     "20261115_182832",
+     "new",
+     "native-on",
+     0.417
+    ],
+    [
+     "20261116_094812",
+     "new",
+     "native-on",
+     0.416
+    ],
+    [
+     "20261116_102559",
+     "new",
+     "native-on",
+     0.413
+    ],
+    [
+     "20261116_110027",
+     "new",
+     "native-on",
+     0.416
+    ],
+    [
+     "20261116_113452",
+     "new",
+     "native-on",
+     0.402
+    ],
+    [
+     "20261116_134239",
+     "new",
+     "native-on",
+     0.415
+    ],
+    [
+     "20261116_142015",
+     "new",
+     "native-on",
+     0.412
+    ],
+    [
+     "20261116_150025",
+     "new",
+     "native-on",
+     0.415
+    ],
+    [
+     "20261116_153657",
+     "new",
+     "native-on",
+     0.413
+    ],
+    [
+     "20261116_162514",
+     "new",
+     "native-on",
+     0.418
+    ],
+    [
+     "20261116_170533",
+     "new",
+     "native-on",
+     0.411
+    ],
+    [
+     "20261116_174254",
+     "new",
+     "native-on",
+     0.413
+    ]
+   ],
+   "class_frames": {
+    "old": 2362440,
+    "new": 1186608
+   },
+   "class_weight": {
+    "old": 1.0,
+    "new": 1.9909186521580842
+   },
+   "hours": {
+    "old": 21.87,
+    "new": 10.99
+   },
+   "new_takes": 30,
+   "new_h": 10.99,
+   "new_share": 0.5,
+   "new_takes_own_labels": {
+    "20261114_100132": {
+     "session": "20261114_100132",
+     "scene": "box",
+     "gravity": "on",
+     "gpm": 0.0,
+     "off": []
+    },
+    "20261114_103433": {
+     "session": "20261114_103433",
+     "scene": "box",
+     "gravity": "on",
+     "gpm": 0.0,
+     "off": []
+    },
+    "20261114_110518": {
+     "session": "20261114_110518",
+     "scene": "box",
+     "gravity": "on",
+     "gpm": 0.0,
+     "off": [
+      0.32,
+      0.34
+     ]
+    },
+    "20261114_144101": {
+     "session": "20261114_144101",
+     "scene": "box",
+     "gravity": "on",
+     "gpm": 0.0,
+     "off": [
+      0.26,
+      0.24
+     ]
+    },
+    "20261114_151130": {
+     "session": "20261114_151130",
+     "scene": "box",
+     "gravity": "on",
+     "gpm": 0.0,
+     "off": [
+      0.04,
+      0.49
+     ]
+    },
+    "20261114_173903": {
+     "session": "20261114_173903",
+     "scene": "box",
+     "gravity": "on",
+     "gpm": 0.0,
+     "off": [
+      0.07,
+      0.12
+     ]
+    },
+    "20261114_182020": {
+     "session": "20261114_182020",
+     "scene": "box",
+     "gravity": "on",
+     "gpm": 0.0,
+     "off": [
+      -0.05,
+      0.53
+     ]
+    },
+    "20261115_100127": {
+     "session": "20261115_100127",
+     "scene": "box",
+     "gravity": "on",
+     "gpm": 0.0,
+     "off": []
+    },
+    "20261115_110119": {
+     "session": "20261115_110119",
+     "scene": "box",
+     "gravity": "on",
+     "gpm": 0.0,
+     "off": [
+      -0.12,
+      0.14
+     ]
+    },
+    "20261115_112544": {
+     "session": "20261115_112544",
+     "scene": "box",
+     "gravity": "on",
+     "gpm": 0.0,
+     "off": [
+      0.05,
+      -0.16
+     ]
+    },
+    "20261115_114106": {
+     "session": "20261115_114106",
+     "scene": "box",
+     "gravity": "on",
+     "gpm": 0.0,
+     "off": [
+      -0.04,
+      -0.14
+     ]
+    },
+    "20261115_133454": {
+     "session": "20261115_133454",
+     "scene": "box",
+     "gravity": "on",
+     "gpm": 1.05,
+     "off": [
+      0.04,
+      0.02
+     ]
+    },
+    "20261115_161802": {
+     "session": "20261115_161802",
+     "scene": "mixed",
+     "gravity": "on",
+     "gpm": 3.93,
+     "off": [
+      0.13,
+      0.36
+     ]
+    },
+    "20261115_162352": {
+     "session": "20261115_162352",
+     "scene": "box",
+     "gravity": "on",
+     "gpm": 0.0,
+     "off": [
+      -0.06,
+      -0.03
+     ]
+    },
+    "20261115_165903": {
+     "session": "20261115_165903",
+     "scene": "box",
+     "gravity": "on",
+     "gpm": 0.0,
+     "off": []
+    },
+    "20261115_171027": {
+     "session": "20261115_171027",
+     "scene": "box",
+     "gravity": "on",
+     "gpm": 0.0,
+     "off": [
+      -0.03,
+      -0.05
+     ]
+    },
+    "20261115_174421": {
+     "session": "20261115_174421",
+     "scene": "box",
+     "gravity": "on",
+     "gpm": 0.0,
+     "off": [
+      0.02,
+      0.11
+     ]
+    },
+    "20261115_180957": {
+     "session": "20261115_180957",
+     "scene": "box",
+     "gravity": "on",
+     "gpm": 0.0,
+     "off": []
+    },
+    "20261115_182832": {
+     "session": "20261115_182832",
+     "scene": "box",
+     "gravity": "on",
+     "gpm": 0.0,
+     "off": [
+      0.21,
+      0.04
+     ]
+    },
+    "20261116_094812": {
+     "session": "20261116_094812",
+     "scene": "box",
+     "gravity": "on",
+     "gpm": 0.0,
+     "off": [
+      0.08,
+      0.31
+     ]
+    },
+    "20261116_102559": {
+     "session": "20261116_102559",
+     "scene": "soft",
+     "gravity": "on",
+     "gpm": 9.58,
+     "off": [
+      -0.06,
+      0.03
+     ]
+    },
+    "20261116_110027": {
+     "session": "20261116_110027",
+     "scene": "soft",
+     "gravity": "on",
+     "gpm": 6.01,
+     "off": [
+      -0.01,
+      -0.03
+     ]
+    },
+    "20261116_113452": {
+     "session": "20261116_113452",
+     "scene": "soft",
+     "gravity": "on",
+     "gpm": 10.97,
+     "off": [
+      -0.1,
+      0.15
+     ]
+    },
+    "20261116_134239": {
+     "session": "20261116_134239",
+     "scene": "soft",
+     "gravity": "on",
+     "gpm": 5.0,
+     "off": [
+      0.05,
+      0.24
+     ]
+    },
+    "20261116_142015": {
+     "session": "20261116_142015",
+     "scene": "soft",
+     "gravity": "on",
+     "gpm": 11.2,
+     "off": [
+      -0.0,
+      0.2
+     ]
+    },
+    "20261116_150025": {
+     "session": "20261116_150025",
+     "scene": "soft",
+     "gravity": "on",
+     "gpm": 5.16,
+     "off": [
+      0.08,
+      0.16
+     ]
+    },
+    "20261116_153657": {
+     "session": "20261116_153657",
+     "scene": "soft",
+     "gravity": "on",
+     "gpm": 9.77,
+     "off": [
+      -0.09,
+      0.06
+     ]
+    },
+    "20261116_162514": {
+     "session": "20261116_162514",
+     "scene": "soft",
+     "gravity": "on",
+     "gpm": 6.13,
+     "off": [
+      0.08,
+      0.14
+     ]
+    },
+    "20261116_170533": {
+     "session": "20261116_170533",
+     "scene": "soft",
+     "gravity": "on",
+     "gpm": 10.64,
+     "off": [
+      -0.06,
+      0.13
+     ]
+    },
+    "20261116_174254": {
+     "session": "20261116_174254",
+     "scene": "soft",
+     "gravity": "on",
+     "gpm": 6.53,
+     "off": [
+      0.01,
+      0.22
+     ]
+    }
+   }
+  },
+  "action_index": null,
+  "rollout": null
+ },
+ "model": {
+  "model": "duo",
+  "dinov2_path": "/mnt/cpfs/models/dinov2-base",
+  "encoder": "dinov2",
+  "dinov3_path": "/mnt/cpfs/dongjy/LiLa-WAM-baseline/dinov3_pretrain/dinov3-vitl16-pretrain-lvd1689m",
+  "encoder_pool": 2,
+  "freeze_encoder": false,
+  "freeze_obs": false,
+  "grad_ckpt": false,
+  "size": "L",
+  "dim": 768,
+  "layers": 12,
+  "heads": 12,
+  "mlp_ratio": 4.0,
+  "dropout": 0.0,
+  "qk_norm": true,
+  "time_sampling": "uniform",
+  "sample_steps": 10,
+  "cross_layers": "3,6,9,12",
+  "cross_drop": 0.0,
+  "gate": 1.0,
+  "vision": "cross",
+  "causal": false,
+  "advantage": false,
+  "adv_drop": 0.3,
+  "adv_negative": "tag",
+  "future": {
+   "grid": 4,
+   "offset": 50,
+   "weight": 0.1,
+   "layer": -1
+  },
+  "rtc_prefix_max": 0,
+  "rtc_prefix_p": 0.5
+ },
+ "tricks": {
+  "proprio_drop": 0.3,
+  "xarm_mask": 0.0,
+  "grip_noise": 0.0
+ },
+ "augment": {
+  "pad": 16,
+  "head_pad": -1,
+  "head_drop": 0.0,
+  "color": 0.2,
+  "contrast": 0.4,
+  "saturation": 0.5,
+  "hue": 0.05
+ },
+ "optim": {
+  "lr": 0.0001,
+  "backbone_lr_scale": 0.1,
+  "weight_decay": 0.05,
+  "betas": [
+   0.9,
+   0.95
+  ],
+  "warmup": 500,
+  "final_lr_scale": 0.1,
+  "clip": 1.0,
+  "ema": 0.999,
+  "bf16": true
+ },
+ "train": {
+  "batch_size": 32,
+  "accum": 1,
+  "steps": 8000,
+  "seed": 42,
+  "init_from": "/root/yyq_az1/init_big/AZ1_1114g_scratch_gc14_onconv_nostill_1113jrecipe_big768x12/step_017000.pt",
+  "init_partial": false,
+  "keep_init_norm": true,
+  "log_every": 20,
+  "val_every": 500,
+  "val_batches": 30,
+  "val_samples": 4,
+  "ckpt_every": 1000,
+  "keep_ckpts": 1,
+  "diverge_factor": 8.0
+ },
+ "conv": {
+  "rowmap_dir": "/root/yyq_az1/cache/conv224",
+  "full_root": "/root/yyq_az1/cache/v224_30",
+  "conv_root": "/root/yyq_az1/cache/conv224",
+  "lag": 31,
+  "lag_jitter": 4,
+  "conv_input": false,
+  "conv_branch": 0,
+  "conv_view": {
+   "size": 224,
+   "crop": [
+    0.0625,
+    0.025,
+    0.53125,
+    0.775
+   ]
+  },
+  "fut_grid": 0,
+  "fut_weight": 0.1,
+  "aux": "",
+  "aux_weight": 0.1,
+  "labels_dir": "/root/yyq_az1/labels_1117"
+ },
+ "world_size": 4,
+ "effective_bs": 128,
+ "model_kwargs": {
+  "action_dim": 14,
+  "state_dim": 16,
+  "chunk": 50,
+  "img_size": 224,
+  "encoder": "dinov2",
+  "pretrained_backbone": true,
+  "encoder_path": "/mnt/cpfs/models/dinov2-base",
+  "encoder_pool": 2,
+  "freeze_encoder": false,
+  "dim": 768,
+  "layers": 12,
+  "heads": 12,
+  "mlp_ratio": 4.0,
+  "dropout": 0.0,
+  "proprio_dropout": 0.0,
+  "time_sampling": "uniform",
+  "sample_steps": 10,
+  "qk_norm": true,
+  "encoder_grad_ckpt": false,
+  "future_grid": 4,
+  "future_dim": 768,
+  "future_layer": -1,
+  "future_weight": 0.1,
+  "n_cams": 3,
+  "conv_lag": true,
+  "cross_layers": "3,6,9,12",
+  "cross_drop": 0.0
+ },
+ "params": {
+  "total": 519038486,
+  "trainable": 519036950,
+  "backbone": 173160960
+ }
+}

@@ -98,6 +98,10 @@ def test_lemo_wrist_cameras_and_passive_grippers_follow_asset_metadata():
         assert camera["asset_side"] == side
         assert camera["projection"] == "opencv_fisheye"
         assert camera_parent_path(runtime, camera).endswith(asset.ee_prim_path(side))
+        x, y, z, w = camera["rotation_xyzw"]
+        optical = Gf.Rotation(Gf.Quatd(w, Gf.Vec3d(x, y, z)))
+        np.testing.assert_allclose(optical.TransformDir(Gf.Vec3d(0, 0, 1)), (1, 0, 0), atol=1e-7)
+        np.testing.assert_allclose(optical.TransformDir(Gf.Vec3d(0, 1, 0)), (0, 0, -1), atol=1e-7)
         shell = link.GetChild("arm_link6")
         assert shell.IsA(UsdGeom.Mesh)
         shell_top = bounds.ComputeRelativeBound(shell, link).ComputeAlignedRange().GetMax()[2]

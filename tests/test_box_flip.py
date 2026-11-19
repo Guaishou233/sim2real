@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 
+import pytest
 import torch
 
 from simulation_rl_infra.envs.box_flip_env import covers_env
@@ -145,3 +146,20 @@ def test_batched_box_state_and_rewards_survive_partial_reset_and_live_buffer_upd
     assert rewards.tolist() == [1, 0]
     _, _, timeout, _ = tracker.step(poses, 1 / 30)
     assert timeout.tolist() == [True, False]
+
+
+def test_landing_contact_and_elapsed_time_gate_stable_completion():
+    from simulation_rl_infra.tasks.box_flip.reward import FlipRewardCfg, TensorFlipRewardTracker
+
+    tracker = TensorFlipRewardTracker(FlipRewardCfg(target_up_z=-.8, stable_steps=2,
+                                                   time_cost_per_second=.3, landing_surface_paths=("worktop",)))
+    inverted = torch.tensor([[[0., 0., .85, 1., 0., 0., 0.]]])
+    tracker.reset(inverted)
+    for landed in (False, True, False, True):
+        rew, done, _, _ = tracker.step(inverted, 1 / 30, landed=torch.tensor([[landed]]))
+        assert rew.item() == pytest.approx(-.01)
+        assert not done.item()
+    rew, done, _, flags = tracker.step(inverted, 1 / 30, landed=torch.tensor([[True]]))
+    assert done.item() and flags["success"].item()
+    assert rew.item() == pytest.approx(3.99)
+    assert tracker.step(inverted, 1 / 30, landed=torch.tensor([[True]]))[0].item() == 0

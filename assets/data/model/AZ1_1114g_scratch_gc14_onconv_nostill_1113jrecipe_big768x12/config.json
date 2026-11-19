@@ -1,0 +1,668 @@
+{
+ "name": "AZ1_1114g_scratch_gc14_onconv_nostill_1113jrecipe_big768x12",
+ "out_root": "/root/yyq_az1/runs",
+ "data": {
+  "caches": [
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261104_142020_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261104_162227_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261104_170513_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261104_174054_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261104_181913_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261105_095110_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261105_102617_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261105_105601_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261105_113104_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261105_142335_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261105_150211_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261105_154109_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261105_162727_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261105_170526_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261105_174754_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261106_141334_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261106_152834_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261106_160103_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261106_163556_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261109_142335_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261109_150138_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261109_154055_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261109_162326_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261109_170517_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261109_174513_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261109_182111_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261110_103025_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261110_134138_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261110_142337_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261110_150035_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261110_161242_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261110_165054_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261110_181519_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261111_095041_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261111_102521_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261111_105813_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261111_145532_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261111_162531_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261111_170742_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261111_181228_soft_sort_packages_nostill_gc",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261112_095055_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261112_102554_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261112_114355_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261112_173944_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261112_175654_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261112_182230_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261113_095155_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261113_100948_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261113_103403_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261113_111303_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261113_133458_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261113_142006_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261113_145354_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261113_152414_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261113_155640_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261113_163251_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261113_175546_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261113_182724_soft_sort_packages_nostill",
+   "/root/yyq_az1/cache/v224_30_gc14/s_20261104_150528_soft_sort_packages_gc",
+   "/root/yyq_az1/cache/v224_30_gc14/s_20261105_182646_soft_sort_packages_gc",
+   "/root/yyq_az1/cache/v224_30_gc14/s_20261110_113337_soft_sort_packages_gc",
+   "/root/yyq_az1/cache/v224_30_gc14/s_20261111_113317_soft_sort_packages_gc"
+  ],
+  "train_eps": {
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261104_142020_soft_sort_packages_nostill_gc": 2,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261104_162227_soft_sort_packages_nostill_gc": 5,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261104_170513_soft_sort_packages_nostill_gc": 3,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261104_174054_soft_sort_packages_nostill_gc": 1,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261104_181913_soft_sort_packages_nostill_gc": 8,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261105_095110_soft_sort_packages_nostill_gc": 2,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261105_102617_soft_sort_packages_nostill_gc": 31,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261105_105601_soft_sort_packages_nostill_gc": 1,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261105_113104_soft_sort_packages_nostill_gc": 22,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261105_142335_soft_sort_packages_nostill_gc": 1,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261105_150211_soft_sort_packages_nostill_gc": 18,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261105_154109_soft_sort_packages_nostill_gc": 1,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261105_162727_soft_sort_packages_nostill_gc": 22,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261105_170526_soft_sort_packages_nostill_gc": 9,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261105_174754_soft_sort_packages_nostill_gc": 23,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261106_141334_soft_sort_packages_nostill_gc": 55,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261106_152834_soft_sort_packages_nostill_gc": 28,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261106_160103_soft_sort_packages_nostill_gc": 4,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261106_163556_soft_sort_packages_nostill_gc": 11,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261109_142335_soft_sort_packages_nostill_gc": 5,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261109_150138_soft_sort_packages_nostill_gc": 42,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261109_154055_soft_sort_packages_nostill_gc": 1,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261109_162326_soft_sort_packages_nostill_gc": 10,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261109_170517_soft_sort_packages_nostill_gc": 3,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261109_174513_soft_sort_packages_nostill_gc": 4,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261109_182111_soft_sort_packages_nostill_gc": 4,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261110_103025_soft_sort_packages_nostill_gc": 27,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261110_134138_soft_sort_packages_nostill_gc": 20,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261110_142337_soft_sort_packages_nostill_gc": 62,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261110_150035_soft_sort_packages_nostill_gc": 52,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261110_161242_soft_sort_packages_nostill_gc": 52,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261110_165054_soft_sort_packages_nostill_gc": 63,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261110_181519_soft_sort_packages_nostill_gc": 46,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261111_095041_soft_sort_packages_nostill_gc": 65,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261111_102521_soft_sort_packages_nostill_gc": 26,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261111_105813_soft_sort_packages_nostill_gc": 51,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261111_145532_soft_sort_packages_nostill_gc": 12,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261111_162531_soft_sort_packages_nostill_gc": 8,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261111_170742_soft_sort_packages_nostill_gc": 10,
+   "/root/yyq_az1/cache/v224_30_nostill_gc14/s_20261111_181228_soft_sort_packages_nostill_gc": 20,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261112_095055_soft_sort_packages_nostill": 4,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261112_102554_soft_sort_packages_nostill": 18,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261112_114355_soft_sort_packages_nostill": 4,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261112_173944_soft_sort_packages_nostill": 25,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261112_175654_soft_sort_packages_nostill": 1,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261112_182230_soft_sort_packages_nostill": 7,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261113_095155_soft_sort_packages_nostill": 1,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261113_100948_soft_sort_packages_nostill": 1,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261113_103403_soft_sort_packages_nostill": 22,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261113_111303_soft_sort_packages_nostill": 8,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261113_133458_soft_sort_packages_nostill": 7,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261113_142006_soft_sort_packages_nostill": 5,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261113_145354_soft_sort_packages_nostill": 9,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261113_152414_soft_sort_packages_nostill": 8,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261113_155640_soft_sort_packages_nostill": 42,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261113_163251_soft_sort_packages_nostill": 9,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261113_175546_soft_sort_packages_nostill": 14,
+   "/root/yyq_az1/cache/v224_30_nostill/s_20261113_182724_soft_sort_packages_nostill": 25,
+   "/root/yyq_az1/cache/v224_30_gc14/s_20261104_150528_soft_sort_packages_gc": 0,
+   "/root/yyq_az1/cache/v224_30_gc14/s_20261105_182646_soft_sort_packages_gc": 0,
+   "/root/yyq_az1/cache/v224_30_gc14/s_20261110_113337_soft_sort_packages_gc": 0,
+   "/root/yyq_az1/cache/v224_30_gc14/s_20261111_113317_soft_sort_packages_gc": 0
+  },
+  "joint_norm_frames": 2469862,
+  "action_norm": {
+   "q01": [
+    -96.19598388671875,
+    -75.8348617553711,
+    -98.04960632324219,
+    -68.36141967773438,
+    -70.69515228271484,
+    -61.891845703125,
+    0.0,
+    -108.00331115722656,
+    -74.73606872558594,
+    -81.8397216796875,
+    -50.11312484741211,
+    -47.46150207519531,
+    -68.56446838378906,
+    0.0
+   ],
+   "q99": [
+    105.71707153320312,
+    74.60457611083984,
+    88.67961883544922,
+    82.3536148071289,
+    88.57090759277344,
+    65.56300354003906,
+    64.07691955566406,
+    106.61258697509766,
+    76.57101440429688,
+    79.7298355102539,
+    55.66421127319336,
+    48.148773193359375,
+    78.1105728149414,
+    63.32307815551758
+   ],
+   "delta_q": 0.001,
+   "n_delta_samples": 60501189,
+   "joint_dims": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ]
+  },
+  "manifest_summary": {
+   "note": "11-14 gravity-ON model data (user: 旧数据转成接近 on 的口径 + on 数据一起训，推理一直 on): OFF takes converted with grav_model_1114.json (f_off pose fit on 48 OFF sessions, f_on per-joint median of 14 ON sessions; held-out: converted OFF vs native ON within 0.0-0.4 deg at every J2 bin), native ON takes as recorded; T2 still filter; scene shares 45/30/25; val = the 4 old val takes converted",
+   "takes": [
+    [
+     "20261104_142020",
+     "soft",
+     "converted",
+     0.374
+    ],
+    [
+     "20261104_162227",
+     "soft",
+     "converted",
+     0.418
+    ],
+    [
+     "20261104_170513",
+     "soft",
+     "converted",
+     0.415
+    ],
+    [
+     "20261104_174054",
+     "soft",
+     "converted",
+     0.419
+    ],
+    [
+     "20261104_181913",
+     "soft",
+     "converted",
+     0.412
+    ],
+    [
+     "20261105_095110",
+     "soft",
+     "converted",
+     0.417
+    ],
+    [
+     "20261105_102617",
+     "soft",
+     "converted",
+     0.395
+    ],
+    [
+     "20261105_105601",
+     "soft",
+     "converted",
+     0.417
+    ],
+    [
+     "20261105_113104",
+     "soft",
+     "converted",
+     0.326
+    ],
+    [
+     "20261105_142335",
+     "soft",
+     "converted",
+     0.415
+    ],
+    [
+     "20261105_150211",
+     "soft",
+     "converted",
+     0.404
+    ],
+    [
+     "20261105_154109",
+     "soft",
+     "converted",
+     0.419
+    ],
+    [
+     "20261105_162727",
+     "soft",
+     "converted",
+     0.405
+    ],
+    [
+     "20261105_170526",
+     "soft",
+     "converted",
+     0.411
+    ],
+    [
+     "20261105_174754",
+     "soft",
+     "converted",
+     0.404
+    ],
+    [
+     "20261106_141334",
+     "soft",
+     "converted",
+     0.347
+    ],
+    [
+     "20261106_152834",
+     "soft",
+     "converted",
+     0.397
+    ],
+    [
+     "20261106_160103",
+     "soft",
+     "converted",
+     0.41
+    ],
+    [
+     "20261106_163556",
+     "soft",
+     "converted",
+     0.403
+    ],
+    [
+     "20261109_142335",
+     "soft",
+     "converted",
+     0.414
+    ],
+    [
+     "20261109_150138",
+     "soft",
+     "converted",
+     0.383
+    ],
+    [
+     "20261109_154055",
+     "soft",
+     "converted",
+     0.416
+    ],
+    [
+     "20261109_162326",
+     "soft",
+     "converted",
+     0.408
+    ],
+    [
+     "20261109_170517",
+     "soft",
+     "converted",
+     0.413
+    ],
+    [
+     "20261109_174513",
+     "soft",
+     "converted",
+     0.413
+    ],
+    [
+     "20261109_182111",
+     "soft",
+     "converted",
+     0.337
+    ],
+    [
+     "20261110_103025",
+     "soft",
+     "converted",
+     0.398
+    ],
+    [
+     "20261110_134138",
+     "mixed",
+     "converted",
+     0.399
+    ],
+    [
+     "20261110_142337",
+     "box",
+     "converted",
+     0.365
+    ],
+    [
+     "20261110_150035",
+     "box",
+     "converted",
+     0.346
+    ],
+    [
+     "20261110_161242",
+     "box",
+     "converted",
+     0.375
+    ],
+    [
+     "20261110_165054",
+     "mixed",
+     "converted",
+     0.327
+    ],
+    [
+     "20261110_181519",
+     "box",
+     "converted",
+     0.373
+    ],
+    [
+     "20261111_095041",
+     "box",
+     "converted",
+     0.336
+    ],
+    [
+     "20261111_102521",
+     "mixed",
+     "converted",
+     0.39
+    ],
+    [
+     "20261111_105813",
+     "box",
+     "converted",
+     0.36
+    ],
+    [
+     "20261111_145532",
+     "mixed",
+     "converted",
+     0.4
+    ],
+    [
+     "20261111_162531",
+     "soft",
+     "converted",
+     0.317
+    ],
+    [
+     "20261111_170742",
+     "mixed",
+     "converted",
+     0.405
+    ],
+    [
+     "20261111_181228",
+     "soft",
+     "converted",
+     0.4
+    ],
+    [
+     "20261112_095055",
+     "box",
+     "native-on",
+     0.412
+    ],
+    [
+     "20261112_102554",
+     "mixed",
+     "native-on",
+     0.402
+    ],
+    [
+     "20261112_114355",
+     "box",
+     "native-on",
+     0.195
+    ],
+    [
+     "20261112_173944",
+     "mixed",
+     "native-on",
+     0.159
+    ],
+    [
+     "20261112_175654",
+     "box",
+     "native-on",
+     0.249
+    ],
+    [
+     "20261112_182230",
+     "box",
+     "native-on",
+     0.412
+    ],
+    [
+     "20261113_095155",
+     "mixed",
+     "native-on",
+     0.154
+    ],
+    [
+     "20261113_100948",
+     "box",
+     "native-on",
+     0.25
+    ],
+    [
+     "20261113_103403",
+     "box",
+     "native-on",
+     0.396
+    ],
+    [
+     "20261113_111303",
+     "mixed",
+     "native-on",
+     0.409
+    ],
+    [
+     "20261113_133458",
+     "box",
+     "native-on",
+     0.412
+    ],
+    [
+     "20261113_142006",
+     "box",
+     "native-on",
+     0.415
+    ],
+    [
+     "20261113_145354",
+     "box",
+     "native-on",
+     0.412
+    ],
+    [
+     "20261113_152414",
+     "box",
+     "native-on",
+     0.411
+    ],
+    [
+     "20261113_155640",
+     "box",
+     "native-on",
+     0.377
+    ],
+    [
+     "20261113_163251",
+     "box",
+     "native-on",
+     0.41
+    ],
+    [
+     "20261113_175546",
+     "box",
+     "native-on",
+     0.416
+    ],
+    [
+     "20261113_182724",
+     "box",
+     "native-on",
+     0.396
+    ]
+   ],
+   "class_frames": {
+    "soft": 1242971,
+    "box": 790375,
+    "mixed": 329094
+   },
+   "class_weight": {
+    "soft": 1.0,
+    "box": 1.0484230059570878,
+    "mixed": 2.098304570865602
+   },
+   "hours": {
+    "soft": 11.51,
+    "box": 7.32,
+    "mixed": 3.05
+   },
+   "converted_h": 15.58,
+   "native_on_h": 6.29
+  },
+  "action_index": null,
+  "rollout": null
+ },
+ "model": {
+  "model": "duo",
+  "dinov2_path": "/mnt/cpfs/models/dinov2-base",
+  "encoder_pool": 2,
+  "freeze_encoder": false,
+  "freeze_obs": false,
+  "grad_ckpt": false,
+  "dim": 768,
+  "layers": 12,
+  "heads": 12,
+  "mlp_ratio": 4.0,
+  "dropout": 0.0,
+  "qk_norm": true,
+  "time_sampling": "uniform",
+  "sample_steps": 10,
+  "cross_layers": "3,6,9,12",
+  "cross_drop": 0.0,
+  "gate": 1.0,
+  "vision": "cross",
+  "causal": false,
+  "advantage": false,
+  "adv_drop": 0.3,
+  "adv_negative": "tag",
+  "future": {
+   "grid": 4,
+   "offset": 50,
+   "weight": 0.1,
+   "layer": -1
+  },
+  "rtc_prefix_max": 0,
+  "rtc_prefix_p": 0.5
+ },
+ "tricks": {
+  "proprio_drop": 0.3,
+  "xarm_mask": 0.0,
+  "grip_noise": 0.0
+ },
+ "augment": {
+  "pad": 16,
+  "head_pad": -1,
+  "head_drop": 0.0,
+  "color": 0.2,
+  "contrast": 0.4,
+  "saturation": 0.5,
+  "hue": 0.05
+ },
+ "optim": {
+  "lr": 0.0004,
+  "backbone_lr_scale": 0.1,
+  "weight_decay": 0.05,
+  "betas": [
+   0.9,
+   0.95
+  ],
+  "warmup": 2000,
+  "final_lr_scale": 0.1,
+  "clip": 1.0,
+  "ema": 0.999,
+  "bf16": true
+ },
+ "train": {
+  "batch_size": 32,
+  "accum": 2,
+  "steps": 17500,
+  "seed": 42,
+  "init_from": null,
+  "init_partial": false,
+  "keep_init_norm": false,
+  "log_every": 20,
+  "val_every": 250,
+  "val_batches": 30,
+  "val_samples": 4,
+  "ckpt_every": 500,
+  "keep_ckpts": 40,
+  "diverge_factor": 8.0
+ },
+ "world_size": 8,
+ "effective_bs": 512,
+ "model_kwargs": {
+  "action_dim": 14,
+  "state_dim": 16,
+  "chunk": 50,
+  "img_size": 224,
+  "encoder": "dinov2",
+  "pretrained_backbone": true,
+  "encoder_path": "/mnt/cpfs/models/dinov2-base",
+  "encoder_pool": 2,
+  "freeze_encoder": false,
+  "dim": 768,
+  "layers": 12,
+  "heads": 12,
+  "mlp_ratio": 4.0,
+  "dropout": 0.0,
+  "proprio_dropout": 0.0,
+  "time_sampling": "uniform",
+  "sample_steps": 10,
+  "qk_norm": true,
+  "encoder_grad_ckpt": false,
+  "future_grid": 4,
+  "future_dim": 768,
+  "future_layer": -1,
+  "future_weight": 0.1,
+  "n_cams": 3,
+  "cross_layers": "3,6,9,12",
+  "cross_drop": 0.0
+ },
+ "params": {
+  "total": 515496470,
+  "trainable": 515494934,
+  "backbone": 173160960
+ }
+}

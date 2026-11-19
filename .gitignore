@@ -15,3 +15,7 @@ assets/robots/piper/data_sft/
 !assets/demos/
 !assets/reference/
 !assets/robots/
+
+# 下载的训练权重在本机保留。
+assets/data/model/**/*.pt
+assets/data/model/**/*.safetensors

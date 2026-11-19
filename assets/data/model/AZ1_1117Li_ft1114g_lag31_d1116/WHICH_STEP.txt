@@ -1,0 +1,1 @@
+step_008000.pt: lowest held-out step-0 MAE 0.875 deg

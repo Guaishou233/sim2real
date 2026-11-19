@@ -18,7 +18,7 @@ from simulation_rl_infra.physics_select import apply_physics_selection
 from simulation_rl_infra.sim_tensors import as_torch
 from .rigid_bodies import SceneRigidBodies, configure_rigid_bodies
 from .catalog import TaskSceneSpec
-from .conveyor import ConveyorModel, ConveyorSurface, cloned_conveyors, prepare_conveyors, spawn_conveyor_scene
+from .conveyor import ConveyorModel, ConveyorSurface, cloned_conveyors, configure_conveyors
 from .physics_cfg import assert_simulation_matches_usd, build_simulation_cfg
 from .read import (
     DriveJoint,
@@ -198,8 +198,10 @@ class SceneRuntime:
                 # 保留整场景 USD 克隆和 GPU 仿真，每份环境单独解析物理。
                 self.scene_cfg.replicate_physics = False
         is_newton = self.sim.physics_manager.__module__.split(".")[0] == "isaaclab_newton"
+        # Kamino accepts a prescribed twist on a kinematic cube. PhysX needs a
+        # dynamic cube for its solver to transfer the plate velocity by friction.
+        plate_bindings = configure_conveyors(self.scene_cfg, self.usd_path, kinematic=is_newton)
         if is_newton:
-            self.scene_cfg.stage.spawn.func = spawn_conveyor_scene
             for spawn in self.robot_spawns:
                 asset_cfg = getattr(self.scene_cfg, spawn.name, None)
                 if asset_cfg and hasattr(asset_cfg.spawn, "filter_pairs_on_bodies"):
@@ -215,8 +217,6 @@ class SceneRuntime:
             self.robot = next(iter(self.robots.values()))
         if self.num_envs > 1:
             self._frame_env_grid()
-        # Isaac Lab 3 + PhysX GPU 下，带 physics:velocity 的运动学 Mesh 不产生接触。
-        # 生成阶段先改成静态碰撞体，再用运行时传送带模型复现 0.25 m/s 的输送。
         stage = omni.usd.get_context().get_stage()
         from .robot_mounts import prepare_robot_mounts
 
@@ -224,12 +224,13 @@ class SceneRuntime:
         if not is_newton:
             self._prepare_robot_collisions(stage)
         self._capture_robot_poses(stage)
-        self.conveyor_surfaces = (cloned_conveyors if is_newton else prepare_conveyors)(stage, self.env_roots)
+        self.conveyor_surfaces = cloned_conveyors(stage, self.env_roots)
         self.conveyors = ConveyorModel(self.conveyor_surfaces)
-
+        plates = SceneRigidBodies(self.scene, plate_bindings, self.env_roots, stage, self.device)
         self.bodies = SceneRigidBodies(self.scene, self._body_bindings, self.env_roots, stage, self.device)
-        self.conveyors.bind(self.bodies, stage, self.env_roots)
         self.sim.reset()
+        self.conveyors.bind(plates)
+        self.conveyors.drive()
         self.bodies.validate()
         self._opened = True
         if self.robots:
@@ -281,7 +282,7 @@ class SceneRuntime:
             self._reset_robots(env_ids)
         ids = as_env_ids(env_ids, self.num_envs)
         self.bodies.reset(ids)
-        self.conveyors.reset_envs(ids)
+        self.conveyors.drive(ids)
         self.scene.update(0.0)
 
     def step(self, frames: int = 1) -> None:
@@ -290,11 +291,10 @@ class SceneRuntime:
             self.open()
         dt = self.sim.get_physics_dt()
         for _ in range(int(frames)):
-            # 先提交控制目标，步进后更新资产数据，再按本帧状态判断交接。
             self.scene.write_data_to_sim()
+            self.conveyors.drive()
             self.sim.step()
             self.scene.update(dt)
-            self.conveyors.apply(dt)
 
     def close(self) -> None:
         self.scene = None

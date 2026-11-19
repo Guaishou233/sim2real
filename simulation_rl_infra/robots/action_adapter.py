@@ -178,11 +178,18 @@ class JointActionAdapter:
             robot.set_joint_position_target(target)
 
     def observe(self) -> torch.Tensor:
+        return self._policy_units({name: as_torch(self.robots[name].data.joint_pos) for name in self.targets})
+
+    def commanded(self) -> torch.Tensor:
+        """Last applied targets after step and asset limits, in the same units as observe()."""
+        return self._policy_units(self.targets)
+
+    def _policy_units(self, positions) -> torch.Tensor:
         parts = []
         lo, hi = self.spec.gripper_range
         for arm, (ids, grips), gripper in zip(self.spec.arms, self.indices, self.grippers):
             robot = self.robots[arm.robot]
-            measured = as_torch(robot.data.joint_pos)
+            measured = positions[arm.robot]
             q = measured[:, ids]
             if self.spec.mode == "default_offset":
                 q = q - as_torch(robot.data.default_joint_pos)[:, ids]

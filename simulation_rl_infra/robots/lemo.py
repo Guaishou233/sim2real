@@ -41,10 +41,10 @@ def bimanual_config() -> RobotAssetConfig:
         },
         # 腕相机跟随 link6，光轴沿局部 +X（手指方向）。局部 Z=55 mm，距外壳顶面约 21 mm。
         # 资料确认其为鱼眼但没有内参；
-        # 这里保留可替换的广角近似，不把头相机的估计内参误当成腕相机标定。
+        # ROS 光轴为连杆 +X，图像向下为 -Z，使镜头下方的夹爪出现在画面底部。
         "left_wrist": {
             "body": "ee", "asset_side": "left", "position": [0.055, 0.0, 0.055],
-            "rotation_xyzw": [0.0, 0.70710678, 0.0, 0.70710678], "convention": "ros",
+            "rotation_xyzw": [-0.5, 0.5, -0.5, 0.5], "convention": "ros",
             "projection": "opencv_fisheye", "native_width": 640, "native_height": 400,
             "render_width": 640, "render_height": 400,
             # 无出厂内参时采用等距 180 度鱼眼近似；D=0 表示不冒充已标定畸变系数。
@@ -53,7 +53,7 @@ def bimanual_config() -> RobotAssetConfig:
         },
         "right_wrist": {
             "body": "ee", "asset_side": "right", "position": [0.055, 0.0, 0.055],
-            "rotation_xyzw": [0.0, 0.70710678, 0.0, 0.70710678], "convention": "ros",
+            "rotation_xyzw": [-0.5, 0.5, -0.5, 0.5], "convention": "ros",
             "projection": "opencv_fisheye", "native_width": 640, "native_height": 400,
             "render_width": 640, "render_height": 400,
             "fx": 203.718, "fy": 190.986, "cx": 320.0, "cy": 200.0,
