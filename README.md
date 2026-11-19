@@ -165,6 +165,8 @@ Newton 在场景克隆期间构建物理模型，因此在克隆前为每段传�
 
 翻箱任务将纸箱建模为装有轻货、质量均匀分布的 **0.50 kg** 包裹。该值是含包装的仿真假设。以箱体局部 X、Y、Z 方向的外尺寸（约 15.68 × 25.80 × 15.40 cm）按均匀长方体计算，质心取包围盒中心（距局部原点向上约 7.76 cm），主轴与箱体坐标轴对齐，三轴主惯量约为 (0.003760, 0.002012, 0.003797) kg·m²。PhysX 和 Newton 共用任务场景中 `/World/longbox_a10` 的这组显式质量属性。接触摩擦沿用原始 SimReady [纸板物理材质](materials/physics/physics_cardboard.usda)。
 
+在 `RigidBody` 变体中，纸箱以箱身外壳的单一凸包参与碰撞，贴花网格只用于渲染。这样箱子斜着离带、边角先落在接驳台时，由同一层箱身表面承受冲量。 接驳台的碰撞网格单独绑定平滑台面物理材质，静、动摩擦系数均设为 0.15。这是仿真假设，用于让箱子前缘着台后继续滑过高差，直到后缘离开皮带。
+
 ### Speed-RLT 模型与权重
 
 模型核心已放在 [speed_rlt_native](simulation_rl_infra/rlinf/models/speed_rlt_native) 和 [dit_yuqi_native](simulation_rl_infra/rlinf/models/dit_yuqi_native)，来源记录保存在各自 `SOURCE.json`。运行时使用本仓模型代码。
@@ -302,10 +304,12 @@ robot:
   spawn_point: /World/robopoint
   arm_spacing: 0.4
   control: joint
-  self_collisions: true
+  self_collisions: false
 teleop:
   mode: keyboard
 ```
+
+当前 `robot.self_collisions: false` 关闭同一机器人内连杆及左右臂之间的碰撞。机器人与箱子、台面等外部物体继续计算接触。遥操、脚本和 RL 在下次创建场景时读取该设置。
 
 `arm_spacing` 是左右臂座中心距，单位米；`null` 保留源资产间距。目前 LEMO / Piper 双臂有安装关节元数据，OpenArm 未提供该间距适配，切换时需要将该项设为 `null`。调整只作用于内存 stage，完整运动链、关节锚点与腕相机一起移动。
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from pathlib import Path
 
 import pytest
 import torch
@@ -77,6 +78,41 @@ def test_scene_is_conveyor_belt_usd() -> None:
     assert env.cfg.usd_path.endswith("ConveyorBelt.usd")
     assert env.action_space.shape == (1, env.action_spec.action_dim)
     assert "ConveyorBeltdemo.usd" not in env.cfg.usd_path
+
+
+def test_longbox_uses_one_cardboard_contact_surface():
+    from pxr import Usd, UsdPhysics, UsdShade
+
+    asset = Path(__file__).resolve().parents[1] / "assets/objects/longbox/longbox_a10.usd"
+    stage = Usd.Stage.Open(str(asset), load=Usd.Stage.LoadNone)
+    root = stage.GetDefaultPrim()
+    stage.SetEditTarget(stage.GetSessionLayer())
+    root.GetVariantSet("PhysicsVariant").SetVariantSelection("RigidBody")
+    colliders = [
+        prim for prim in Usd.PrimRange(root, Usd.TraverseInstanceProxies())
+        if prim.HasAPI(UsdPhysics.CollisionAPI) and UsdPhysics.CollisionAPI(prim).GetCollisionEnabledAttr().Get()
+    ]
+    body, = colliders
+    assert body.GetName() == "M_LongBox_A01_Body"
+    assert UsdPhysics.MeshCollisionAPI(body).GetApproximationAttr().Get() == UsdPhysics.Tokens.convexHull
+    material, _ = UsdShade.MaterialBindingAPI(body).ComputeBoundMaterial("physics")
+    assert material and material.GetPrim().GetName() == "cardboard"
+
+
+def test_transfer_table_landing_surface_has_its_own_physics_material():
+    from pxr import Usd, UsdPhysics, UsdShade
+
+    from simulation_rl_infra.envs.scene.catalog import load_task_config
+
+    scene = resolve_task_scene("box_flip")
+    stage = Usd.Stage.Open(scene.usd_path)
+    for path in load_task_config("box_flip")["az1_baseline"]["landing_surface_paths"]:
+        collider = stage.GetPrimAtPath(stage.GetDefaultPrim().GetPath().AppendPath(path))
+        material, _ = UsdShade.MaterialBindingAPI(collider).ComputeBoundMaterial("physics")
+        contact = UsdPhysics.MaterialAPI(material.GetPrim())
+        assert collider.HasAPI(UsdPhysics.CollisionAPI) and contact
+        assert contact.GetStaticFrictionAttr().Get() == pytest.approx(0.15)
+        assert contact.GetDynamicFrictionAttr().Get() == pytest.approx(0.15)
 
 
 def test_reset_accepts_rlinf_env_ids() -> None:

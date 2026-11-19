@@ -21,7 +21,7 @@ def test_task_collision_setting_reaches_every_line_and_asset(tmp_path, monkeypat
     from isaaclab_physx.sim.schemas import PhysxArticulationCfg
 
     raw = load_task_config("box_flip")
-    assert raw["robot"]["self_collisions"] is True
+    assert raw["robot"]["self_collisions"] is False
     raw["robot"].update(asset_id=asset_id, self_collisions=enabled, arm_spacing=None)
     (tmp_path / "box_flip_piper.yaml").write_text(yaml.safe_dump(raw))
     monkeypatch.setattr(catalog, "TASK_CONFIG_DIR", tmp_path)
@@ -47,9 +47,14 @@ def test_task_collision_setting_reaches_every_line_and_asset(tmp_path, monkeypat
     assert robot.spawn.collision_props == source.spawn.collision_props
 
 
-def test_lemo_collision_setting_survives_mount_root_relocation():
+@pytest.mark.parametrize("enabled", [True, False])
+def test_lemo_collision_setting_survives_mount_root_relocation(tmp_path, monkeypatch, enabled):
     from isaaclab.sim.schemas import apply_articulation_root_properties
 
+    raw = load_task_config("box_flip")
+    raw["robot"]["self_collisions"] = enabled
+    (tmp_path / "box_flip_piper.yaml").write_text(yaml.safe_dump(raw))
+    monkeypatch.setattr(catalog, "TASK_CONFIG_DIR", tmp_path)
     cfg = build_scene_cfg(resolve_task_scene("box_flip"))
     stage = Usd.Stage.CreateInMemory()
     root = "/World/Robot"
@@ -61,8 +66,8 @@ def test_lemo_collision_setting_survives_mount_root_relocation():
     roots = [p for p in stage.Traverse() if p.HasAPI(UsdPhysics.ArticulationRootAPI)]
     assert len(roots) == 1
     assert str(roots[0].GetPath()) == f"{root}/Physics/root_joint"
-    assert roots[0].GetAttribute("physxArticulation:enabledSelfCollisions").Get() is True
-    assert roots[0].GetAttribute("newton:selfCollisionEnabled").Get() is True
+    assert roots[0].GetAttribute("physxArticulation:enabledSelfCollisions").Get() is enabled
+    assert roots[0].GetAttribute("newton:selfCollisionEnabled").Get() is enabled
 
 
 def test_collision_setting_rejects_quoted_boolean(tmp_path, monkeypatch):

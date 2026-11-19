@@ -44,10 +44,10 @@ robot:
   base_offset: [0.0, 0.0, 0.0]
   # 左右臂座中心距，单位米；null 保留机型原值（LEMO 0.75 m，Piper 0.32 m）。
   # 例如 0.90 会将双臂围绕原中点对称拉开；支持 lemo_bi / piper_bi。
-  arm_spacing: 0.4
+  arm_spacing: 0.7
   control: joint
-  # 同一机器人内的左右臂及非相邻连杆参与物理碰撞；三条线路统一生效。
-  self_collisions: true
+  # 同一机器人内的碰撞开关，包括左右臂之间；遥操、脚本、RL 共用。
+  self_collisions: false
   active_side: left
 
 # 遥操输入：默认键盘控制仿真；真机反馈需显式选择 --teleop-mode real_robot。
