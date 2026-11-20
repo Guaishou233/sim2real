@@ -100,8 +100,12 @@ def test_lemo_wrist_cameras_and_passive_grippers_follow_asset_metadata():
         assert camera_parent_path(runtime, camera).endswith(asset.ee_prim_path(side))
         x, y, z, w = camera["rotation_xyzw"]
         optical = Gf.Rotation(Gf.Quatd(w, Gf.Vec3d(x, y, z)))
-        np.testing.assert_allclose(optical.TransformDir(Gf.Vec3d(0, 0, 1)), (1, 0, 0), atol=1e-7)
-        np.testing.assert_allclose(optical.TransformDir(Gf.Vec3d(0, 1, 0)), (0, 0, -1), atol=1e-7)
+        pitch = np.deg2rad(35.3 if side == "left" else 0.0)
+        np.testing.assert_allclose(optical.TransformDir(Gf.Vec3d(0, 0, 1)),
+                                   (np.cos(pitch), 0, -np.sin(pitch)), atol=1e-7)
+        np.testing.assert_allclose(optical.TransformDir(Gf.Vec3d(1, 0, 0)), (0, -1, 0), atol=1e-7)
+        expected_position = [0.0882, 0.0, 0.0793] if side == "left" else [0.055, 0.0, 0.055]
+        assert camera["position"] == pytest.approx(expected_position)
         shell = link.GetChild("arm_link6")
         assert shell.IsA(UsdGeom.Mesh)
         shell_top = bounds.ComputeRelativeBound(shell, link).ComputeAlignedRange().GetMax()[2]

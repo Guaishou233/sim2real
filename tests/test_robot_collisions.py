@@ -1,8 +1,10 @@
 """共享任务碰撞设置覆盖资产默认值，并在基座锚点迁移后保留。"""
 
+from pathlib import Path
+
 import pytest
 import yaml
-from pxr import Usd, UsdPhysics
+from pxr import Gf, Usd, UsdGeom, UsdPhysics
 
 from simulation_rl_infra.envs import build_scripted_cfg, build_teleop_cfg
 from simulation_rl_infra.envs.scene import build_scene_cfg, catalog, load_task_config, resolve_task_scene
@@ -130,3 +132,35 @@ def test_nested_body_filter_does_not_disable_descendant_colliders():
     assert not stage.GetPrimAtPath("/Robot/A/B/C").GetRelationship("physics:filteredPairs")
     with pytest.raises(ValueError, match="missing"):
         prepare_robot_collision_filters(stage, (root,), (("A", "missing"),))
+
+
+@pytest.mark.parametrize("filename", ["LEMO.usd", "LEMO_precise_physx.usd"])
+def test_wrist_hardware_protects_the_optical_center_and_clears_its_view(filename):
+    asset = get_robot_asset("lemo")
+    stage = Usd.Stage.Open(str(Path(asset.urdf_or_usd_path).with_name(filename)))
+    cache = UsdGeom.XformCache()
+    for side in ("left", "right"):
+        cam = asset.camera_calibrations[f"{side}_wrist"]
+        origin = Gf.Vec3d(*cam["position"])
+        x, y, z, w = cam["rotation_xyzw"]
+        forward = Gf.Rotation(Gf.Quatd(w, Gf.Vec3d(x, y, z))).TransformDir(Gf.Vec3d(0, 0, 1))
+        wrist = stage.GetPrimAtPath(stage.GetDefaultPrim().GetPath().AppendPath(asset.ee_prim_path(side)))
+        assert wrist.HasAPI(UsdPhysics.RigidBodyAPI)
+        for name in ("CameraBracket", "CameraHousing", "CameraLensGuard"):
+            prim = wrist.GetChild(name)
+            assert prim.HasAPI(UsdPhysics.CollisionAPI)
+            assert UsdPhysics.CollisionAPI(prim).GetCollisionEnabledAttr().Get()
+            assert not prim.HasAPI(UsdPhysics.RigidBodyAPI)
+        guard = UsdGeom.Sphere(wrist.GetChild("CameraLensGuard"))
+        transform, _ = cache.ComputeRelativeTransform(guard.GetPrim(), wrist)
+        assert Gf.IsClose(transform.ExtractTranslation(), origin, 1e-7)
+        assert guard.GetRadiusAttr().Get() > cam.get("clipping_range", (0.01, 50.0))[0]
+        assert guard.ComputeVisibility() == UsdGeom.Tokens.invisible
+        for name in ("CameraBracket", "CameraHousing", "CameraLensBarrel"):
+            shape = UsdGeom.Boundable(wrist.GetChild(name))
+            assert shape.ComputeVisibility() == UsdGeom.Tokens.inherited
+            # Check all corners in the wrist frame, including the inclined mounting bracket.
+            extent = UsdGeom.Boundable.ComputeExtentFromPlugins(shape, Usd.TimeCode.Default())
+            bounds = Gf.Range3d(*(Gf.Vec3d(v) for v in extent))
+            transform, _ = cache.ComputeRelativeTransform(shape.GetPrim(), wrist)
+            assert all(Gf.Dot(transform.Transform(bounds.GetCorner(i)) - origin, forward) < 0 for i in range(8))

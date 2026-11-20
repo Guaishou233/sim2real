@@ -9,6 +9,7 @@ Run with the repository's Isaac Lab 3 environment:
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 import hashlib
 import json
 import math
@@ -79,7 +80,13 @@ def validate_usd(path: Path, robot: ET.Element) -> dict:
         points = UsdGeom.Mesh(mesh).GetPointsAttr().Get()
         if not points or any(not math.isfinite(v) for point in points for v in point):
             raise RuntimeError(f"Empty or nonfinite mesh: {mesh.GetPath()}")
+    analytic_colliders = Counter()
     for collider in colliders:
+        if not collider.IsA(UsdGeom.Mesh):
+            if not (collider.IsA(UsdGeom.Cube) or collider.IsA(UsdGeom.Sphere)):
+                raise RuntimeError(f"Unsupported collision primitive: {collider.GetPath()}")
+            analytic_colliders[collider.GetTypeName()] += 1
+            continue
         approximation = UsdPhysics.MeshCollisionAPI(collider).GetApproximationAttr().Get()
         if approximation != COLLISION_APPROXIMATION:
             raise RuntimeError(f"Collision approximation mismatch: {collider.GetPath()}: {approximation}")
@@ -167,6 +174,7 @@ def validate_usd(path: Path, robot: ET.Element) -> dict:
         "articulation_roots": roots,
         "meshes": len(meshes),
         "collision_prims": len(colliders),
+        "analytic_colliders": dict(sorted(analytic_colliders.items())),
         "collision_approximation": COLLISION_APPROXIMATION,
         "bounds_min_m": list(bounds.GetMin()),
         "bounds_max_m": list(bounds.GetMax()),
@@ -197,6 +205,7 @@ def main(args: argparse.Namespace) -> int:
     from isaaclab.sim.converters import UrdfConverter, UrdfConverterCfg
     from pxr import Usd, UsdPhysics
     from lemo_appearance import add_lemo_appearance
+    from lemo_camera_housings import add_wrist_camera_housings
 
     for name in args.models:
         urdf, robot, mappings = source_info(name)
@@ -235,6 +244,7 @@ def main(args: argparse.Namespace) -> int:
                         UsdPhysics.MeshCollisionAPI(prim).GetApproximationAttr().Set(COLLISION_APPROXIMATION)
                 if name == "LEMO":
                     add_lemo_appearance(flat)
+                    add_wrist_camera_housings(flat)
                 flat.GetRootLayer().Save()
                 report = validate_usd(pending, robot)
                 os.replace(pending, destination)

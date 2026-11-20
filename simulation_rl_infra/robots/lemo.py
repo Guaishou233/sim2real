@@ -25,6 +25,18 @@ def bimanual_config() -> RobotAssetConfig:
         paths[body] = "/".join(["Geometry", "base_link", f"{prefix}_arm_base_link"]
                                + [f"{prefix}_arm_link{i}" for i in range(1, 7)])
     paths["base"] = "Geometry/base_link"
+
+    def wrist_camera(side: str, position: list[float], rotation_xyzw: list[float]) -> dict:
+        return {
+            "body": "ee", "asset_side": side, "position": position,
+            "rotation_xyzw": rotation_xyzw, "convention": "ros",
+            "projection": "opencv_fisheye", "native_width": 640, "native_height": 400,
+            "render_width": 640, "render_height": 400,
+            # 腕镜头无实测内参，沿用等距鱼眼近似。
+            "fx": 203.718, "fy": 190.986, "cx": 320.0, "cy": 200.0,
+            "distortion": [0.0, 0.0, 0.0, 0.0], "max_fov_deg": 180.0,
+        }
+
     cameras = {
         "head": {
             # 光心为用户提供的 base_link 局部坐标，Y 的浮点残差归零。
@@ -39,26 +51,11 @@ def bimanual_config() -> RobotAssetConfig:
             "distortion": [0.053423017263412476, -0.0005953656509518623, 0.0, 0.0],
             "max_fov_deg": 180.0,
         },
-        # 腕相机跟随 link6，光轴沿局部 +X（手指方向）。局部 Z=55 mm，距外壳顶面约 21 mm。
-        # 资料确认其为鱼眼但没有内参；
-        # ROS 光轴为连杆 +X，图像向下为 -Z，使镜头下方的夹爪出现在画面底部。
-        "left_wrist": {
-            "body": "ee", "asset_side": "left", "position": [0.055, 0.0, 0.055],
-            "rotation_xyzw": [-0.5, 0.5, -0.5, 0.5], "convention": "ros",
-            "projection": "opencv_fisheye", "native_width": 640, "native_height": 400,
-            "render_width": 640, "render_height": 400,
-            # 无出厂内参时采用等距 180 度鱼眼近似；D=0 表示不冒充已标定畸变系数。
-            "fx": 203.718, "fy": 190.986, "cx": 320.0, "cy": 200.0,
-            "distortion": [0.0, 0.0, 0.0, 0.0], "max_fov_deg": 180.0,
-        },
-        "right_wrist": {
-            "body": "ee", "asset_side": "right", "position": [0.055, 0.0, 0.055],
-            "rotation_xyzw": [-0.5, 0.5, -0.5, 0.5], "convention": "ros",
-            "projection": "opencv_fisheye", "native_width": 640, "native_height": 400,
-            "render_width": 640, "render_height": 400,
-            "fx": 203.718, "fy": 190.986, "cx": 320.0, "cy": 200.0,
-            "distortion": [0.0, 0.0, 0.0, 0.0], "max_fov_deg": 180.0,
-        },
+        # 左腕由 640×400 实拍中五个开度的指尖和外壳轮廓拟合，沿 link6 的 +X 向下俯 35.3°。
+        "left_wrist": wrist_camera("left", [0.0882, 0.0, 0.0793],
+                                  [-0.62806401, 0.62806401, -0.32486242, 0.32486242]),
+        # 右腕独立保留沿 link6 +X 的安装估计。
+        "right_wrist": wrist_camera("right", [0.055, 0.0, 0.055], [-0.5, 0.5, -0.5, 0.5]),
     }
     return RobotAssetConfig(
         robot_asset_id="lemo_bi", family="lemo", brand="galaxea", modality="bimanual",
