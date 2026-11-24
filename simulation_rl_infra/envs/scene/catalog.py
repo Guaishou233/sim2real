@@ -8,7 +8,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import math
 from pathlib import Path
 from typing import Any, cast
@@ -28,7 +28,7 @@ _SCENES = {
 TASK_CONFIG_DIR = Path(__file__).resolve().parents[2] / "rlinf" / "configs" / "env"
 DEFAULT_ROBOT_PRIM = "{ENV_REGEX_NS}/Robot"
 DEFAULT_SCENE_ASSET_NAME = "ConveyorBelt"
-DEFAULT_TASK_CONFIGS = {"box_flip": "box_flip_piper.yaml"}
+DEFAULT_TASK_CONFIGS = {"box_flip": "box_flip_piper.yaml", "pick_place": "pick_place_piper.yaml"}
 
 
 @dataclass(frozen=True)
@@ -62,6 +62,7 @@ class RobotSpawnCfg:
     spawn_point: str = ""
     self_collisions: bool = True
     arm_spacing: float | None = None
+    initial_joint_positions: tuple[tuple[str, float], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -75,6 +76,8 @@ class TaskSceneSpec:
     physics: PhysicsChoice = PhysicsChoice()
     env_spacing: float | None = None
     instruction: str = ""
+    asset_name: str = DEFAULT_SCENE_ASSET_NAME
+    control_hz: float | None = None
 
 
 def task_config_path(task: str, robot: str | None = None) -> Path:
@@ -106,9 +109,8 @@ def _as_floats(value: Any, length: int, default: tuple[float, ...], name: str) -
     return values
 
 
-def _scene_path(value: Any, fallback: tuple[str, str]) -> Path:
-    relative = str(value or fallback[0])
-    path = Path(relative).expanduser()
+def _scene_path(value: str) -> Path:
+    path = Path(value).expanduser()
     if path.is_absolute():
         return path
     # 先按仓库根解析（assets/Sences/...），再兼容相对 assets 目录的旧写法。
@@ -116,6 +118,17 @@ def _scene_path(value: Any, fallback: tuple[str, str]) -> Path:
     if root_candidate.is_file():
         return root_candidate
     return assets_dir() / path
+
+
+def scene_for_backend(spec: TaskSceneSpec, backend: str) -> TaskSceneSpec:
+    """Select the backend's view of the configured warehouse. Keep custom stages explicit."""
+    scene = load_task_config(spec.task, spec.robot).get("scene") or {}
+    alternate = (scene.get("usd_by_backend") or {}).get(backend.lower())
+    if alternate and scene.get("usd"):
+        configured = _scene_path(scene["usd"]).resolve()
+        if Path(spec.usd_path).resolve() == configured:
+            return replace(spec, usd_path=str(resolve_scene_usd(_scene_path(alternate))))
+    return spec
 
 
 def _scene_expr(raw: dict[str, Any]) -> str:
@@ -159,6 +172,16 @@ def _resolve_robot_spawns(
     self_collisions = block.get("self_collisions", True)
     if not isinstance(self_collisions, bool):
         raise ValueError(f"{task}/{robot} 的 robot.self_collisions 必须是布尔值")
+    positions_by_asset = block.get("initial_joint_positions", {})
+    if not isinstance(positions_by_asset, dict):
+        raise ValueError("robot.initial_joint_positions 必须按机器人资产名配置")
+    positions = positions_by_asset.get(asset_id, {})
+    if not isinstance(positions, dict) or any(
+        not isinstance(name, str) or not isinstance(value, (int, float))
+        or isinstance(value, bool) or not math.isfinite(value) for name, value in positions.items()
+    ):
+        raise ValueError(f"robot.initial_joint_positions.{asset_id} 必须是关节名到有限数值的映射")
+    initial_positions = tuple(positions.items())
     arm_spacing = block.get("arm_spacing")
     if arm_spacing is not None:
         if (isinstance(arm_spacing, bool) or not isinstance(arm_spacing, (int, float))
@@ -192,6 +215,7 @@ def _resolve_robot_spawns(
                 spawn_point=spawn_point,
                 self_collisions=self_collisions,
                 arm_spacing=arm_spacing,
+                initial_joint_positions=initial_positions,
             ),
         )
     if bool(left_point) != bool(right_point):
@@ -224,6 +248,7 @@ def _resolve_robot_spawns(
                 left_point=left_point,
                 right_point=right_point,
                 self_collisions=self_collisions,
+                initial_joint_positions=initial_positions,
             ),
             RobotSpawnCfg(
                 name="robot_right",
@@ -237,6 +262,7 @@ def _resolve_robot_spawns(
                 left_point=left_point,
                 right_point=right_point,
                 self_collisions=self_collisions,
+                initial_joint_positions=initial_positions,
             ),
         )
 
@@ -269,6 +295,7 @@ def _resolve_robot_spawns(
             right_point=right_point,
             self_collisions=self_collisions,
             arm_spacing=arm_spacing,
+            initial_joint_positions=initial_positions,
         ),
     )
 
@@ -302,7 +329,7 @@ def resolve_task_scene(
     scene = raw.get("scene") or {}
     init = raw.get("init_params") or {}
     physics = raw.get("physics") or {}
-    path = resolve_scene_usd(usd_path) if usd_path else resolve_scene_usd(_scene_path(scene.get("usd"), fallback))
+    path = resolve_scene_usd(usd_path or _scene_path(scene.get("usd") or fallback[0]))
     robot_prim = str(scene.get("robot_prim") or scene.get("robot_prim_path") or fallback[1] or "")
     spawns = _resolve_robot_spawns(raw, task, robot, path)
     primary = spawns[0] if spawns else None
@@ -321,4 +348,6 @@ def resolve_task_scene(
         ),
         env_spacing=None if scene.get("env_spacing") is None else float(scene["env_spacing"]),
         instruction=str(init.get("task_description") or raw.get("instruction") or ""),
+        asset_name=str(scene.get("asset_name") or DEFAULT_SCENE_ASSET_NAME),
+        control_hz=physics.get("control_hz"),
     )

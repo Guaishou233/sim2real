@@ -44,6 +44,9 @@ class RobotAssetConfig:
     physx_replication_compatible: bool = True
     # 左右臂座固定关节，相对资产默认 prim；用于调整双臂中心距。
     arm_mount_joint_paths: dict[str, str] = field(default_factory=dict)
+    # Optional single-asset USD entrypoints with mounted cameras or just their optics.
+    camera_rig_usd: str | None = None
+    camera_optics_usd: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

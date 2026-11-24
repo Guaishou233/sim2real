@@ -1,0 +1,141 @@
+#usda 1.0
+(
+    defaultPrim = "piper"
+    doc = "Simulated fixed base mast and wrist RGB-D assembly with analytic colliders and combined link inertia."
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+
+def Xform "piper" (
+    prepend references = @piper_camera_optics.usda@
+)
+{
+    over "base_link"
+    {
+        point3f physics:centerOfMass = (0.038396344, -0.1514905, 0.19261284)
+        float3 physics:diagonalInertia = (0.017127993, 0.075664945, 0.08225353)
+        float physics:mass = 1.16321
+        quatf physics:principalAxes = (0.8090689, -0.16270445, -0.4224979, -0.37474033)
+
+        def Xform "OverviewCameraStand"
+        {
+            def Cube "Foot" (
+                prepend apiSchemas = ["PhysicsCollisionAPI"]
+            )
+            {
+                color3f[] primvars:displayColor = [(0.48, 0.53, 0.57)]
+                double size = 1
+                float3 xformOp:scale = (0.045, 0.31, 0.028)
+                double3 xformOp:translate = (-0.025, -0.145, 0.014)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Post" (
+                prepend apiSchemas = ["PhysicsCollisionAPI"]
+            )
+            {
+                color3f[] primvars:displayColor = [(0.48, 0.53, 0.57)]
+                double size = 1
+                float3 xformOp:scale = (0.028, 0.028, 0.5)
+                double3 xformOp:translate = (-0.025, -0.29, 0.26)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Boom" (
+                prepend apiSchemas = ["PhysicsCollisionAPI"]
+            )
+            {
+                color3f[] primvars:displayColor = [(0.48, 0.53, 0.57)]
+                double size = 1
+                float3 xformOp:scale = (0.418, 0.022, 0.022)
+                double3 xformOp:translate = (0.172, -0.29, 0.505)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+        }
+
+        over "OverviewCamera"
+        {
+            def Cube "Housing" (
+                prepend apiSchemas = ["PhysicsCollisionAPI"]
+            )
+            {
+                color3f[] primvars:displayColor = [(0.045, 0.054, 0.067)]
+                double size = 1
+                float3 xformOp:scale = (0.075, 0.027, 0.025)
+                double3 xformOp:translate = (0, 0, 0.0165)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cylinder "Lens" (
+                prepend apiSchemas = ["PhysicsCollisionAPI"]
+            )
+            {
+                double height = 0.003
+                color3f[] primvars:displayColor = [(0.026, 0.095, 0.14)]
+                double radius = 0.0075
+                double3 xformOp:translate = (0, 0, 0.0025)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+    }
+
+    over "link6"
+    {
+        point3f physics:centerOfMass = (3.9934747e-8, -0.07013988, 0.05304538)
+        float3 physics:diagonalInertia = (0.000016705411, 0.00005448924, 0.00006261497)
+        float physics:mass = 0.0681311
+        quatf physics:principalAxes = (-0.6930112, 0.14047354, 0.14047603, 0.6930145)
+
+        def Xform "WristCameraStand"
+        {
+            def Cube "Foot" (
+                prepend apiSchemas = ["PhysicsCollisionAPI"]
+            )
+            {
+                color3f[] primvars:displayColor = [(0.48, 0.53, 0.57)]
+                double size = 1
+                float3 xformOp:scale = (0.028, 0.038, 0.009)
+                double3 xformOp:translate = (0, -0.046, 0.031)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "Bracket" (
+                prepend apiSchemas = ["PhysicsCollisionAPI"]
+            )
+            {
+                color3f[] primvars:displayColor = [(0.48, 0.53, 0.57)]
+                double size = 1
+                quatf xformOp:orient = (0.9187491, 0.39484185, 0, 0)
+                float3 xformOp:scale = (0.024, 0.008, 0.03425756)
+                double3 xformOp:translate = (0, -0.07442729334344853, 0.042788023368464545)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+            }
+        }
+
+        over "WristCamera"
+        {
+            def Cube "Housing" (
+                prepend apiSchemas = ["PhysicsCollisionAPI"]
+            )
+            {
+                color3f[] primvars:displayColor = [(0.045, 0.054, 0.067)]
+                double size = 1
+                float3 xformOp:scale = (0.055, 0.022, 0.018)
+                double3 xformOp:translate = (0, 0, 0.013)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cylinder "Lens" (
+                prepend apiSchemas = ["PhysicsCollisionAPI"]
+            )
+            {
+                double height = 0.003
+                color3f[] primvars:displayColor = [(0.026, 0.095, 0.14)]
+                double radius = 0.0075
+                double3 xformOp:translate = (0, 0, 0.0025)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+    }
+}
+

@@ -18,9 +18,9 @@ import torch
 from simulation_rl_infra.physics_select import apply_physics_selection
 from simulation_rl_infra.sim_tensors import as_torch
 from .rigid_bodies import SceneRigidBodies, configure_rigid_bodies
-from .catalog import TaskSceneSpec
+from .catalog import TaskSceneSpec, scene_for_backend
 from .conveyor import ConveyorModel, ConveyorSurface, cloned_conveyors, configure_conveyors
-from .physics_cfg import assert_simulation_matches_usd, build_simulation_cfg
+from .physics_cfg import assert_simulation_matches_usd, build_simulation_cfg, dt_from_facts
 from .read import (
     DriveJoint,
     PhysicsSceneFacts,
@@ -31,7 +31,7 @@ from .read import (
     saved_camera_view,
     scene_footprint,
 )
-from .scene_cfg import ENV_PRIM_TEMPLATE, build_scene_cfg, env_scene_root, env_scene_roots, remap_scene_prim
+from .scene_cfg import ENV_PRIM_TEMPLATE, build_scene_cfg, env_scene_roots, remap_scene_prim
 
 
 def _default_device() -> str:
@@ -73,6 +73,12 @@ class SceneRuntime:
         env_spacing: float | None = None,
         simulation_cfg: Any | None = None,
     ) -> None:
+        # RL can override the configured backend after constructing the task cfg.
+        backend = spec.physics.backend
+        if simulation_cfg is not None:
+            backend = type(simulation_cfg.physics).__module__.split(".")[0].removeprefix("isaaclab_")
+        requested_path = spec.usd_path
+        spec = scene_for_backend(spec, backend)
         self.spec = spec
         # 机器人可以由任务配置从 Asset Adapter 挂进来；USD 自带机械臂时只读驱动。
         self.robot_spawns = tuple(spec.robot_spawns) or (
@@ -85,8 +91,8 @@ class SceneRuntime:
         self.drives: tuple[DriveJoint, ...] = self.readout.drives
         self.num_envs = int(num_envs)
         self.device = device or _default_device()
-        self.scene_root = env_scene_root(0)
-        self.env_roots = env_scene_roots(self.num_envs)
+        self.env_roots = env_scene_roots(self.num_envs, spec.asset_name)
+        self.scene_root = self.env_roots[0]
         self.robot_roots = tuple(
             spawn_path.replace("{ENV_REGEX_NS}", ENV_PRIM_TEMPLATE.format(index))
             for spawn in self.robot_spawns
@@ -99,6 +105,8 @@ class SceneRuntime:
             float(env_spacing) if env_spacing is not None else default_env_spacing(self.spec.usd_path)
         )
         self.simulation_cfg = simulation_cfg or build_simulation_cfg(self.physics_facts, device=self.device)
+        if simulation_cfg is not None and spec.usd_path != requested_path:
+            self.simulation_cfg = simulation_cfg.replace(dt=dt_from_facts(self.physics_facts))
         self.scene_cfg = build_scene_cfg(
             spec,
             num_envs=self.num_envs,
@@ -116,7 +124,13 @@ class SceneRuntime:
         self.auto_masses: dict[str, float] = {}
         self.conveyor_surfaces: list[ConveyorSurface] = []
         self.conveyors = ConveyorModel([])
-        self._body_bindings = configure_rigid_bodies(self.scene_cfg, self.usd_path)
+        self._body_bindings, self.parcel_supports = configure_rigid_bodies(self.scene_cfg, self.usd_path)
+        self.deformable_suffixes = tuple(
+            suffix for suffix, name in self._body_bindings.items() if name.startswith("usd_deformable_")
+        )
+        if self.deformable_suffixes and (type(self.simulation_cfg.physics).__name__ != "PhysxCfg"
+                                         or not str(self.simulation_cfg.device).startswith("cuda")):
+            raise ValueError("任务 USD 包含形变纸箱，当前接入需要 PhysX GPU（backend: physx，device: cuda）。")
         self.bodies: SceneRigidBodies | None = None
         self._opened = False
         self._owns_sim = False
@@ -195,7 +209,7 @@ class SceneRuntime:
         if self.num_envs > 1 and type(self.sim.cfg.physics).__name__ == "PhysxCfg":
             from simulation_rl_infra.robots import get_robot_asset
 
-            if any(not get_robot_asset(spawn.asset_id).physx_replication_compatible
+            if self.deformable_suffixes or any(not get_robot_asset(spawn.asset_id).physx_replication_compatible
                    for spawn in self.robot_spawns):
                 # 个别多物理资产无法可靠地套用源环境的快速 PhysX 复制模板。
                 # 保留整场景 USD 克隆和 GPU 仿真，每份环境单独解析物理。
@@ -246,6 +260,15 @@ class SceneRuntime:
                 self._collider_view = PhysxColliderViewportControl(self.scene.sensors.values())
                 self.camera_capture = self._collider_view.camera_capture
         self._opened = True
+        # PhysX publishes articulated meshes to RTX on its first simulation step.
+        # Prime that stream before restoring the authored initial state for camera observations.
+        if not is_newton and self.robots and self.scene.sensors:
+            from isaaclab.sensors import Camera
+
+            if any(isinstance(sensor, Camera) for sensor in self.scene.sensors.values()):
+                self._reset_robots()
+                self.step()
+                self.conveyors.drive()
         if self.robots:
             # 关节目标和根位姿都回到任务配置的开局值，避免第一帧被零目标拽走。
             self._reset_robots()
@@ -253,6 +276,7 @@ class SceneRuntime:
         # reset() 已经让仿真 走了几帧；把 USD 里写的开局位姿写回去，第一局也从
         # 文件状态开始，和 Isaac Sim 里点 Play 等价。
         self.bodies.reset()
+        self.sim.forward()
         self.scene.update(0.0)
 
     def _prepare_robot_collisions(self, stage) -> None:

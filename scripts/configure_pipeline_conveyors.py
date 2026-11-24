@@ -2,7 +2,7 @@
 """Repair conveyor rigid-body ownership in the authored GUI task scene.
 
 Rigid bodies belong on Part_* Xforms; their Collision children supply shapes,
-and Visual children remain render-only. Configure a 0.25 m/s flow from the two
+and Visual children remain render-only. Configure the flow from the two
 straight conveyors into the wide belt, through the transfer station and out
 along the diagonal conveyors. This uses the existing, verified Isaac Sim
 kinematic-velocity conveyor convention and changes only the scene override layer.
@@ -21,7 +21,7 @@ import shutil
 from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics
 
 ROOT = Path(__file__).resolve().parents[1]
-SPEED = 0.25
+SPEED = 0.15
 DIAGONAL = SPEED / math.sqrt(2)
 BELTS = {
     "WideConveyor/Belts/Part_281": (SPEED, 0.0, 0.0),
@@ -68,7 +68,11 @@ def configure(scene: Path, pipeline_root: str):
         for p in stage.Traverse() if p.IsA(UsdGeom.Xform) or p.IsA(UsdGeom.Mesh)
     }
     records = []
-    for relative, velocity in BELTS.items():
+    line_pose = UsdGeom.XformCache().GetLocalToWorldTransform(stage.GetPrimAtPath(pipeline_root))
+    line_rotation = line_pose.RemoveScaleShear().ExtractRotation()
+    for relative, local_velocity in BELTS.items():
+        # PhysicsRigidBodyAPI and the task's plate driver consume world-space velocities.
+        velocity = line_rotation.TransformDir(Gf.Vec3d(*local_velocity))
         path = f"{pipeline_root}/{relative}"
         part = stage.GetPrimAtPath(path)
         visual = stage.GetPrimAtPath(path + "/Visual")

@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""传送带翻快递盒的遥操和策略脚本。
+"""传送带翻箱遥操、场景播放和单臂 Piper 开环抓放。
 
-两条线都先读取任务配置 ``simulation_rl_infra/rlinf/configs/env/box_flip_piper.yaml``
-里的场景 USD、物理和机器人，再用 Isaac Lab 标准链路（``SimulationContext`` +
-``InteractiveScene``）重建。场景 USD 里没有机械臂，配置里的 ``robot`` 段会把
-对应机型挂到 USD 中配置的生成点。传送带速度以 USD 为准。
+根据任务 YAML 读取场景 USD、物理和机器人，再用 Isaac Lab 重建场景并挂载资产。
+翻箱默认使用 ConveyorBelt.usd；单臂抓放使用 PickPlace.usda。
 
 - 默认 ``--policy teleop``：``UsdTeleopEnv``，任务 YAML 的 ``teleop.mode`` 默认为键盘逐关节控制。
 - ``--teleop-mode`` 可覆盖输入模式；真机反馈需显式选择 ``real_robot``。按 P 或关闭窗口后落盘。
-- ``--policy scripted``：``UsdTaskEnv``。按步播放，并记录快递盒是否翻面。
+- ``--policy scripted``：``UsdTaskEnv``。翻箱保持关节姿态，抓放执行开环关节序列。
 """
 
 from __future__ import annotations
 
 import argparse
+import json
+import math
 import os
 import sys
 import time
@@ -24,14 +24,21 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from isaaclab.app import launch_simulation
 from simulation_rl_infra import parse_launcher_args
 
-parser = argparse.ArgumentParser(description="ConveyorBelt.usd teleop / scripted playback")
-parser.add_argument("--task", default="box_flip", choices=["box_flip"])
+parser = argparse.ArgumentParser(description="USD task teleoperation / scripted playback")
+parser.add_argument("--task", default="box_flip", choices=["box_flip", "pick_place"])
 parser.add_argument("--robot", default=None, help="可选：资产 ID 或机型名（如 lemo）；省略时使用任务 YAML")
-parser.add_argument("--steps", type=int, default=240, help="策略脚本的步数上限，遥操不使用这个上限")
+parser.add_argument("--steps", type=int, help="脚本步数上限，默认翻箱 240 步，抓放执行完整计划")
 parser.add_argument("--seed", type=int, default=0)
+parser.add_argument("--episodes", type=int, default=1, help="抓放采集回合数，依次使用 seed、seed+1 等")
+parser.add_argument("--alignment-radius-m", type=float, help="抓取中心 XY 随机圆盘半径（米），默认 0.06，0 表示对正")
+parser.add_argument("--fixed-box", action="store_true", help="抓放使用原场景的固定盒子，仍可随机采样抓点")
+parser.add_argument("--rgbd", action=argparse.BooleanOptionalAction, default=None,
+                    help="录制基座和腕部视频、深度和实例分割；新采集默认开启，动作回放可显式开启")
+parser.add_argument("--camera-stride", type=int, metavar="STEPS", help="两路相机每隔几个物理步采样一次，默认 3")
+parser.add_argument("--replay", type=Path, help="在同一抓放场景重发已记录的动作")
 _REPO_ROOT = Path(__file__).resolve().parents[1]
-parser.add_argument("--out_dir", type=str, default=str(_REPO_ROOT / "outputs" / "demos" / "full"))
-parser.add_argument("--failed_dir", type=str, default=str(_REPO_ROOT / "outputs" / "demos" / "failed"))
+parser.add_argument("--out_dir", type=Path, help="数据输出目录；抓放按标签存入子目录")
+parser.add_argument("--failed_dir", type=Path, help="翻箱脚本失败回合目录")
 parser.add_argument("--policy", default="teleop", choices=["teleop", "scripted"])
 parser.add_argument("--teleop-mode", choices=["real_robot", "keyboard"], default=None,
                     help="覆盖任务配置 teleop.mode；默认 keyboard 键盘关节控制，real_robot 为真机 ROS 2 反馈")
@@ -41,11 +48,30 @@ parser.add_argument("--log-joints", action="store_true", help="每两秒输出�
 parser.add_argument(
     "--scene_usd",
     default="",
-    help="覆盖任务表里的场景 USD。默认 assets/Sences/ConveyorBelt.usd",
+    help="覆盖所选任务 YAML 里的场景 USD",
 )
 args = parse_launcher_args(parser)
 # Camera sensors are installed inside the env after Kit starts.
 args.enable_cameras = True
+if args.task == "pick_place":
+    if args.rgbd is None:
+        args.rgbd = args.replay is None
+    args.enable_cameras = args.rgbd
+    if args.camera_stride is not None and (args.camera_stride < 1 or not args.rgbd):
+        parser.error("--camera-stride 需要录制相机，且必须为正整数")
+    if args.policy != "scripted":
+        parser.error("pick_place 使用 --policy scripted")
+    if args.seed < 0 or args.episodes < 1 or (args.steps is not None and args.steps < 1):
+        parser.error("抓放需要非负种子、正数回合数和正数步数")
+    if args.alignment_radius_m is not None and (not math.isfinite(args.alignment_radius_m) or args.alignment_radius_m < 0):
+        parser.error("--alignment-radius-m 必须是非负有限值")
+    if args.replay is not None and (args.alignment_radius_m is not None or args.episodes != 1 or args.fixed_box):
+        parser.error("--replay 使用该回合记录的场景、盒子及抓取点")
+    if args.failed_dir is not None:
+        parser.error("抓放使用 --out_dir，其下按 success / failed / incomplete 分类")
+elif (args.episodes != 1 or args.alignment_radius_m is not None or args.replay is not None or args.fixed_box
+      or args.rgbd is not None or args.camera_stride is not None):
+    parser.error("抓放采集参数仅适用于 pick_place")
 if args.policy == "scripted" and args.teleop_mode is not None:
     parser.error("--teleop-mode 只用于遥操，不能与 --policy scripted 一起使用")
 teleop_settings = {}
@@ -153,6 +179,47 @@ def _log_robot_root(env) -> None:
                 print(f"[robot] {name}/{body} pos={_pose_text(positions[names.index(body)])}", flush=True)
 
 
+def _run_pick_place(env, kit_app) -> int:
+    from collections import Counter
+    from simulation_rl_infra.tasks.pick_place.replay import read_replay
+
+    root = args.out_dir or _REPO_ROOT / "outputs" / "pick_place"
+    options = {"fixed_box": args.fixed_box, "rgbd": args.rgbd, "camera_stride": args.camera_stride or 3}
+    if args.replay:
+        options.update(replay=read_replay(args.replay), replay_path=args.replay)
+    elif args.alignment_radius_m is not None:
+        options["alignment_radius_m"] = args.alignment_radius_m
+    counts = Counter()
+    manifest = root / f"episodes_{time.time_ns()}.jsonl"
+    for index in range(args.episodes):
+        env.reset(seed=args.seed + index, options=options)
+        for action in env.actions[:args.steps]:
+            if not kit_app.is_running():
+                break
+            env.step(action)
+        complete = env.tick == len(env.actions)
+        path = env.record.write(root, completed=complete)
+        metrics = env.record.episode.metrics
+        meta = env.record.metadata
+        item = {"file": str(path.relative_to(root)), "seed": env.record.episode.seed, "metrics": metrics,
+                "box": meta["object_variant"], "alignment_radius_m": meta["alignment_radius_m"],
+                "alignment_offset_xy_m": meta["offset_xy_m"], "rgbd": args.rgbd}
+        if env.vision is not None:
+            archive = path.with_suffix(".rgbd.zip")
+            item["rgbd_archive"] = str(archive.relative_to(root))
+            item["videos"] = {name: str(video.relative_to(root))
+                              for name, video in env.vision.media_paths(archive).items()}
+        with manifest.open("a", encoding="utf-8") as stream:
+            stream.write(json.dumps(item, ensure_ascii=False, allow_nan=False) + "\n")
+        counts[metrics["reason"]] += 1
+        print(f"[pick_place] seed={env.record.episode.seed} offset_xy_m={_pose_text(env.record.metadata['offset_xy_m'])} "
+              f"result={metrics['reason']} steps={env.tick} -> {path}", flush=True)
+        if not kit_app.is_running():
+            break
+    print(f"[pick_place] {dict(counts)} -> {manifest}", flush=True)
+    return int("incomplete" in counts)
+
+
 def main() -> int:
     import omni.kit.app
 
@@ -165,14 +232,18 @@ def main() -> int:
         if teleop:
             cfg = build_teleop_cfg(args.task, args.robot, usd_path=args.scene_usd or None)
             env = make_teleop_env(cfg, seed=args.seed)
-            env_id = cfg.usd_path
+            env_id = env.usd_path
         else:
-            cfg = build_scripted_cfg(args.task, args.robot)
+            cfg = build_scripted_cfg(args.task, args.robot, usd_path=args.scene_usd or None)
+            if args.device:
+                cfg.device = args.device
             env = make_scripted_env(cfg, seed=args.seed)
-            env_id = resolve_env_id(args.task, args.robot)
+            env_id = resolve_env_id(args.task, args.robot) if args.task == "box_flip" else args.task
         cleanup.callback(env.close)
-        print(f"[{args.policy}] 打开 {cfg.usd_path}", flush=True)
+        print(f"[{args.policy}] 打开 {env.runtime.usd_path}", flush=True)
         _log_robot_spawn(cfg)
+        if args.task == "pick_place":
+            return _run_pick_place(env, omni.kit.app.get_app())
         action_dim = env.action_spec.action_dim
         obs, _ = env.reset(seed=args.seed)
         if cfg.cameras:
@@ -203,7 +274,7 @@ def main() -> int:
             real_input = Ros2JointInput(env.action_spec, teleop_settings.get("real_robot", {}))
             cleanup.callback(real_input.close)
             real_input.start()
-        dt = env.runtime.sim.get_physics_dt()
+        dt = 1.0 / cfg.control_hz if cfg.control_hz else env.runtime.sim.get_physics_dt()
         last_action = obs["policy"]["joint_state"][0].detach().cpu().numpy().copy()
         was_ready = False
         next_joint_log = 0.0
@@ -216,7 +287,7 @@ def main() -> int:
             frame_start = time.monotonic()
             if stop[0] or (keyboard is not None and keyboard.stop_requested):
                 break
-            if not teleop and step_i >= args.steps:
+            if not teleop and step_i >= (240 if args.steps is None else args.steps):
                 break
             ready = True
             if keyboard is not None:
@@ -264,7 +335,8 @@ def main() -> int:
         if args.check:
             return 1
         episode.metrics.update({"length": episode.length, "success": success, "return_sum": episode.return_sum})
-        out_root = Path(args.out_dir if success or teleop else args.failed_dir)
+        demo_root = _REPO_ROOT / "outputs" / "demos"
+        out_root = (args.out_dir or demo_root / "full") if success or teleop else (args.failed_dir or demo_root / "failed")
         out_root.mkdir(parents=True, exist_ok=True)
         label = teleop_settings.get("mode", args.policy)
         out = TrajectoryWriter(out_root).write(

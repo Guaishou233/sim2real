@@ -1,6 +1,6 @@
 """传送带快递盒的翻面判定。不启动仿真。
 
-任务盒子从当前 USD 的 ``longbox`` 动态刚体读取，数量和路径以场景为准。
+任务盒子从当前 USD 的 ``longbox`` 动态刚体或形变体读取，数量和路径以场景为准。
 翻成侧面或扣过来之后，盒体 +Z 在世界 Z 上的分量会降到 0.5 以下。
 """
 
@@ -14,7 +14,7 @@ def scene_box_paths(scene_root: str, usd_path: str | None = None) -> tuple[str, 
 
     默认 prim ``/World`` 被引用到 ``{ENV_REGEX_NS}/ConveyorBelt`` 之后，
     ``/World/longbox_a10`` 实际位于 ``<scene_root>/longbox_a10``。
-    识别 longbox 或 longbox_* 节点及其子树中的动态刚体；排除禁用、运动学刚体。
+    识别 longbox 或 longbox_* 节点及其子树中的动态刚体和形变体。
     ``scene_root=""`` 返回带前导斜杠的相对路径，供多个环境复用同一份名册。
     """
     from pxr import Usd
@@ -26,7 +26,9 @@ def scene_box_paths(scene_root: str, usd_path: str | None = None) -> tuple[str, 
     if not root:
         raise ValueError(f"快递盒场景缺少 defaultPrim: {source}")
     paths = []
-    for prim in dynamic_body_prims(root):
+    for prim in dynamic_body_prims(root, include_deformables=True):
+        if prim.GetRelationship("simrl:parcelOwner"):
+            continue
         owner = prim
         while owner and owner != root:
             name = owner.GetName()
@@ -37,8 +39,8 @@ def scene_box_paths(scene_root: str, usd_path: str | None = None) -> tuple[str, 
             owner = owner.GetParent()
     if not paths:
         raise ValueError(
-            f"场景 {source} 的 {root.GetPath()} 下没有可用的 longbox 快递盒动态刚体；"
-            "请检查盒子命名、RigidBodyAPI、rigidBodyEnabled 和 kinematicEnabled"
+            f"场景 {source} 的 {root.GetPath()} 下没有可用的 longbox 快递盒动态刚体或形变体；"
+            "请检查盒子命名、刚体或形变体 API 及其启用状态"
         )
     return tuple(sorted(paths))
 

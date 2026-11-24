@@ -25,6 +25,17 @@ DEFAULT_GRAVITY = (0.0, 0.0, -9.81)
 _GRAVITY_EPS = 1.0e-9
 
 
+def physics_steps_per_action(physics_dt: float, control_hz: float | None) -> int:
+    if control_hz is None:
+        return 1
+    if not math.isfinite(control_hz) or control_hz <= 0:
+        raise ValueError("control_hz must be positive and finite")
+    frames = round(1.0 / (control_hz * physics_dt))
+    if frames < 1 or abs(frames * physics_dt * control_hz - 1.0) > 1.e-5:
+        raise ValueError("control_hz must divide the USD physics frequency")
+    return frames
+
+
 def dt_from_facts(facts: PhysicsSceneFacts) -> float:
     """USD 没写 ``timeStepsPerSecond`` 时用 Isaac Sim 默认的 60 Hz。"""
     steps = facts.time_steps_per_second

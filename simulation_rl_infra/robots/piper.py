@@ -82,6 +82,12 @@ def unimanual_config() -> RobotAssetConfig:
         left_arm_joints=[f"joint{i}" for i in range(1, 7)],
         left_gripper_expr=["joint[7-8]"],
         left_ee_body_name="link6",
+        camera_rig_usd=str(piper_asset_dir() / "piper_camera_rig.usda"),
+        camera_optics_usd=str(piper_asset_dir() / "piper_camera_optics.usda"),
+        camera_calibrations={
+            "overview_rgb": {"camera_prim_path": "base_link/OverviewCamera/Sensor"},
+            "wrist_rgb": {"camera_prim_path": "link6/WristCamera/Sensor"},
+        },
         notes="松灵 Piper 单臂，USD 来自官方 piper_description URDF 转换。",
     )
 

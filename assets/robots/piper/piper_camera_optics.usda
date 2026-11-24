@@ -1,0 +1,49 @@
+#usda 1.0
+(
+    defaultPrim = "piper"
+    doc = "Piper pick/place optical frames in the original unmodified articulation physics."
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+
+def Xform "piper" (
+    prepend references = @piper.usd@
+)
+{
+    over "base_link"
+    {
+        def Xform "OverviewCamera"
+        {
+            quatf xformOp:orient = (0.9289174, 0.31872016, 0.061173335, 0.17829111)
+            double3 xformOp:translate = (0.37, -0.276, 0.487)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+
+            def Camera "Sensor"
+            {
+                float2 clippingRange = (0.008, 5)
+                float focalLength = 14
+                float horizontalAperture = 20.955
+                float verticalAperture = 15.71625
+            }
+        }
+    }
+
+    over "link6"
+    {
+        def Xform "WristCamera"
+        {
+            quatf xformOp:orient = (0.37336466, 0.92768466, 0, -0)
+            double3 xformOp:translate = (0, -0.073, 0.069)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+
+            def Camera "Sensor"
+            {
+                float2 clippingRange = (0.008, 5)
+                float focalLength = 10.5
+                float horizontalAperture = 20.955
+                float verticalAperture = 15.71625
+            }
+        }
+    }
+}
+

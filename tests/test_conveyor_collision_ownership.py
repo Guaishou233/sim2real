@@ -1,7 +1,9 @@
 """回归：Part 刚体和 Collision 子网格分离时，加载器必须处理真实碰撞体。"""
 
+from collections import Counter
 from pathlib import Path
 
+import numpy as np
 import pytest
 from pxr import Sdf, Usd, UsdGeom, UsdPhysics, UsdShade
 
@@ -10,6 +12,33 @@ from simulation_rl_infra.envs.scene.conveyor import cloned_conveyors, prepare_co
 
 ROOT = "/World/envs/env_0/ConveyorBelt"
 SCENE = Path(__file__).resolve().parents[1] / "assets/Sences/ConveyorBelt.usd"
+
+
+def test_worktop_has_closed_support_with_the_original_landing_footprint():
+    stage = Usd.Stage.Open(str(SCENE))
+    part = stage.GetPrimAtPath("/World/pipline/AssemblyLine/TransferTable/Worktop/Part_250")
+    collider = UsdGeom.Mesh(part.GetChild("Collision"))
+    cad = UsdGeom.Mesh(part.GetChild("Visual"))
+
+    def landing_triangles(mesh):
+        points = np.asarray(mesh.GetPointsAttr().Get())
+        faces = np.asarray(mesh.GetFaceVertexIndicesAttr().Get()).reshape(-1, 3)
+        tri = points[faces]
+        normals = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+        top = tri[(tri[:, :, 2].min(axis=1) >= points[:, 2].max() - 1.e-6) & (normals[:, 2] > 0)]
+        return sorted(tuple(sorted(map(tuple, face[:, :2]))) for face in top)
+
+    # Matching the actual triangle footprint also preserves the curved downstream cutout.
+    footprint = landing_triangles(cad)
+    assert footprint and landing_triangles(collider) == footprint
+    points = np.asarray(collider.GetPointsAttr().Get())
+    cad_z = np.asarray(cad.GetPointsAttr().Get())[:, 2]
+    assert np.unique(points[:, 2]) == pytest.approx([cad_z.min(), cad_z.max()])
+    faces = np.asarray(collider.GetFaceVertexIndicesAttr().Get()).reshape(-1, 3)
+    edges = Counter((a, b) for face in faces for a, b in zip(face, np.roll(face, -1)))
+    assert all(count == 1 and edges[b, a] == 1 for (a, b), count in edges.items())
+    assert UsdPhysics.CollisionAPI(collider).GetCollisionEnabledAttr().Get()
+    assert UsdPhysics.MeshCollisionAPI(collider).GetApproximationAttr().Get() == UsdPhysics.Tokens.none
 
 
 @pytest.mark.parametrize("split", [False, True])

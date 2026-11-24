@@ -11,27 +11,27 @@
 
 from __future__ import annotations
 
-from .catalog import TaskSceneSpec
+from .catalog import DEFAULT_SCENE_ASSET_NAME, TaskSceneSpec
 from .read import SCENE_DEFAULT_PRIM, LightFacts, default_env_spacing
 
 # 和 Isaac Lab cloner 的默认模板保持一致：一个环境一个 ``/World/envs/env_<i>``。
 ENV_PRIM_TEMPLATE = "/World/envs/env_{}"
-SCENE_ASSET_NAME = "ConveyorBelt"
+SCENE_ASSET_NAME = DEFAULT_SCENE_ASSET_NAME
 
 
-def env_scene_root(env_index: int = 0) -> str:
+def env_scene_root(env_index: int = 0, asset_name: str = SCENE_ASSET_NAME) -> str:
     """重建后第 ``env_index`` 个环境的场景内容根路径。"""
-    return f"{ENV_PRIM_TEMPLATE.format(env_index)}/{SCENE_ASSET_NAME}"
+    return f"{ENV_PRIM_TEMPLATE.format(env_index)}/{asset_name}"
 
 
-def env_scene_roots(num_envs: int) -> tuple[str, ...]:
+def env_scene_roots(num_envs: int, asset_name: str = SCENE_ASSET_NAME) -> tuple[str, ...]:
     """每个环境里场景内容的世界根路径。"""
-    return tuple(env_scene_root(index) for index in range(int(num_envs)))
+    return tuple(env_scene_root(index, asset_name) for index in range(int(num_envs)))
 
 
-def scene_asset_expr() -> str:
+def scene_asset_expr(asset_name: str = SCENE_ASSET_NAME) -> str:
     """给 ``AssetBaseCfg.prim_path`` 用的环境命名空间表达式。"""
-    return f"{{ENV_REGEX_NS}}/{SCENE_ASSET_NAME}"
+    return f"{{ENV_REGEX_NS}}/{asset_name}"
 
 
 def remap_scene_prim(usd_prim_path: str, scene_root: str | None = None) -> str:
@@ -82,6 +82,8 @@ def _robot_cfg(spawn, usd_path: str):
     from simulation_rl_infra.sim_schema import set_articulation_self_collisions
 
     robot_cfg = get_articulation_cfg(spawn.asset_id)
+    if spawn.initial_joint_positions:
+        robot_cfg.init_state.joint_pos.update(spawn.initial_joint_positions)
     set_articulation_self_collisions(robot_cfg.spawn, spawn.self_collisions)
     from isaaclab.sim import UsdFileCfg
     from .robot_mounts import spawn_mounted_robot
@@ -169,7 +171,7 @@ def build_scene_cfg(
     spacing = float(env_spacing) if env_spacing is not None else default_env_spacing(spec.usd_path)
     cfg = authored_scene_cfg_class()(num_envs=count, env_spacing=spacing)
     cfg.stage = AssetBaseCfg(
-        prim_path=scene_asset_expr(),
+        prim_path=scene_asset_expr(spec.asset_name),
         # 全部留空：rigid_props / mass_props / collision_props / articulation_props
         # 一旦填值就会覆盖 USD 里已经写好的物理，auto compute 质量也会被顶掉。
         spawn=sim_utils.UsdFileCfg(usd_path=spec.usd_path),

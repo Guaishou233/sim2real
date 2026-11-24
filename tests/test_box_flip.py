@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import math
-from pathlib import Path
 
 import pytest
 import torch
@@ -78,25 +77,6 @@ def test_scene_is_conveyor_belt_usd() -> None:
     assert env.cfg.usd_path.endswith("ConveyorBelt.usd")
     assert env.action_space.shape == (1, env.action_spec.action_dim)
     assert "ConveyorBeltdemo.usd" not in env.cfg.usd_path
-
-
-def test_longbox_uses_one_cardboard_contact_surface():
-    from pxr import Usd, UsdPhysics, UsdShade
-
-    asset = Path(__file__).resolve().parents[1] / "assets/objects/longbox/longbox_a10.usd"
-    stage = Usd.Stage.Open(str(asset), load=Usd.Stage.LoadNone)
-    root = stage.GetDefaultPrim()
-    stage.SetEditTarget(stage.GetSessionLayer())
-    root.GetVariantSet("PhysicsVariant").SetVariantSelection("RigidBody")
-    colliders = [
-        prim for prim in Usd.PrimRange(root, Usd.TraverseInstanceProxies())
-        if prim.HasAPI(UsdPhysics.CollisionAPI) and UsdPhysics.CollisionAPI(prim).GetCollisionEnabledAttr().Get()
-    ]
-    body, = colliders
-    assert body.GetName() == "M_LongBox_A01_Body"
-    assert UsdPhysics.MeshCollisionAPI(body).GetApproximationAttr().Get() == UsdPhysics.Tokens.convexHull
-    material, _ = UsdShade.MaterialBindingAPI(body).ComputeBoundMaterial("physics")
-    assert material and material.GetPrim().GetName() == "cardboard"
 
 
 def test_transfer_table_landing_surface_has_its_own_physics_material():

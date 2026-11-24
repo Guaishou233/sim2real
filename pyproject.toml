@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "传送带翻箱仿真：Isaac Lab 场景、机器人关节遥操与 RLinf Online PPO 接入。"
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = []
+dependencies = ["av>=14", "Pillow>=9"]
 
 [project.optional-dependencies]
 dev = ["pytest"]

@@ -12,6 +12,8 @@ import numpy as np
 import torch
 
 from simulation_rl_infra.envs.scene import PhysicsChoice, RobotSpawnCfg, SceneRuntime, TaskSceneSpec
+from simulation_rl_infra.envs.scene.catalog import DEFAULT_SCENE_ASSET_NAME
+from simulation_rl_infra.envs.scene.physics_cfg import physics_steps_per_action
 from simulation_rl_infra.envs.scene.cameras import install_cameras, read_cameras
 from simulation_rl_infra.robots.action_adapter import JointActionSpec, default_joint_config
 
@@ -35,6 +37,8 @@ class UsdTeleopCfg:
     class_type: str = "simulation_rl_infra.envs.usd_teleop_env:UsdTeleopEnv"
     physics_backend: str = "physx"
     physics_parser: str = "physx"
+    scene_asset_name: str = DEFAULT_SCENE_ASSET_NAME
+    control_hz: float | None = None
 
 
 class UsdTeleopEnv:
@@ -44,6 +48,7 @@ class UsdTeleopEnv:
         del seed
         self.cfg = cfg
         spec = TaskSceneSpec(task=cfg.task_name, robot=cfg.robot, usd_path=cfg.usd_path,
+                             asset_name=cfg.scene_asset_name,
                              robot_prim_path=cfg.robot_prim_path,
                              physics=PhysicsChoice(cfg.physics_backend, cfg.physics_parser),
                              robot_spawn=cfg.robot_spawn, robot_spawns=cfg.robot_spawns)
@@ -92,7 +97,7 @@ class UsdTeleopEnv:
         if self.action_adapter is None:
             raise RuntimeError("reset before applying joint targets")
         self.action_adapter.apply(action)
-        self.runtime.step(1)
+        self.runtime.step(physics_steps_per_action(self.runtime.sim.get_physics_dt(), self.cfg.control_hz))
         return (self._observe(), torch.zeros(self.num_envs, device=self.device),
                 torch.zeros(self.num_envs, device=self.device, dtype=torch.bool),
                 torch.zeros(self.num_envs, device=self.device, dtype=torch.bool), {})

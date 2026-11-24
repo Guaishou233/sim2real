@@ -53,20 +53,22 @@ def make_rl_env(env_id: str, cfg: Any, **kwargs):
     return UsdTaskEnv(cfg, **kwargs)
 
 
-def build_scripted_cfg(task: str, robot: str | None = None) -> UsdTaskCfg:
+def build_scripted_cfg(task: str, robot: str | None = None, usd_path: str | None = None) -> UsdTaskCfg:
     """策略脚本：读取任务配置里的场景 USD 和机器人。没有并行环境和桌面重搭。"""
-    spec = resolve_task_scene(task, robot)
+    spec = resolve_task_scene(task, robot, usd_path)
     return UsdTaskCfg(
         usd_path=spec.usd_path,
         robot_prim_path=spec.robot_prim_path,
         task_name=task,
         robot_asset_id=(spec.robot_spawn.asset_id if spec.robot_spawn else ""),
         line="scripted",
+        scene_asset_name=spec.asset_name,
         robot=spec.robot,
         robot_spawn=spec.robot_spawn,
         robot_spawns=spec.robot_spawns,
         physics_backend=spec.physics.backend,
         physics_parser=spec.physics.parser,
+        control_hz=spec.control_hz,
         device=spec.physics.device,
         cameras=load_robot_camera_profile(spec.robot_spawns),
         num_envs=1,
@@ -94,12 +96,14 @@ def build_teleop_cfg(task: str, robot: str | None = None, usd_path: str | None =
         robot_spawns=spec.robot_spawns,
         physics_backend=spec.physics.backend,
         physics_parser=spec.physics.parser,
+        control_hz=spec.control_hz,
         device=spec.physics.device,
         cameras=load_robot_camera_profile(spec.robot_spawns),
         num_envs=1,
         task_name=task,
         robot_asset_id=(spec.robot_spawn.asset_id if spec.robot_spawn else ""),
         default_instruction=spec.instruction or _INSTRUCTION,
+        scene_asset_name=spec.asset_name,
     )
 
 

@@ -14,11 +14,10 @@ import tempfile
 import numpy as np
 
 from az1_frozen_worker import parameter_hash
-from eval_az1_box_flip import CAMERAS, ROOT, make_env, video_writer
+from eval_az1_box_flip import CAMERAS, CONTROL_HZ as HZ, ROOT, arm_target_speed_limit_deg_s, make_env, video_writer
 
 SOURCE = ROOT / "third_party/DIT_Yuqi_az1_1117"
 DEFAULT_MODEL = (ROOT / "assets/data/model/AZ1_1117Li_ft1114g_lag31_d1116" / "step_008000.pt")
-HZ = 30
 INFERENCE_MS = 65.0
 
 
@@ -107,7 +106,15 @@ def run_episode(env, model, seed, limit, video_path=None, trace_path=None):
     wrists = [robot.body_names.index(asset.ee_body(side)) for side in ("left", "right")]
     if len(env.box_suffixes) != 1:
         raise ValueError("This experiment scores a single box")
-    box = env.runtime.bodies.assets[env.box_suffixes[0]]
+    if trace_path is not None:
+        import cv2
+
+        link_names = [path.rsplit("/", 1)[-1] for articulation in env.runtime.robots.values()
+                      for path in articulation.root_view.link_paths[0]]
+        for name in CAMERAS:
+            rgb = obs["policy"][name][0].cpu().numpy()
+            if not cv2.imwrite(str(trace_path.parent / f"initial_{name}.png"), cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)):
+                raise OSError(f"Failed to save initial camera {name}")
     trace = []
     contacts = 0
     nearest_on_table = np.inf
@@ -122,7 +129,7 @@ def run_episode(env, model, seed, limit, video_path=None, trace_path=None):
                 write_frame({key: obs["policy"][key][0].cpu().numpy() for key in CAMERAS})
             task_return += reward.item()
             hit = info["robot_contact"][0][0]
-            pose = as_torch(box.data.root_link_pose_w)[0].cpu().numpy()
+            pose = env.runtime.bodies.pose(env.box_suffixes[0])[0].cpu().numpy()
             x, y, z, w = pose[3:]
             tilt = float(np.arccos(np.clip(w*w - x*x - y*y + z*z, -1, 1)))
             peak_tilt = max(peak_tilt, tilt)
@@ -134,13 +141,28 @@ def run_episode(env, model, seed, limit, video_path=None, trace_path=None):
                 nearest_on_table = min(nearest_on_table, float(np.linalg.norm(xyz - pose[:3], axis=1).min()))
             success, fallen = info["success"][0], info["fallen"][0]
             if trace_path is not None:
-                trace.append(dict(tick=k + 1, tilt_deg=float(np.degrees(tilt)), robot_contact=hit,
+                forces = env.contacts.link_normal_forces(0)
+                contacts_by_link = None if forces is None else {
+                    name: value for name, value in zip(link_names, forces.cpu().tolist(), strict=True)
+                    if value > 1e-4
+                }
+                backing_forces = env.contacts.backing_link_normal_forces(0)
+                backing_trace = {} if backing_forces is None else {
+                    "backing_link_normal_force_N": {
+                        name: value for name, value in zip(link_names, backing_forces.cpu().tolist(), strict=True)
+                        if value > 1e-4
+                    }
+                }
+                trace.append(dict(tick=k + 1, box_link_normal_force_N=contacts_by_link,
+                                  contact_estimated=info["contact_estimated"][0][0],
+                                  worktop_support=info["worktop_support"][0][0],
+                                  box_position_m=pose[:3].tolist(), tilt_deg=float(np.degrees(tilt)), robot_contact=hit,
                                   worktop_contact=info["worktop_contact"][0][0],
                                   belt_contact=info["belt_contact"][0][0], reward=reward.item(),
                                   board_target=hold.tolist(),
                                   executed_target=env.action_adapter.commanded()[0].cpu().tolist(),
                                   state_after=obs["policy"]["joint_state"][0].cpu().tolist(),
-                                  success=success, fallen=fallen, timeout=timeout.item()))
+                                  success=success, fallen=fallen, timeout=timeout.item(), **backing_trace))
             if done.item() or timeout.item():
                 break
     if trace_path is not None:
@@ -149,7 +171,7 @@ def run_episode(env, model, seed, limit, video_path=None, trace_path=None):
                 stream.write(json.dumps(row, allow_nan=False) + "\n")
     return dict(seed=seed, steps=k+1, success=success, fallen=fallen,
                 reason="success" if success else "fall" if fallen else "time_limit",
-                task_return=task_return,
+                task_return=task_return, contact_estimated=info["contact_estimated"][0][0],
                 contact_ticks=contacts, max_tilt_deg=float(np.degrees(peak_tilt)),
                 max_tilt_in_contact_deg=float(np.degrees(tilt_at_contact)),
                 closest_wrist_on_table_m=nearest_on_table if np.isfinite(nearest_on_table) else None,
@@ -199,6 +221,7 @@ def main():
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--checkpoint", type=Path, default=DEFAULT_MODEL)
+    parser.add_argument("--scene_usd", type=Path, help="Override the task scene USD")
     parser.add_argument("--variant", type=Path)
     parser.add_argument("--dit-repo", type=Path, default=SOURCE)
     parser.add_argument("--seeds", type=int, nargs="+")
@@ -269,6 +292,7 @@ def main():
                            checkpoint_sha256=digest, variant=str(variant.resolve()), speed_or_rlt_modules=foreign,
                            parameter_sha256=before, final_parameter_sha256=after, trainable_parameters=trainable,
                            control_hz=HZ, speed=model.speed, smooth=model.smooth, gripper=model.gripper,
+                           arm_target_speed_limit_deg_s=arm_target_speed_limit_deg_s(env),
                            rtc_horizon=model.rtc_horizon, inference_ms=INFERENCE_MS, network_ms=serve_lemo.NET_MS,
                            board_step_deg=model.mirror.step_deg, board_div_slack_s=model.mirror.div_slack_s,
                            board_div_cap_deg=model.mirror.div_cap, episodes=episodes)

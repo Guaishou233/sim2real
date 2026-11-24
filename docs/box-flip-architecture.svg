@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1480" height="1016" viewBox="0 0 1480 1016" role="img" aria-labelledby="title desc" xml:lang="zh-CN">
-  <title id="title">传送带翻箱项目框架</title>
+  <title id="title">项目框架</title>
   <desc id="desc">人工遥操使用 UsdTeleopEnv。脚本播放和 RLinf 在线 PPO 使用 UsdTaskEnv 包装的 BoxFlipEnv。两种环境共用关节动作适配器和 SceneRuntime。任务 YAML、传送带场景 USD 和机器人注册资产共同决定仿真场景。入口与环境之间向下传递动作，向上返回观测和回合反馈。</desc>
   <defs>
     <style>
@@ -26,7 +26,7 @@
   </defs>
   <rect width="1480" height="1016" fill="#f6f8fa"/>
   <rect width="1480" height="98" fill="#163347"/>
-  <text x="44" y="66" class="title white">传送带翻箱项目框架</text>
+  <text x="44" y="66" class="title white">项目框架</text>
   <text x="1436" y="59" text-anchor="end" class="id" style="fill:#abdcd3">simulation_rl_infra / box_flip</text>
 
   <g id="entrypoints">

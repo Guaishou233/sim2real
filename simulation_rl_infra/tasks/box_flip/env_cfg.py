@@ -58,6 +58,8 @@ class BoxFlipEnvCfg:
             self.physics_backend = spec.physics.backend
         if self.physics_parser is None:
             self.physics_parser = spec.physics.parser
+        if self.control_hz is None:
+            self.control_hz = spec.control_hz
 
 
 # 保留旧 Gym 注册表及下游导入路径；机型由任务配置选择。

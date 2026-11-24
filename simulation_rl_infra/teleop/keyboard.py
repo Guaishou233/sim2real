@@ -84,7 +84,7 @@ class JointKeyboardController:
             self._pressed.add(key)
 
     def advance(self, dt: float) -> np.ndarray:
-        """Integrate key state once per physics step, independent of OS repeat."""
+        """Integrate key state over one control interval, independent of OS repeat."""
         if not math.isfinite(dt) or dt < 0:
             raise ValueError("keyboard time step must be finite and non-negative")
         if self._window is not None and not self._window.is_focused():

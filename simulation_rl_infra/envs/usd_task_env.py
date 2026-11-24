@@ -14,6 +14,7 @@ import gymnasium as gym
 
 from simulation_rl_infra.envs.box_flip_env import BoxFlipEnv
 from simulation_rl_infra.envs.scene import resolve_task_scene
+from simulation_rl_infra.envs.scene.catalog import DEFAULT_SCENE_ASSET_NAME
 
 
 @dataclass
@@ -41,6 +42,7 @@ class UsdTaskCfg:
     class_type: str = "simulation_rl_infra.envs.usd_task_env:UsdTaskEnv"
     physics_backend: str = "physx"
     physics_parser: str = "physx"
+    scene_asset_name: str = DEFAULT_SCENE_ASSET_NAME
 
 
 def robot_key(robot_asset_id: str) -> str:
@@ -58,8 +60,10 @@ def task_cfg_from_rl(cfg) -> UsdTaskCfg:
     override = getattr(cfg, "usd_path", None) or getattr(cfg, "scene_usd", None)
     spec = resolve_task_scene(task, usd_path=override or None, robot_asset_id=robot_asset_id)
     num_envs = max(1, int(getattr(cfg, "num_envs", 1) or 1))
+    control_hz = getattr(cfg, "control_hz", None)
     return UsdTaskCfg(
         usd_path=spec.usd_path,
+        scene_asset_name=spec.asset_name,
         robot_prim_path=spec.robot_prim_path,
         task_name=task,
         robot_asset_id=(spec.robot_spawn.asset_id if spec.robot_spawn else robot_asset_id),
@@ -78,7 +82,7 @@ def task_cfg_from_rl(cfg) -> UsdTaskCfg:
         action_adapter=getattr(cfg, "action_adapter", {}) or {},
         cameras=getattr(cfg, "cameras", {}) or {},
         reward_config=getattr(cfg, "reward_config", {}) or {},
-        control_hz=getattr(cfg, "control_hz", None),
+        control_hz=spec.control_hz if control_hz is None else control_hz,
     )
 
 
@@ -93,8 +97,16 @@ class UsdTaskEnv(gym.Env):
         if cfg.line not in {"scripted", "rl"}:
             raise TypeError(f"UsdTaskEnv 只用于脚本或 RL，收到 line={cfg.line!r}")
         self.cfg = cfg
+        if cfg.task_name == "pick_place" and cfg.line == "scripted":
+            from simulation_rl_infra.envs.pick_place_env import PickPlaceEnv
+
+            self._env = PickPlaceEnv(cfg)
+            self.num_envs = self._env.num_envs
+            self.action_space = self._env.action_space
+            self.observation_space = self._env.observation_space
+            return
         if cfg.task_name != "box_flip":
-            raise TypeError(f"UsdTaskEnv 只打开 ConveyorBelt.usd 上的翻箱任务，收到 {cfg.task_name!r}")
+            raise TypeError(f"任务 {cfg.task_name!r} 不支持 {cfg.line!r} 线路")
         self._env = BoxFlipEnv(cfg, seed=seed if seed is not None else cfg.seed)
         self.num_envs = int(self._env.num_envs)
         state_dim = int(self._env.action_space.shape[-1])

@@ -27,6 +27,11 @@ MODELS = {
     "A1Z_Flange": ASSETS / "a1z_description/a1z_flange_description",
 }
 COLLISION_APPROXIMATION = "convexDecomposition"
+LEMO_RIGHT_GRIPPER = "R_gripper_finger_left_joint"
+# Effective simulation drive fitted to measured openings in the AZ1 package replay.
+LEMO_RIGHT_GRIPPER_STIFFNESS = 6000.0  # N/m
+LEMO_RIGHT_GRIPPER_DAMPING = 28.0  # N s/m
+LEMO_RIGHT_GRIPPER_MAX_FORCE = 30.0  # N
 
 sys.path.insert(0, str(ROOT))
 lab_source = Path(os.environ.get("ISAACLAB_PATH", ROOT / "third_party/IsaacLab")) / "source/isaaclab"
@@ -54,6 +59,19 @@ def source_info(name: str) -> tuple[Path, ET.Element, list[dict[str, str]]]:
         if not path.is_file():
             raise FileNotFoundError(path)
     return urdf, robot, mappings
+
+
+def configure_lemo_right_gripper_drive(stage) -> None:
+    """Set the active finger's effective drive on the standalone simulation asset."""
+    from pxr import UsdPhysics
+
+    path = stage.GetDefaultPrim().GetPath().AppendPath(f"Physics/{LEMO_RIGHT_GRIPPER}")
+    drive = UsdPhysics.DriveAPI.Get(stage.GetPrimAtPath(path), "linear")
+    if not drive:
+        raise RuntimeError(f"Missing active LEMO right finger drive: {path}")
+    drive.GetStiffnessAttr().Set(LEMO_RIGHT_GRIPPER_STIFFNESS)
+    drive.GetDampingAttr().Set(LEMO_RIGHT_GRIPPER_DAMPING)
+    drive.GetMaxForceAttr().Set(LEMO_RIGHT_GRIPPER_MAX_FORCE)
 
 
 def validate_usd(path: Path, robot: ET.Element) -> dict:
@@ -152,10 +170,16 @@ def validate_usd(path: Path, robot: ET.Element) -> dict:
             if prim.HasAPI(UsdPhysics.DriveAPI, axis):
                 raise RuntimeError(f"Mimic follower must be passive: {prim.GetPath()}")
             mimic_count += 1
-        elif not math.isclose(
-            UsdPhysics.DriveAPI(prim, axis).GetMaxForceAttr().Get(), float(limit.attrib["effort"]), rel_tol=1e-5
-        ):
-            raise RuntimeError(f"Drive effort limit mismatch: {prim.GetPath()}")
+        else:
+            drive = UsdPhysics.DriveAPI(prim, axis)
+            effort = float(limit.attrib["effort"])
+            if robot.get("name") == "LEMO" and joint.get("name") == LEMO_RIGHT_GRIPPER:
+                effort = LEMO_RIGHT_GRIPPER_MAX_FORCE
+                gains = (drive.GetStiffnessAttr().Get(), drive.GetDampingAttr().Get())
+                if gains != (LEMO_RIGHT_GRIPPER_STIFFNESS, LEMO_RIGHT_GRIPPER_DAMPING):
+                    raise RuntimeError(f"Calibrated drive gains mismatch: {prim.GetPath()}")
+            if not math.isclose(drive.GetMaxForceAttr().Get(), effort, rel_tol=1e-5):
+                raise RuntimeError(f"Drive effort limit mismatch: {prim.GetPath()}")
     _, assets, unresolved = UsdUtils.ComputeAllDependencies(str(path))
     if unresolved or assets:
         raise RuntimeError(f"Standalone USD has external assets: {assets}, unresolved: {unresolved}")
@@ -245,6 +269,7 @@ def main(args: argparse.Namespace) -> int:
                 if name == "LEMO":
                     add_lemo_appearance(flat)
                     add_wrist_camera_housings(flat)
+                    configure_lemo_right_gripper_drive(flat)
                 flat.GetRootLayer().Save()
                 report = validate_usd(pending, robot)
                 os.replace(pending, destination)
@@ -261,6 +286,14 @@ def main(args: argparse.Namespace) -> int:
             "drive_damping": 1.0,
             "mimic_follower_drives": False,
         })
+        if name == "LEMO":
+            report["drive_overrides"] = {
+                LEMO_RIGHT_GRIPPER: {
+                    "stiffness_N_per_m": LEMO_RIGHT_GRIPPER_STIFFNESS,
+                    "damping_N_s_per_m": LEMO_RIGHT_GRIPPER_DAMPING,
+                    "max_force_N": LEMO_RIGHT_GRIPPER_MAX_FORCE,
+                },
+            }
         destination.with_suffix(".validation.json").write_text(
             json.dumps(report, indent=2, ensure_ascii=False) + "\n"
         )

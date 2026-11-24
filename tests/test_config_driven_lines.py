@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from math import radians
 from pathlib import Path
 
 import torch
@@ -49,6 +50,7 @@ def test_all_three_lines_read_the_same_task_config() -> None:
 
     for cfg in (teleop, scripted, rl):
         assert cfg.usd_path == spec.usd_path
+        assert cfg.control_hz == 60
         assert cfg.robot_asset_id == "lemo_bi"
         assert len(cfg.robot_spawns) == 1
         spawn = cfg.robot_spawns[0]
@@ -57,6 +59,30 @@ def test_all_three_lines_read_the_same_task_config() -> None:
         assert spawn.prim_path.endswith("/ConveyorBelt/robopoint/lemo")
         assert spawn.base_pos == pytest.approx(position)
         assert spawn.base_rot == pytest.approx(rotation)
+
+
+def test_control_period_matches_the_rigid_reference_after_increasing_the_solver_rate():
+    from simulation_rl_infra.envs.scene.physics_cfg import physics_steps_per_action
+
+    assert physics_steps_per_action(1 / 60, 60) == 1
+    assert physics_steps_per_action(1 / 120, 60) == 2
+    assert physics_steps_per_action(1 / 120, 30) == 4
+    assert task_cfg_from_rl(PiperBoxFlipEnvCfg(control_hz=30)).control_hz == 30
+
+
+def test_late_newton_selection_uses_the_rigid_view_of_the_same_scene():
+    from simulation_rl_infra.envs.scene import SceneRuntime, read_scene
+    from simulation_rl_infra.envs.scene.physics_cfg import build_simulation_cfg
+    from simulation_rl_infra.physics_select import apply_physics_selection
+
+    spec = resolve_task_scene("box_flip")
+    sim = build_simulation_cfg(read_scene(spec.usd_path).physics, device="cuda:0")
+    apply_physics_selection(SimpleNamespace(sim=sim), "newton", "newton")
+    runtime = SceneRuntime(spec, simulation_cfg=sim)
+    assert Path(runtime.usd_path).name == "ConveyorBeltRigid.usda"
+    assert runtime.simulation_cfg.dt == pytest.approx(1 / 60)
+    assert not runtime.deformable_suffixes
+    assert runtime.robot_spawns == spec.robot_spawns
 
 
 def test_teleop_uses_bimanual_actions_on_one_robot() -> None:
@@ -86,8 +112,8 @@ def test_scene_cfg_declares_one_robot_at_the_spawn_point() -> None:
     assert scene.robot.init_state.pos == pytest.approx((0.0, 0.0, 0.0))
     # 零局部旋转，完整继承生成点的世界朝向；Isaac Lab 用 xyzw。
     assert scene.robot.init_state.rot == pytest.approx((0.0, 0.0, 0.0, 1.0))
-    assert scene.robot.init_state.joint_pos["L_arm_joint2"] == 0.55
-    assert scene.robot.init_state.joint_pos["R_arm_joint2"] == 0.55
+    assert scene.robot.init_state.joint_pos["L_arm_joint2"] == pytest.approx(radians(77.05664))
+    assert scene.robot.init_state.joint_pos["R_arm_joint2"] == pytest.approx(radians(73.47210))
 
 
 def test_robot_spawn_pose_uses_the_single_usd_point() -> None:

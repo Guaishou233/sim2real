@@ -15,9 +15,9 @@ import numpy as np
 import torch
 
 from simulation_rl_infra.envs.scene import PhysicsChoice, SceneRuntime, TaskSceneSpec, as_env_ids
+from simulation_rl_infra.envs.scene.physics_cfg import physics_steps_per_action
 from simulation_rl_infra.robots.action_adapter import JointActionSpec, default_joint_config
 from simulation_rl_infra.envs.scene.cameras import install_cameras, read_cameras
-from simulation_rl_infra.sim_tensors import as_torch
 from simulation_rl_infra.tasks.box_flip.reward import FlipRewardCfg, TensorFlipRewardTracker
 from simulation_rl_infra.tasks.box_flip.score import (
     box_observations,
@@ -50,6 +50,7 @@ class BoxFlipEnv:
         self.cfg = cfg
         spec = TaskSceneSpec(
             task=getattr(cfg, "task_name", "box_flip"),
+            asset_name=cfg.scene_asset_name,
             robot=getattr(cfg, "robot", ""),
             usd_path=cfg.usd_path,
             physics=PhysicsChoice(cfg.physics_backend, cfg.physics_parser),
@@ -78,8 +79,13 @@ class BoxFlipEnv:
             if cfg.physics_backend != "physx":
                 raise ValueError("filtered landing-surface contact requires PhysX")
             self.runtime.scene_cfg.stage.spawn.activate_contact_sensors = True
+            if self.runtime.deformable_suffixes:
+                self.runtime.simulation_cfg.enable_scene_query_support = True
         # 只读一次源 USD，随后把实际盒子名册展开到各环境；不假定盒子数量或编号。
         self.box_suffixes = scene_box_paths("", self.usd_path)
+        self.box_body_suffixes = tuple(
+            body for box in self.box_suffixes for body in (box, *self.runtime.parcel_supports.get(box, ()))
+        )
         self.env_box_paths: tuple[tuple[str, ...], ...] = tuple(
             tuple(f"{root}{suffix}" for suffix in self.box_suffixes) for root in self.runtime.env_roots
         )
@@ -125,7 +131,7 @@ class BoxFlipEnv:
 
     def refill_boxes(self):
         """Start the next parcel at the USD infeed pose while the robot keeps moving."""
-        self.runtime.bodies.reset(suffixes=self.box_suffixes)
+        self.runtime.bodies.reset(suffixes=self.box_body_suffixes)
         self.runtime.scene.update(0.0)
         poses = self._read_poses()
         self.reward_tracker.reset(poses)
@@ -138,13 +144,11 @@ class BoxFlipEnv:
         self.action_adapter.apply(action)
         physics_dt = float(self.runtime.sim.get_physics_dt())
         hz = getattr(self.cfg, "control_hz", None)
-        frames = 1 if hz is None else round(1.0 / (float(hz) * physics_dt))
-        if frames < 1 or (hz is not None and abs(frames * physics_dt * float(hz) - 1.0) > 1e-5):
-            raise ValueError("control_hz must divide the USD physics frequency")
+        frames = physics_steps_per_action(physics_dt, hz)
         self.runtime.step(frames)
         poses = self._read_poses()
         contacts = self.contacts.read() if self.contacts is not None else {}
-        landed = (contacts["worktop_contact"] & ~contacts["robot_contact"]) if contacts else None
+        landed = (contacts["worktop_support"] & ~contacts["robot_contact"]) if contacts else None
         reward, done, timeout, flags = self.reward_tracker.step(poses, frames * physics_dt, landed=landed)
         flags.update(contacts)
         info = {key: mask.tolist() for key, mask in flags.items()}
@@ -164,10 +168,10 @@ class BoxFlipEnv:
         missing = [path for path in self.box_suffixes if path not in assets]
         if missing:
             raise RuntimeError(f"场景 {self.usd_path} 未绑定任务刚体 {missing}")
-        self._boxes = tuple(assets[path] for path in self.box_suffixes)
+        self._boxes = self.box_suffixes
 
     def _read_poses(self):
-        return torch.stack([as_torch(box.data.root_link_pose_w) for box in self._boxes], dim=1)
+        return torch.stack([self.runtime.bodies.pose(path) for path in self._boxes], dim=1)
 
     def _observe(self, poses) -> dict:
         state = box_observations(poses)

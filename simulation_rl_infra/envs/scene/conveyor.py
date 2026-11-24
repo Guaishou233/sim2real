@@ -43,14 +43,13 @@ def configure_conveyors(cfg, usd_path, *, kinematic: bool):
     """Register belt plates separately from task objects, before InteractiveScene is constructed."""
     from isaaclab.assets import RigidObjectCfg
     from pxr import Usd
-    from .scene_cfg import scene_asset_expr
 
     stage = Usd.Stage.Open(str(usd_path))
     bindings = {}
     for index, _ in enumerate(_belt_prims(stage.GetDefaultPrim())):
         suffix = f"/ConveyorProxy_{index}"
         key = f"conveyor_plate_{index}"
-        setattr(cfg, key, RigidObjectCfg(prim_path=scene_asset_expr() + suffix, spawn=None))
+        setattr(cfg, key, RigidObjectCfg(prim_path=cfg.stage.prim_path + suffix, spawn=None))
         bindings[suffix] = key
     if bindings:
         cfg.stage.spawn.func = partial(spawn_conveyor_scene, kinematic=kinematic)
@@ -159,11 +158,12 @@ def _spawn_plate(stage, root, index, belt, colliders, bbox, xforms, velocity, ki
 def _static_colliders(root, bbox):
     """Ignore machine hardware when driving plates. Keep cargo and robot collision pairs."""
     from pxr import Usd, UsdPhysics
+    from .read import is_deformable_body
 
     result = []
     prims = iter(Usd.PrimRange(root, Usd.TraverseInstanceProxies()))
     for prim in prims:
-        if prim.HasAPI(UsdPhysics.RigidBodyAPI):
+        if prim.HasAPI(UsdPhysics.RigidBodyAPI) or is_deformable_body(prim):
             prims.PruneChildren()
         elif prim.HasAPI(UsdPhysics.CollisionAPI) and UsdPhysics.CollisionAPI(prim).GetCollisionEnabledAttr().Get():
             result.append((prim.GetPath(), bbox.ComputeWorldBound(prim).ComputeAlignedRange()))

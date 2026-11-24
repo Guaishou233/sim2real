@@ -26,14 +26,14 @@ def bimanual_config() -> RobotAssetConfig:
                                + [f"{prefix}_arm_link{i}" for i in range(1, 7)])
     paths["base"] = "Geometry/base_link"
 
-    def wrist_camera(side: str, position: list[float], rotation_xyzw: list[float]) -> dict:
+    def wrist_camera(side: str, position: list[float], rotation_xyzw: list[float], fx: float) -> dict:
         return {
             "body": "ee", "asset_side": side, "position": position,
             "rotation_xyzw": rotation_xyzw, "convention": "ros",
             "projection": "opencv_fisheye", "native_width": 640, "native_height": 400,
             "render_width": 640, "render_height": 400,
-            # 腕镜头无实测内参，沿用等距鱼眼近似。
-            "fx": 203.718, "fy": 190.986, "cx": 320.0, "cy": 200.0,
+            # 等距鱼眼近似；右腕水平焦距与光心、俯角用该侧实拍联合拟合。
+            "fx": fx, "fy": 190.986, "cx": 320.0, "cy": 200.0,
             "distortion": [0.0, 0.0, 0.0, 0.0], "max_fov_deg": 180.0,
         }
 
@@ -53,9 +53,10 @@ def bimanual_config() -> RobotAssetConfig:
         },
         # 左腕由 640×400 实拍中五个开度的指尖和外壳轮廓拟合，沿 link6 的 +X 向下俯 35.3°。
         "left_wrist": wrist_camera("left", [0.0882, 0.0, 0.0793],
-                                  [-0.62806401, 0.62806401, -0.32486242, 0.32486242]),
-        # 右腕独立保留沿 link6 +X 的安装估计。
-        "right_wrist": wrist_camera("right", [0.055, 0.0, 0.055], [-0.5, 0.5, -0.5, 0.5]),
+                                  [-0.62806401, 0.62806401, -0.32486242, 0.32486242], 203.718),
+        # 右腕由八帧的双指尖和腕壳上缘独立拟合，沿 +X 向下俯 31.93°。
+        "right_wrist": wrist_camera("right", [0.0869, -0.0012, 0.0698],
+                                   [-0.61824000, 0.61824000, -0.34318990, 0.34318990], 178.9),
     }
     return RobotAssetConfig(
         robot_asset_id="lemo_bi", family="lemo", brand="galaxea", modality="bimanual",

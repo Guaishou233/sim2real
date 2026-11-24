@@ -5,6 +5,7 @@ import argparse
 from contextlib import contextmanager, nullcontext
 from copy import deepcopy
 import json
+import math
 from multiprocessing.connection import Connection
 import os
 from pathlib import Path
@@ -17,6 +18,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 CAMERAS = ("head_rgb", "left_wrist_rgb", "right_wrist_rgb")
+CONTROL_HZ = 30
 DEFAULT_CKPT = (ROOT / "assets/data/model/AZ1_1114g_scratch_gc14_onconv_nostill_1113jrecipe_big768x12"
                 / "step_017000.pt")
 
@@ -44,6 +46,22 @@ def policy_worker(args, worker_env):
                 proc.wait()
 
 
+def arm_target_step_radians(layout_step, speed_deg_s):
+    """Combine the joint layout's radian step limit with the AZ1 simulation speed limit."""
+    if speed_deg_s is None:
+        return layout_step
+    if (isinstance(speed_deg_s, bool) or not isinstance(speed_deg_s, (int, float)) or
+            not math.isfinite(speed_deg_s) or speed_deg_s <= 0):
+        raise ValueError("az1_sim_control.arm_target_speed_deg_s must be a finite positive number or null")
+    step = math.radians(speed_deg_s) / CONTROL_HZ
+    return step if layout_step is None else min(layout_step, step)
+
+
+def arm_target_speed_limit_deg_s(env):
+    step = env.action_spec.max_step
+    return None if step is None else math.degrees(step) * env.cfg.control_hz
+
+
 def make_env(args):
     import yaml
     from simulation_rl_infra.envs.scene.catalog import load_task_config
@@ -56,13 +74,17 @@ def make_env(args):
     for camera in cameras.values():
         camera.update(height=400, width=640)
     action = yaml.safe_load((configs / "action/dual_joint.yaml").read_text())
+    task = load_task_config("box_flip")
+    speed = task.get("az1_sim_control", {}).get("arm_target_speed_deg_s")
+    action["max_step_radians"] = arm_target_step_radians(action.get("max_step_radians"), speed)
     reward = yaml.safe_load((configs / "task_reward/box_flip_sim.yaml").read_text())
-    reward.update(load_task_config("box_flip")["az1_baseline"])
+    reward.update(task["az1_baseline"])
     reward["max_episode_steps"] = args.steps
     cfg = BoxFlipEnvCfg(action_adapter=action, cameras=cameras, reward_config=reward,
-                        device=args.device, num_envs=1, control_hz=30)
+                        scene_usd=str(getattr(args, "scene_usd", None) or ""),
+                        device=args.device, num_envs=1, control_hz=CONTROL_HZ)
     if cfg.robot_asset_id != "lemo_bi" or cfg.physics_backend != "physx":
-        raise ValueError("AZ1 baseline requires the LEMO joint calibration and PhysX contact reporting")
+        raise ValueError("AZ1 baseline requires the LEMO joint calibration and PhysX landing checks")
     return UsdTaskEnv(cfg)
 
 
@@ -114,7 +136,7 @@ def run_episode(args, env, pipe, seed, directory):
         nonlocal obs, reason
         obs, reward, done, timeout, info = env.step(action)
         next_state = state()
-        poses = np.stack([as_torch(env.runtime.bodies.assets[s].data.root_link_pose_w)[0].cpu().numpy()
+        poses = np.stack([env.runtime.bodies.pose(s)[0].cpu().numpy()
                           for s in env.box_suffixes])
         wrists = as_torch(robot.data.body_link_pose_w)[0, wrist_ids, :3].cpu().numpy()
         wrist_dist = np.linalg.norm(wrists[:, None] - poses[None, :, :3], axis=-1)
@@ -127,9 +149,10 @@ def run_episode(args, env, pipe, seed, directory):
                             executed_target=env.action_adapter.commanded()[0].cpu().tolist(),
                             wrist_distance_m=wrist_dist.tolist(), robot_contact=info["robot_contact"][0],
                             belt_contact=info["belt_contact"][0], worktop_contact=info["worktop_contact"][0],
+                            contact_estimated=info["contact_estimated"][0], worktop_support=info["worktop_support"][0],
                             success=success, fallen=fall, terminated=done.item(), truncated=timeout.item()))
 
-    board = SimBoard(state, images, apply, hz=30, latency_ms=args.latency_ms, task="box_flip")
+    board = SimBoard(state, images, apply, hz=CONTROL_HZ, latency_ms=args.latency_ms, task="box_flip")
     def predict(tick, msg, final_queue=None):
         for key in CAMERAS:
             (directory / f"{tick:05d}_{key}.jpg").write_bytes(msg["images"][key]["data"])
@@ -190,8 +213,9 @@ def run_episode(args, env, pipe, seed, directory):
         with Image.open(directory / f"00000_{key}.jpg") as img:
             if img.size != (640, 400) or np.asarray(img).std() < 1:
                 raise RuntimeError(f"{key} returned invalid RGB")
-    return dict(seed=seed, steps=board.k, seconds=board.k / 30., reason=reason,
+    return dict(seed=seed, steps=board.k, seconds=board.k / CONTROL_HZ, reason=reason,
                 success=records[-1]["success"], reward_sum=sum(r["reward"] for r in records),
+                contact_estimated=records[-1]["contact_estimated"],
                 min_up_z=float(np.min([r["up_z"] for r in records])),
                 min_wrist_to_box_origin_m=float(np.min([r["wrist_distance_m"] for r in records])),
                 robot_contact_ticks=sum(any(r["robot_contact"]) for r in records),
@@ -213,6 +237,7 @@ def main():
     parser.add_argument("--dinov2", type=Path, default=ROOT / "assets/data/model/speed_rlt/dinov2-base")
     parser.add_argument("--gamma", type=float, default=0.96, help="discount per 30 Hz control tick")
     parser.add_argument("--steps", type=int, default=240)
+    parser.add_argument("--scene_usd", type=Path, help="Override the task scene USD")
     parser.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2])
     parser.add_argument("--latency-ms", type=float, default=65., help="Inference latency in simulated ms; the board adds 40 ms of network time")
     parser.add_argument("--video", action="store_true", help="Save synchronized head and wrist views at 30 Hz")
@@ -245,7 +270,8 @@ def main():
             finally:
                 env.close()
         summary = dict(frozen=metadata, checkpoint=str(args.checkpoint.resolve()), variant=str(args.variant.resolve()),
-                       scene=env.cfg.usd_path, robot=env.cfg.robot_asset_id, control_hz=30,
+                       scene=env.cfg.usd_path, robot=env.cfg.robot_asset_id, control_hz=CONTROL_HZ,
+                       arm_target_speed_limit_deg_s=arm_target_speed_limit_deg_s(env),
                        latency_ms=args.latency_ms, episodes=results)
         (out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
         print(out / "summary.json", flush=True)

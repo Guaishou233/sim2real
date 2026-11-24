@@ -132,7 +132,6 @@ def test_cfg_defaults_and_overrides() -> None:
     assert "selection=newton" in describe_physics_choice(
         {"physics_backend": "newton", "physics_parser": "newton"}
     )
-<<<<<<< HEAD
 
 
 def test_task_backend_reaches_teleop_scripted_and_rl(tmp_path, monkeypatch):
@@ -148,5 +147,3 @@ def test_task_backend_reaches_teleop_scripted_and_rl(tmp_path, monkeypatch):
     monkeypatch.setattr(catalog, "TASK_CONFIG_DIR", tmp_path)
     for cfg in (build_teleop_cfg("box_flip"), build_scripted_cfg("box_flip"), task_cfg_from_rl(BoxFlipEnvCfg())):
         assert (cfg.physics_backend, cfg.physics_parser) == ("newton", "newton")
-=======
->>>>>>> 575071c (修复openarm的urdf补上夹爪的质量和惯量。多后端接通rsl库)

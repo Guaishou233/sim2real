@@ -17,7 +17,10 @@ video_cfg:
 # 场景 USD、物理、机器人三件事只在这里配置。
 # 强化学习、策略脚本、遥操三条线路都读同一份文件。
 scene:
+  # PhysX GPU 使用可弯曲箱壁。Newton/Kamino 读取同一场景的刚体变体。
   usd: assets/Sences/ConveyorBelt.usd
+  usd_by_backend:
+    newton: assets/Sences/ConveyorBeltRigid.usda
   prim: /World
   # USD 里没有机械臂；robot 段由 Asset Adapter 挂到 InteractiveScene。
   robot_prim: ""
@@ -27,10 +30,15 @@ az1_baseline:
   landing_surface_paths: [pipline/AssemblyLine/TransferTable/Worktop/Part_250/Collision]
   time_cost_per_second: 0.01
 
+# 两个冻结 AZ1 仿真入口的关节目标速度上限。30 Hz 下为 1°/拍，夹爪开度独立。
+az1_sim_control:
+  arm_target_speed_deg_s: 30.0  # null 恢复动作布局原有的每拍限幅
+
 physics:
   backend: physx
   parser: physx
   device: cuda:0
+  control_hz: 60  # 原遥操、脚本和常规 RL 的动作周期；AZ1 显式使用 30 Hz。
 
 robot:
   # 一个机器人实例；asset_id 选择机型，继承 USD 唯一生成点的位置和朝向。
@@ -44,7 +52,27 @@ robot:
   base_offset: [0.0, 0.0, 0.0]
   # 左右臂座中心距，单位米；null 保留机型原值（LEMO 0.75 m，Piper 0.32 m）。
   # 例如 0.90 会将双臂围绕原中点对称拉开；支持 lemo_bi / piper_bi。
-  arm_spacing: 0.7
+  arm_spacing: 0.5
+  # 20261112_175654_soft_sort_packages 的首帧实测。旋转关节用 rad，滑动手指用 m。
+  # 按资产选择初始姿态，主动与 mimic 手指在第一帧即满足约束。
+  initial_joint_positions:
+    lemo_bi:
+      L_arm_joint1: 0.1340886545
+      L_arm_joint2: 1.3448920894
+      L_arm_joint3: -1.3693064856
+      L_arm_joint4: 0.8867398984
+      L_arm_joint5: 0.1951247364
+      L_arm_joint6: 0.4377431892
+      L_gripper_finger_left_joint: 0.0009790805
+      L_gripper_finger_rIght_joint: -0.0009790805
+      R_arm_joint1: -0.0020981155
+      R_arm_joint2: 1.2823300412
+      R_arm_joint3: -1.2205309886
+      R_arm_joint4: 0.7036316611
+      R_arm_joint5: -0.0360494390
+      R_arm_joint6: -0.2698939494
+      R_gripper_finger_left_joint: 0.0332335693
+      R_gripper_finger_rIght_joint: -0.0332335693
   control: joint
   # 同一机器人内的碰撞开关，包括左右臂之间；遥操、脚本、RL 共用。
   self_collisions: false

@@ -54,6 +54,33 @@ def test_empty_scene_reports_actionable_error(tmp_path):
         scene_box_paths("/World/envs/env_0/ConveyorBelt", str(path))
 
 
+def test_discovers_one_deformable_root_and_ignores_disabled_shell(tmp_path):
+    from pxr import Sdf
+
+    stage, path = _scene(tmp_path, 0)
+    for name, enabled in (("longbox_shell", True), ("longbox_disabled", False)):
+        body = UsdGeom.Xform.Define(stage, "/Scene/" + name).GetPrim()
+        body.AddAppliedSchema("OmniPhysicsDeformableBodyAPI")
+        body.CreateAttribute("omniphysics:deformableBodyEnabled", Sdf.ValueTypeNames.Bool).Set(enabled)
+        UsdGeom.Mesh.Define(stage, body.GetPath().AppendChild("Surface"))
+    stage.GetRootLayer().Save()
+    assert scene_box_paths("", str(path)) == ("/longbox_shell",)
+
+
+def test_backing_is_registered_with_its_owner_and_never_scored_as_a_second_box():
+    from pathlib import Path
+    from types import SimpleNamespace
+    from simulation_rl_infra.envs.scene.rigid_bodies import configure_rigid_bodies
+
+    scene = Path(__file__).resolve().parents[1] / "assets/Sences/experiments/ConveyorBeltDeformable.usda"
+    shell, core = "/longbox_a10/Shell", "/longbox_a10/Backing"
+    cfg = SimpleNamespace(stage=SimpleNamespace(prim_path="/World/envs/env_.*/ConveyorBelt"))
+    bindings, supports = configure_rigid_bodies(cfg, scene)
+    assert scene_box_paths("", str(scene)) == (shell,)
+    assert supports == {shell: (core,)}
+    assert shell in bindings and core in bindings
+
+
 def test_task_environment_uses_current_usd_box_roster():
     env = UsdTaskEnv(BoxFlipEnvCfg(num_envs=2))
     try:

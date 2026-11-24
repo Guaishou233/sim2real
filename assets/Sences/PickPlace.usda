@@ -1,0 +1,160 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    upAxis = "Z"
+    metersPerUnit = 1
+    doc = "Piper tabletop adapted from simulation_rl_infra assets/scenes/pick_place_piper.usda (0dc7bcabfdc48d9a8891b3414e4d40f9a68604f1)."
+    customLayerData = {
+        dictionary cameraSettings = {
+            dictionary Perspective = {
+                double3 position = (0.96, 0.76, 0.79)
+                double3 target = (0.21, 0, 0.28)
+            }
+        }
+    }
+)
+
+# SimulationContext creates the one shared physics scene outside all cloned workcells.
+def PhysicsScene "PhysicsScene"
+{
+    vector3f physics:gravityDirection = (0, 0, -1)
+    float physics:gravityMagnitude = 9.81
+}
+
+def Xform "World"
+{
+    # Floor and table use the original static collision geometry.
+    def Cube "Ground" (
+        prepend apiSchemas = ["PhysicsCollisionAPI"]
+    )
+    {
+        double3 xformOp:translate = (0, 0, -1.1)
+        double3 xformOp:scale = (8, 8, 0.1)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        double size = 1
+    }
+
+    # 浅木色主桌。中心 (0.30, 0, 0.04)，尺寸 0.90 x 0.70 x 0.08。
+    def Cube "Table" (
+        prepend apiSchemas = ["PhysicsCollisionAPI"]
+    )
+    {
+        double3 xformOp:translate = (0.30, 0, 0.04)
+        double3 xformOp:scale = (0.90, 0.70, 0.08)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        double size = 1
+        color3f[] primvars:displayColor = [(0.76, 0.62, 0.45)]
+    }
+
+    # The stand extends under the robot base and supports the sugar box and bin.
+    def Cube "Stand" (
+        prepend apiSchemas = ["PhysicsCollisionAPI"]
+    )
+    {
+        double3 xformOp:translate = (0.31, 0, 0.13)
+        double3 xformOp:scale = (0.82, 0.64, 0.10)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        double size = 1
+        color3f[] primvars:displayColor = [(0.92, 0.92, 0.90)]
+    }
+
+    # 糖盒局部尺寸是绕 Y +90° 之前的 (0.093, 0.176, 0.045)。
+    # 姿态与 Isaac 的竖放旋转相同，短边留在局部 +Z。
+    def Cube "Object" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsCollisionAPI", "PhysicsMassAPI"]
+    )
+    {
+        double3 xformOp:translate = (0.32, 0.145, 0.2285)
+        quatd xformOp:orient = (0.7071067811865476, 0, 0.7071067811865476, 0)
+        double3 xformOp:scale = (0.093, 0.176, 0.045)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+        double size = 1
+        bool physics:rigidBodyEnabled = 1
+        bool physics:kinematicEnabled = 0
+        float physics:mass = 0.15
+        color3f[] primvars:displayColor = [(0.95, 0.75, 0.15)]
+    }
+
+    # The fixed bin has a static floor and four walls. The contact observer binds its floor.
+    def Xform "PlaceBin"
+    {
+        double3 xformOp:translate = (0.32, -0.15, 0.253)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+        color3f[] primvars:displayColor = [(0.19, 0.38, 0.50)]
+
+        def Cube "Floor" (
+            prepend apiSchemas = ["PhysicsCollisionAPI"]
+        )
+        {
+            double3 xformOp:translate = (0, 0, -0.065)
+            double3 xformOp:scale = (0.288, 0.288, 0.016)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            double size = 1
+        }
+
+        def Cube "WallNorth" (
+            prepend apiSchemas = ["PhysicsCollisionAPI"]
+        )
+        {
+            double3 xformOp:translate = (0, 0.140, -0.027)
+            double3 xformOp:scale = (0.288, 0.008, 0.060)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            double size = 1
+        }
+
+        def Cube "WallSouth" (
+            prepend apiSchemas = ["PhysicsCollisionAPI"]
+        )
+        {
+            double3 xformOp:translate = (0, -0.140, -0.027)
+            double3 xformOp:scale = (0.288, 0.008, 0.060)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            double size = 1
+        }
+
+        def Cube "WallEast" (
+            prepend apiSchemas = ["PhysicsCollisionAPI"]
+        )
+        {
+            double3 xformOp:translate = (0.140, 0, -0.027)
+            double3 xformOp:scale = (0.008, 0.272, 0.060)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            double size = 1
+        }
+
+        def Cube "WallWest" (
+            prepend apiSchemas = ["PhysicsCollisionAPI"]
+        )
+        {
+            double3 xformOp:translate = (-0.140, 0, -0.027)
+            double3 xformOp:scale = (0.008, 0.272, 0.060)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            double size = 1
+        }
+    }
+
+    # The target transform gives the resting box center. The visual disk marks it on the floor.
+    def Xform "PlaceGoal"
+    {
+        double3 xformOp:translate = (0.32, -0.15, 0.2425)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+        def Cylinder "Spot"
+        {
+            double radius = 0.035
+            double height = 0.0004
+            double3 xformOp:translate = (0, 0, -0.0462)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            color3f[] primvars:displayColor = [(0.12, 0.68, 0.35)]
+        }
+    }
+
+    def Xform "robopoint" (
+        customData = {
+            string simrlRole = "robot_mount"
+        }
+    )
+    {
+        double3 xformOp:translate = (0.02, 0, 0.18)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

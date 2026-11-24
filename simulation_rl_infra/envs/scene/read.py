@@ -356,8 +356,11 @@ def saved_camera_view(usd_path: str | Path | None = None) -> tuple[tuple[float, 
     stage = Usd.Stage.Open(str(path))
     if stage is None:
         return None
-    data = stage.GetRootLayer().customLayerData or {}
-    perspective = (data.get("cameraSettings") or {}).get("Perspective")
+    perspective = next((
+        layer.customLayerData["cameraSettings"]["Perspective"]
+        for layer in stage.GetLayerStack()
+        if "Perspective" in layer.customLayerData.get("cameraSettings", {})
+    ), None)
     if not perspective:
         return None
     position = perspective.get("position")
@@ -389,14 +392,22 @@ def _has_collision(prim) -> bool:
     return False
 
 
-def dynamic_body_prims(root):
-    """Yield enabled dynamic bodies under a USD root, including referenced instances."""
+def is_deformable_body(prim):
+    # Standalone usd-core can read authored API names without loading Kit's schemas.
+    return bool(prim) and "OmniPhysicsDeformableBodyAPI" in prim.GetPrimTypeInfo().GetAppliedAPISchemas()
+
+
+def dynamic_body_prims(root, *, include_deformables=False):
+    """Yield enabled rigid bodies and, when requested, deformable body roots."""
     from pxr import Usd, UsdPhysics
 
     for prim in Usd.PrimRange(root, Usd.TraverseInstanceProxies()):
         if prim.HasAPI(UsdPhysics.RigidBodyAPI):
             body = UsdPhysics.RigidBodyAPI(prim)
             if body.GetRigidBodyEnabledAttr().Get() and not body.GetKinematicEnabledAttr().Get():
+                yield prim
+        elif include_deformables and is_deformable_body(prim):
+            if prim.GetAttribute("omniphysics:deformableBodyEnabled").Get() is not False:
                 yield prim
 
 
