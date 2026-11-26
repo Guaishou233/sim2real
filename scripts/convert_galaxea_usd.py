@@ -84,12 +84,17 @@ def validate_usd(path: Path, robot: ET.Element) -> dict:
         raise RuntimeError(f"USD has no default prim: {path}")
     prims = list(stage.Traverse())
     bodies = {p.GetName(): p for p in prims if p.HasAPI(UsdPhysics.RigidBodyAPI)}
+    frames = {p.GetName(): p for p in prims if p.IsA(UsdGeom.Xform)}
     joints = {p.GetName(): p for p in prims if p.IsA(UsdPhysics.Joint)}
     meshes = [p for p in prims if p.IsA(UsdGeom.Mesh)]
     colliders = [p for p in prims if p.HasAPI(UsdPhysics.CollisionAPI)]
     roots = [str(p.GetPath()) for p in prims if p.HasAPI(UsdPhysics.ArticulationRootAPI)]
     if not roots or not meshes:
         raise RuntimeError("Missing articulation or mesh geometry")
+    if robot.get("name") == "LEMO":
+        root_joint = joints["root_joint"]
+        if not root_joint.IsA(UsdPhysics.FixedJoint) or roots != [str(root_joint.GetPath())]:
+            raise RuntimeError("LEMO must have a single articulation rooted at its fixed base joint")
     if UsdGeom.GetStageUpAxis(stage) != UsdGeom.Tokens.z or not math.isclose(
         UsdGeom.GetStageMetersPerUnit(stage), 1.0
     ):
@@ -98,18 +103,41 @@ def validate_usd(path: Path, robot: ET.Element) -> dict:
         points = UsdGeom.Mesh(mesh).GetPointsAttr().Get()
         if not points or any(not math.isfinite(v) for point in points for v in point):
             raise RuntimeError(f"Empty or nonfinite mesh: {mesh.GetPath()}")
+    lemo = robot.get("name") == "LEMO"
+    mesh_approximation = "sdf" if lemo else COLLISION_APPROXIMATION
     analytic_colliders = Counter()
+    sdf_settings = set()
+    if lemo:
+        expected = Counter(link.get("name") for link in robot.findall("link") for _ in link.findall("collision"))
+        if Counter(prim.GetParent().GetName() for prim in colliders) != expected:
+            raise RuntimeError("LEMO collision meshes do not cover the URDF collision geometry")
     for collider in colliders:
         if not collider.IsA(UsdGeom.Mesh):
-            if not (collider.IsA(UsdGeom.Cube) or collider.IsA(UsdGeom.Sphere)):
+            if lemo or not (collider.IsA(UsdGeom.Cube) or collider.IsA(UsdGeom.Sphere)):
                 raise RuntimeError(f"Unsupported collision primitive: {collider.GetPath()}")
             analytic_colliders[collider.GetTypeName()] += 1
             continue
         approximation = UsdPhysics.MeshCollisionAPI(collider).GetApproximationAttr().Get()
-        if approximation != COLLISION_APPROXIMATION:
+        if approximation != mesh_approximation:
             raise RuntimeError(f"Collision approximation mismatch: {collider.GetPath()}: {approximation}")
+        if lemo:
+            schemas = collider.GetMetadata("apiSchemas").GetAppliedItems()
+            if not {"PhysxSDFMeshCollisionAPI", "NewtonSDFCollisionAPI"}.issubset(schemas):
+                raise RuntimeError(f"Missing SDF cooking API: {collider.GetPath()}")
+            settings = tuple(collider.GetAttribute(attr).Get() for attr in (
+                "physxSDFMeshCollision:sdfResolution", "physxSDFMeshCollision:sdfSubgridResolution",
+                "newton:sdfMaxResolution",
+            ))
+            if not all(value and value > 0 for value in settings) or "NewtonMeshCollisionAPI" in schemas:
+                raise RuntimeError(f"Invalid SDF configuration: {collider.GetPath()}")
+            sdf_settings.add(settings)
     for link in robot.findall("link"):
-        body = bodies[link.attrib["name"]]
+        name = link.attrib["name"]
+        if link.find("inertial") is None:
+            if name not in frames or name in bodies:
+                raise RuntimeError(f"Expected an attached frame without independent mass: {name}")
+            continue
+        body = bodies[name]
         expected_mass = float(link.find("inertial/mass").attrib["value"])
         mass_api = UsdPhysics.MassAPI(body)
         mass = mass_api.GetMassAttr().Get()
@@ -132,9 +160,27 @@ def validate_usd(path: Path, robot: ET.Element) -> dict:
         if not np.allclose(actual_inertia, expected_inertia, rtol=2e-5, atol=1e-8):
             raise RuntimeError(f"Inertia mismatch: {body.GetPath()}")
     mimic_count = 0
+    attachment_frames = []
     for joint in robot.findall("joint"):
-        prim = joints[joint.attrib["name"]]
         kind = joint.attrib["type"]
+        child = joint.find("child").attrib["link"]
+        if child not in bodies:
+            frame = frames[child]
+            parent = frames[joint.find("parent").attrib["link"]]
+            if kind != "fixed" or frame.GetParent() != parent or joint.attrib["name"] in joints:
+                raise RuntimeError(f"Expected a fixed frame on {parent.GetPath()}: {frame.GetPath()}")
+            origin = joint.find("origin")
+            xyz = np.fromstring(origin.attrib["xyz"], sep=" ")
+            rpy = np.degrees(np.fromstring(origin.attrib["rpy"], sep=" "))
+            rotation = (Gf.Rotation(Gf.Vec3d.XAxis(), rpy[0]) * Gf.Rotation(Gf.Vec3d.YAxis(), rpy[1])
+                        * Gf.Rotation(Gf.Vec3d.ZAxis(), rpy[2]))
+            expected = Gf.Matrix4d(1).SetRotate(rotation).SetTranslateOnly(Gf.Vec3d(*xyz))
+            xform = UsdGeom.Xformable(frame)
+            if xform.GetResetXformStack() or not Gf.IsClose(xform.GetLocalTransformation(), expected, 1e-6):
+                raise RuntimeError(f"Fixed frame transform differs from URDF: {frame.GetPath()}")
+            attachment_frames.append(child)
+            continue
+        prim = joints[joint.attrib["name"]]
         if kind == "fixed":
             if not prim.IsA(UsdPhysics.FixedJoint):
                 raise RuntimeError(f"Expected fixed joint: {prim.GetPath()}")
@@ -180,18 +226,19 @@ def validate_usd(path: Path, robot: ET.Element) -> dict:
                     raise RuntimeError(f"Calibrated drive gains mismatch: {prim.GetPath()}")
             if not math.isclose(drive.GetMaxForceAttr().Get(), effort, rel_tol=1e-5):
                 raise RuntimeError(f"Drive effort limit mismatch: {prim.GetPath()}")
-    _, assets, unresolved = UsdUtils.ComputeAllDependencies(str(path))
-    if unresolved or assets:
-        raise RuntimeError(f"Standalone USD has external assets: {assets}, unresolved: {unresolved}")
+    layers, assets, unresolved = UsdUtils.ComputeAllDependencies(str(path))
+    if len(layers) != 1 or unresolved or assets:
+        raise RuntimeError(f"Standalone USD has external layers or assets: {layers}, {assets}, {unresolved}")
     bounds = UsdGeom.BBoxCache(Usd.TimeCode.Default(), [UsdGeom.Tokens.default_]).ComputeWorldBound(
         stage.GetDefaultPrim()
     ).ComputeAlignedRange()
-    return {
+    report = {
         "default_prim": str(stage.GetDefaultPrim().GetPath()),
         "up_axis": str(UsdGeom.GetStageUpAxis(stage)),
         "meters_per_unit": UsdGeom.GetStageMetersPerUnit(stage),
         "rigid_bodies": len(bodies),
         "source_joints": len(robot.findall("joint")),
+        "fixed_attachment_frames": attachment_frames,
         "revolute_joints": sum(p.IsA(UsdPhysics.RevoluteJoint) for p in prims),
         "prismatic_joints": sum(p.IsA(UsdPhysics.PrismaticJoint) for p in prims),
         "mimic_joints": mimic_count,
@@ -199,7 +246,7 @@ def validate_usd(path: Path, robot: ET.Element) -> dict:
         "meshes": len(meshes),
         "collision_prims": len(colliders),
         "analytic_colliders": dict(sorted(analytic_colliders.items())),
-        "collision_approximation": COLLISION_APPROXIMATION,
+        "collision_approximation": mesh_approximation,
         "bounds_min_m": list(bounds.GetMin()),
         "bounds_max_m": list(bounds.GetMax()),
         "external_assets": [],
@@ -207,6 +254,13 @@ def validate_usd(path: Path, robot: ET.Element) -> dict:
                    "joint_limits", "velocity_limits", "drive_effort_limits", "mimic_constraints",
                    "passive_mimic_followers", "standalone_dependencies"],
     }
+    if lemo:
+        report["sdf_settings"] = [
+            {"physx_resolution": r, "physx_subgrid_resolution": s, "newton_max_resolution": n}
+            for r, s, n in sorted(sdf_settings)
+        ]
+        report["checks"].extend(["urdf_collision_coverage", "physx_and_newton_sdf_schemas"])
+    return report
 
 
 def make_mimic_followers_passive(stage, robot: ET.Element) -> None:
@@ -229,7 +283,8 @@ def main(args: argparse.Namespace) -> int:
     from isaaclab.sim.converters import UrdfConverter, UrdfConverterCfg
     from pxr import Usd, UsdPhysics
     from lemo_appearance import add_lemo_appearance
-    from lemo_camera_housings import add_wrist_camera_housings
+    from lemo_cameras import add_lemo_cameras
+    from simulation_rl_infra.envs.scene.robot_mounts import move_articulation_root
 
     for name in args.models:
         urdf, robot, mappings = source_info(name)
@@ -260,16 +315,27 @@ def main(args: argparse.Namespace) -> int:
             # Embed meshes and all composed layers so each delivered USD can be moved alone.
             pending = destination.with_suffix(".pending.usd")
             try:
-                stage.Flatten().Export(str(pending))
+                stage.Flatten(addSourceFileComment=False).Export(str(pending))
                 flat = Usd.Stage.Open(str(pending))
-                # Multi-physics conversion can emit convexHull on individual meshes.
-                for prim in flat.Traverse():
-                    if prim.HasAPI(UsdPhysics.MeshCollisionAPI):
-                        UsdPhysics.MeshCollisionAPI(prim).GetApproximationAttr().Set(COLLISION_APPROXIMATION)
+                flat.GetRootLayer().documentation = f"{name} robot from {urdf.name}."
                 if name == "LEMO":
+                    from prepare_lemo_collision_usd import configure_lemo_sdf
+
+                    # PhysX recognizes a fixed-base articulation when the root API is on
+                    # its mounting joint. Keep body0 so scene clones can place the anchor.
+                    joint_path = flat.GetDefaultPrim().GetPath().AppendPath("Physics/root_joint")
+                    root_joint = UsdPhysics.FixedJoint.Get(flat, joint_path)
+                    base_path, = root_joint.GetBody1Rel().GetTargets()
+                    move_articulation_root(flat.GetPrimAtPath(base_path), root_joint.GetPrim())
                     add_lemo_appearance(flat)
-                    add_wrist_camera_housings(flat)
+                    cameras = add_lemo_cameras(flat, robot, MODELS[name])
                     configure_lemo_right_gripper_drive(flat)
+                    configure_lemo_sdf(flat)
+                else:
+                    # Multi-physics conversion can emit convexHull on individual meshes.
+                    for prim in flat.Traverse():
+                        if prim.HasAPI(UsdPhysics.MeshCollisionAPI):
+                            UsdPhysics.MeshCollisionAPI(prim).GetApproximationAttr().Set(COLLISION_APPROXIMATION)
                 flat.GetRootLayer().Save()
                 report = validate_usd(pending, robot)
                 os.replace(pending, destination)
@@ -287,6 +353,7 @@ def main(args: argparse.Namespace) -> int:
             "mimic_follower_drives": False,
         })
         if name == "LEMO":
+            report["cameras"] = cameras
             report["drive_overrides"] = {
                 LEMO_RIGHT_GRIPPER: {
                     "stiffness_N_per_m": LEMO_RIGHT_GRIPPER_STIFFNESS,

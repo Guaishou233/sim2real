@@ -33,7 +33,7 @@ def _hull_vertices(stage, shape):
             if not hulls:
                 raise RuntimeError(f"Cannot read PhysX convex collision geometry for {shape.GetPath()}")
             return hulls
-    # Bounding primitive also conservatively covers unhandled mesh/SDF profiles.
+    # Bounding primitive for the remaining analytic shapes.
     geom = UsdGeom.Boundable(shape)
     limits = geom.ComputeExtentFromPlugins(geom, 0)
     if not limits:
@@ -68,6 +68,55 @@ def _intersects(triangles, planes, margin):
     return False
 
 
+def _sdf_intersects(triangles, distance, margin):
+    """Test triangle interiors against a cooked field, including narrow finger contacts."""
+    while len(triangles):
+        centers = triangles.mean(axis=1)
+        gaps = distance(centers)
+        if (gaps <= margin).any():
+            return True
+        radii = np.linalg.norm(triangles - centers[:, None, :], axis=2).max(axis=1)
+        # Discard triangles beyond the reach of the interpolated field. Refine
+        # possible contacts to 0.25 mm, below the shell monitor's 1 mm tolerance.
+        near = triangles[(gaps - margin <= np.sqrt(3) * radii) & (radii > 0.00025)]
+        a, b, c = near.transpose(1, 0, 2)
+        ab, bc, ca = (a + b) / 2, (b + c) / 2, (c + a) / 2
+        triangles = np.concatenate([np.stack(vertices, axis=1) for vertices in
+                                    ((a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca))])
+    return False
+
+
+class _SdfCollider:
+    """Query PhysX in the unscaled mesh frame and return distances in link-frame metres."""
+
+    def __init__(self, runtime, prim, matrix):
+        self.view = runtime.physics_sim_view.create_sdf_shape_view(str(prim.GetPath()), 2048)
+        if self.view.count != 1:
+            raise RuntimeError(f"Missing cooked PhysX SDF for {prim.GetPath()}")
+        self.device = runtime.device
+        self.inverse = np.linalg.inv(matrix)
+        # Exact for a uniformly scaled collider (including all LEMO meshes).
+        # The shortest principal scale gives a conservative gap for stretched meshes.
+        self.scale = np.linalg.svd(matrix[:3, :3], compute_uv=False).min()
+
+    def distance(self, points):
+        import warp as wp
+
+        local = _transform(points, self.inverse)
+        capacity = self.view.max_num_points
+        samples = np.zeros((1, capacity, 3), dtype=np.float32)
+        distances = np.empty(len(local))
+        for start in range(0, len(local), capacity):
+            batch = local[start:start + capacity]
+            samples[0, :len(batch)] = batch
+            tensor = wp.array(samples, dtype=wp.float32, device=self.device)
+            result = self.view.get_sdf_and_gradients(tensor).numpy()
+            distances[start:start + len(batch)] = result[0, :len(batch), 3] * self.scale
+        if not np.isfinite(distances).all():
+            raise RuntimeError(f"Nonfinite SDF distance on {self.view.object_paths}")
+        return distances
+
+
 class MovingColliders:
     """Cache shape geometry in link coordinates; obtain current poses from the solver."""
 
@@ -91,6 +140,11 @@ class MovingColliders:
                     if not api or not api.GetCollisionEnabledAttr().Get():
                         continue
                     matrix = np.asarray(xforms.ComputeRelativeTransform(prim, parent)[0])
+                    mesh_api = UsdPhysics.MeshCollisionAPI(prim)
+                    if mesh_api and mesh_api.GetApproximationAttr().Get() == "sdf":
+                        local = _transform(np.asarray(UsdGeom.Mesh(prim).GetPointsAttr().Get()), matrix)
+                        shapes.append((local.min(0), local.max(0), _SdfCollider(runtime, prim, matrix)))
+                        continue
                     for verts in _hull_vertices(stage, prim):
                         local = _transform(verts, matrix)
                         planes = np.unique(ConvexHull(local).equations.round(9), axis=0)
@@ -125,10 +179,15 @@ class MovingColliders:
                 continue
             triangles = local[faces]
             tri_low, tri_high = triangles.min(1), triangles.max(1)
-            for box_low, box_high, planes in shapes:
+            for box_low, box_high, shape in shapes:
                 candidates = ((tri_low <= box_high + margin) & (tri_high >= box_low - margin)).all(axis=1)
-                if candidates.any() and _intersects(triangles[candidates], planes, margin):
-                    return True
+                if candidates.any():
+                    patch = triangles[candidates]
+                    if isinstance(shape, _SdfCollider):
+                        if _sdf_intersects(patch, shape.distance, margin):
+                            return True
+                    elif _intersects(patch, shape, margin):
+                        return True
         return False
 
     def belt_contact(self, nodes, gaps, tolerance):

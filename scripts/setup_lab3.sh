@@ -240,5 +240,5 @@ cat <<EOF
   source "$LAB3_VENV/bin/activate"
   source "$SIMRL_ROOT/scripts/env_paths.sh"
   export OMNI_KIT_ACCEPT_EULA=yes
-  "\$SIMRL_PYTHON" "\$SIMRL_ROOT/scripts/smoke_check.py"
+  "\$SIMRL_PYTHON" -m pytest -q "\$SIMRL_ROOT/tests/test_joint_actions.py" "\$SIMRL_ROOT/tests/test_robot_asset_adapter.py" "\$SIMRL_ROOT/tests/test_box_flip.py"
 EOF

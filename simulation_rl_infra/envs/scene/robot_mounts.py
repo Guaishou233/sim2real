@@ -63,31 +63,35 @@ def prepare_robot_mounts(stage, robot_roots: tuple[str, ...]) -> None:
             joint.GetLocalRot0Attr().Set(Gf.Quatf(world.RemoveScaleShear().ExtractRotationQuat()))
             bodies = joint.GetBody1Rel().GetTargets()
             if len(bodies) == 1:
-                body = stage.GetPrimAtPath(bodies[0])
-                if body.HasAPI(UsdPhysics.ArticulationRootAPI):
-                    # 固定基座的 articulation root 放在世界固定关节上。根 API 留在
-                    # 刚体上时 PhysX 会把它解析成带外部约束的浮动基座，克隆后不稳定。
-                    UsdPhysics.ArticulationRootAPI.Apply(prim)
-                    for attr in body.GetAttributes():
-                        if attr.GetName().startswith("physxArticulation:"):
-                            prim.CreateAttribute(attr.GetName(), attr.GetTypeName()).Set(attr.Get())
-                    if "PhysxArticulationAPI" in body.GetAppliedSchemas():
-                        prim.AddAppliedSchema("PhysxArticulationAPI")
-                        body.RemoveAppliedSchema("PhysxArticulationAPI")
-                    # 多物理 USD 的 Newton root schema 继承 USD root API；只移除
-                    # USD API 仍会留下第二个 root，必须连同其已写配置一起迁移。
-                    newton_root = "NewtonArticulationRootAPI"
-                    if (newton_root in body.GetAppliedSchemas()
-                            or body.GetAttribute("newton:selfCollisionEnabled").IsAuthored()):
-                        prim.AddAppliedSchema(newton_root)
-                        definition = Usd.SchemaRegistry().FindAppliedAPIPrimDefinition(newton_root)
-                        # 纯 USD 进程可能未注册 Newton schema，仍需迁移已写入的自碰撞字段。
-                        names = set(definition.GetPropertyNames()) if definition is not None else set()
-                        names.add("newton:selfCollisionEnabled")
-                        for name in names:
-                            prop = body.GetProperty(name)
-                            if prop and prop.IsAuthored():
-                                prop.FlattenTo(prim)
-                                body.RemoveProperty(name)
-                        body.RemoveAppliedSchema(newton_root)
-                    body.RemoveAPI(UsdPhysics.ArticulationRootAPI)
+                move_articulation_root(stage.GetPrimAtPath(bodies[0]), prim)
+
+
+def move_articulation_root(body, joint_prim) -> None:
+    """将固定基座的 articulation root 及其后端配置迁至固定关节。"""
+    from pxr import Usd, UsdPhysics
+
+    if not body.HasAPI(UsdPhysics.ArticulationRootAPI):
+        return
+    UsdPhysics.ArticulationRootAPI.Apply(joint_prim)
+    # 从 authored 元数据读出 schema 名，兼容未加载 PhysX / Newton 插件的 USD 进程。
+    schemas = body.GetMetadata("apiSchemas").GetAppliedItems()
+    if "PhysxArticulationAPI" in schemas:
+        joint_prim.AddAppliedSchema("PhysxArticulationAPI")
+        body.RemoveAppliedSchema("PhysxArticulationAPI")
+    for attr in body.GetAuthoredAttributes():
+        if attr.GetName().startswith("physxArticulation:"):
+            attr.FlattenTo(joint_prim)
+            body.RemoveProperty(attr.GetName())
+    newton_root = "NewtonArticulationRootAPI"
+    if newton_root in schemas or body.GetAttribute("newton:selfCollisionEnabled").IsAuthored():
+        joint_prim.AddAppliedSchema(newton_root)
+        definition = Usd.SchemaRegistry().FindAppliedAPIPrimDefinition(newton_root)
+        names = set(definition.GetPropertyNames()) if definition is not None else set()
+        names.add("newton:selfCollisionEnabled")
+        for name in names:
+            prop = body.GetProperty(name)
+            if prop and prop.IsAuthored():
+                prop.FlattenTo(joint_prim)
+                body.RemoveProperty(name)
+        body.RemoveAppliedSchema(newton_root)
+    body.RemoveAPI(UsdPhysics.ArticulationRootAPI)

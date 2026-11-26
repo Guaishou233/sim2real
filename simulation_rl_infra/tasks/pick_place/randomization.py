@@ -7,7 +7,7 @@ and orientations in the replay metadata are in the scene's world frame.
 from pathlib import Path
 
 import numpy as np
-from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics
+from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics, UsdShade
 
 
 def _sample(rng, config, key):
@@ -54,6 +54,44 @@ def _geometry_record(local_size, pos, quat, yaw, mass, goal):
     }
 
 
+def _box_material(stage, box):
+    """Read the bound material, or the SceneRuntime default for unbound shapes."""
+    material, _ = UsdShade.MaterialBindingAPI(box).ComputeBoundMaterial("physics")
+    # SceneRuntime uses Isaac Lab's RigidBodyMaterialBaseCfg for unbound shapes
+    # (see envs/scene/physics_cfg.py). USD MaterialAPI schema fallbacks are zero
+    # and do not describe this runtime default.
+    values = {"static_friction": 0.5, "dynamic_friction": 0.5, "restitution": 0.0}
+    if material:
+        api = UsdPhysics.MaterialAPI(material.GetPrim())
+        values = {"static_friction": float(api.GetStaticFrictionAttr().Get()),
+                  "dynamic_friction": float(api.GetDynamicFrictionAttr().Get()),
+                  "restitution": float(api.GetRestitutionAttr().Get())}
+    return material, values
+
+
+def _scale_box_friction(stage, box, scale):
+    """Bind a private physics material only when perturbing this box."""
+    source, values = _box_material(stage, box)
+    values = dict(values)
+    values["static_friction"] *= scale
+    values["dynamic_friction"] *= scale
+    if scale != 1.0:
+        path = box.GetPath().AppendChild("PairPhysicsMaterial")
+        if source:
+            # Copy the composed material so PhysX combine modes and any other
+            # authored physics properties survive without changing shared users.
+            Sdf.CopySpec(stage.Flatten(), source.GetPath(), stage.GetEditTarget().GetLayer(), path)
+            material = UsdShade.Material(stage.GetPrimAtPath(path))
+        else:
+            material = UsdShade.Material.Define(stage, path)
+        api = UsdPhysics.MaterialAPI.Apply(material.GetPrim())
+        api.CreateStaticFrictionAttr(values["static_friction"])
+        api.CreateDynamicFrictionAttr(values["dynamic_friction"])
+        api.CreateRestitutionAttr(values["restitution"])
+        UsdShade.MaterialBindingAPI.Apply(box).Bind(material, materialPurpose="physics")
+    return values
+
+
 def read_nominal_geometry(source_path, settings):
     """Describe the unchanged canonical USD's upright box and target for fixed-size runs."""
     stage = Usd.Stage.Open(str(Path(source_path).resolve(strict=True)))
@@ -67,17 +105,26 @@ def read_nominal_geometry(source_path, settings):
                             0.0, mass, goal_xform.ExtractTranslation())
 
 
-def write_episode_scene(source_path, output_path, settings, *, seed, recorded=None):
+def write_episode_scene(source_path, output_path, settings, *, seed, recorded=None,
+                        friction_scale=None, mass_scale=None):
     """Write a portable recording's geometry into a temporary local USD overlay.
 
-    In replay mode the recorded dimensions, center and yaw replace sampling.
-    All dependent physical properties are re-derived and checked. Callers
-    keep the layer alive until their SceneRuntime has closed.
+    Recorded dimensions, initial pose, mass and goal replace sampling. Scales
+    are absolute multipliers of the scene's unperturbed material/density; when
+    omitted they inherit recorded scales, or default to 1.0 for new scenes.
+    Only this temporary USD receives mass/inertia and material overrides.
     """
     source_path = Path(source_path).resolve(strict=True)
     output_path = Path(output_path).resolve()
     if output_path == source_path:
         raise ValueError("The episode USD needs its own path")
+    previous_mass_scale = float((recorded or {}).get("mass_scale", 1.0))
+    previous_friction_scale = float((recorded or {}).get("friction_scale", 1.0))
+    mass_scale = previous_mass_scale if mass_scale is None else float(mass_scale)
+    friction_scale = previous_friction_scale if friction_scale is None else float(friction_scale)
+    if (not np.isfinite([mass_scale, previous_mass_scale, friction_scale, previous_friction_scale]).all()
+            or min(mass_scale, previous_mass_scale, friction_scale, previous_friction_scale) <= 0):
+        raise ValueError("mass_scale and friction_scale must be finite and positive")
     source = Usd.Stage.Open(str(source_path))
     layer = Sdf.Layer.CreateAnonymous("pick-place-episode.usda")
     layer.subLayerPaths = [str(source_path)]
@@ -128,11 +175,28 @@ def write_episode_scene(source_path, output_path, settings, *, seed, recorded=No
     nominal_mass = mass_api.GetMassAttr().Get()
     mass = float(nominal_mass * local_size.prod() / nominal_size.prod())
     quat = Gf.Rotation(Gf.Vec3d.ZAxis(), yaw).GetQuat() * original_quat
+    if recorded is not None:
+        orientation = np.asarray(recorded["orientation_xyzw"], dtype=float)
+        if (orientation.shape != (4,) or not np.isfinite(orientation).all()
+                or not np.isclose(np.linalg.norm(orientation), 1.0, atol=1.e-6)):
+            raise ValueError("Recorded object orientation must be a normalized xyzw quaternion")
+        quat = Gf.Quatd(float(orientation[3]), Gf.Vec3d(*orientation[:3]))
+        mass = float(recorded["mass_kg"]) / previous_mass_scale
+        if not np.isfinite(mass) or mass <= 0:
+            raise ValueError("Recorded object mass must be finite and positive")
+        if not np.allclose(recorded["size_local_xyz_m"], local_size, atol=1.e-8, rtol=1.e-6):
+            raise ValueError("Recorded local box dimensions disagree with dimensions_wlh_m")
+    mass *= mass_scale
     world_rotation = np.array(Gf.Matrix3d(quat)).T
     half_size = np.abs(world_rotation) @ local_size / 2
     pos = np.array([*xy, start_z + half_size[2] + spawn_gap])
     goal_pos = np.array(xforms.GetLocalToWorldTransform(goal).ExtractTranslation())
     goal_pos[2] = goal_z + half_size[2]
+    if recorded is not None:
+        pos = np.asarray(recorded["position_w_m"], dtype=float)
+        goal_pos = np.asarray(recorded["goal_position_w_m"], dtype=float)
+        if pos.shape != (3,) or goal_pos.shape != (3,) or not np.isfinite([pos, goal_pos]).all():
+            raise ValueError("Recorded object and goal must be finite XYZ positions")
     _check_room(pos, half_size, start_support, colliders, box_path)
     _check_room(goal_pos, half_size, end_support, colliders, box_path)
     marker_pos = xforms.GetLocalToWorldTransform(marker).ExtractTranslation()
@@ -147,10 +211,19 @@ def write_episode_scene(source_path, output_path, settings, *, seed, recorded=No
     mass_api.CreatePrincipalAxesAttr(Gf.Quatf.GetIdentity())
     _set_world_position(goal, goal_pos)
     _set_world_position(marker, marker_pos)
+    material = _scale_box_friction(stage, box, friction_scale)
     result = _geometry_record(local_size, pos, quat, yaw, mass, goal_pos)
+    result.update(mass_scale=mass_scale, friction_scale=friction_scale, physics_material=material)
     if recorded is not None:
-        for key, value in result.items():
-            if np.shape(recorded[key]) != np.shape(value) or not np.allclose(recorded[key], value, atol=1e-8, rtol=1e-6):
-                raise ValueError(f"Recorded object {key} disagrees with the source USD")
+        expected_inertia = np.asarray(recorded["inertia_local_kg_m2"]) * mass_scale / previous_mass_scale
+        if not np.allclose(expected_inertia, result["inertia_local_kg_m2"], atol=1.e-8, rtol=1.e-6):
+            raise ValueError("Recorded object inertia disagrees with its cuboid dimensions and mass")
+        recorded_material = recorded.get("physics_material")
+        if recorded_material is not None:
+            expected_material = dict(recorded_material)
+            for key in ("static_friction", "dynamic_friction"):
+                expected_material[key] *= friction_scale / previous_friction_scale
+            if any(not np.isclose(expected_material[k], material[k], atol=1.e-8, rtol=1.e-6) for k in material):
+                raise ValueError("Recorded object material disagrees with the source USD")
     layer.Export(str(output_path))
     return result

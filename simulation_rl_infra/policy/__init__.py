@@ -1,7 +1,6 @@
 from .adapter import (
     DummyPolicy,
     PolicyAdapter,
-    ReservedVLAPolicyAdapter,
     VALPolicyAdapter,
     VAPolicyAdapter,
 )
@@ -9,7 +8,6 @@ from .adapter import (
 __all__ = [
     "DummyPolicy",
     "PolicyAdapter",
-    "ReservedVLAPolicyAdapter",
     "VALPolicyAdapter",
     "VAPolicyAdapter",
 ]

@@ -79,10 +79,13 @@ def planned_tcp_poses(actions, *, base_position_w, base_quat_xyzw):
     return xyz, quat
 
 
-def _box_grasp_frame(size, quat):
-    """Find the narrow horizontal box axis in the settled USD pose."""
-    from simulation_rl_infra.robots import get_robot_asset
+def box_grasp_geometry(size, quat):
+    """Measure a settled box in the horizontal closure/long-axis frame.
 
+    The columns of ``horizontal_axes_w`` point along the closure and long
+    axes. Their sign convention matches the wrist branch used by the planner.
+    Dimensions are projections of the actual local cuboid onto this frame.
+    """
     size = np.asarray(size, dtype=float)
     if size.shape != (3,) or not np.isfinite(size).all() or (size <= 0).any():
         raise ValueError("object_size_xyz_m must contain three positive local dimensions")
@@ -98,7 +101,19 @@ def _box_grasp_frame(size, quat):
     along = np.array([-narrow[1], narrow[0]])
     horizontal = np.column_stack([narrow, along])
     width = np.abs(narrow @ axes[:2]) @ size
+    length = np.abs(along @ axes[:2]) @ size
     height = np.abs(axes[2]) @ size
+    return {"horizontal_axes_w": horizontal, "width_m": float(width),
+            "length_m": float(length), "height_m": float(height)}
+
+
+def _box_grasp_frame(size, quat):
+    """Find the narrow horizontal box axis in the settled USD pose."""
+    from simulation_rl_infra.robots import get_robot_asset
+
+    geometry = box_grasp_geometry(size, quat)
+    horizontal = geometry["horizontal_axes_w"]
+    width, height = geometry["width_m"], geometry["height_m"]
     gripper = get_robot_asset("piper_uni")
     aperture = sum(abs(gripper.gripper_open[name] - closed) for name, closed in gripper.gripper_close.items())
     if width >= aperture:
@@ -106,6 +121,30 @@ def _box_grasp_frame(size, quat):
     down = np.diag([-1., 1., -1.])
     down[:2, :2] = horizontal @ down[:2, :2]
     return horizontal, down, height
+
+
+def calibrated_approach_offset(offset_cl_m, *, response_cl, bias_cl_m):
+    """Invert a measured affine approach response in the box's horizontal frame.
+
+    The calibration is ``actual_cl = response_cl @ commanded_cl + bias_cl_m``.
+    Return the additive correction to the desired closure/long-axis target.
+    Ill-conditioned fits are rejected rather than amplifying calibration noise;
+    a local Piper translation response should be close to the identity matrix.
+    """
+    offset = np.asarray(offset_cl_m, dtype=float)
+    response = np.asarray(response_cl, dtype=float)
+    bias = np.asarray(bias_cl_m, dtype=float)
+    if offset.shape != (2,) or bias.shape != (2,) or response.shape != (2, 2):
+        raise ValueError("Approach calibration requires two-vector offsets/bias and a 2x2 response")
+    if not all(np.isfinite(value).all() for value in (offset, response, bias)):
+        raise ValueError("Approach calibration offsets, response and bias must be finite")
+    condition = float(np.linalg.cond(response))
+    if not np.isfinite(condition) or condition > 10.:
+        raise ValueError(f"Approach response must be invertible and well-conditioned (condition={condition:.4g})")
+    correction = np.linalg.solve(response, offset - bias) - offset
+    if not np.isfinite(correction).all():
+        raise ValueError("Approach calibration produced a nonfinite correction")
+    return correction
 
 
 def _solve_ik(pad_position, pad_rotation, previous_q):
@@ -127,13 +166,20 @@ def _solve_ik(pad_position, pad_rotation, previous_q):
 def plan_pick_place(*, initial_action, object_position_w, goal_position_w, base_position_w,
                     base_quat_xyzw, dt: float, seed: int, alignment_radius_m: float = 0.06,
                     object_quat_xyzw=NOMINAL_QUAT_XYZW, object_size_xyz_m=NOMINAL_SIZE_XYZ_M,
-                    bin_rim_top_w_m: float = 0.256) -> PickPlacePlan:
+                    bin_rim_top_w_m: float = 0.256, alignment_offset_cl_m=None,
+                    align_place_box_center: bool = False, approach_offset_cl_m=None) -> PickPlacePlan:
     """Sample an XY point and return a complete plan without reading future observations.
 
     The pickup and release inputs denote box centers in world meters. The goal
     stays fixed across offsets. Actions are ordered joint1..6 (degrees), jaw
     opening (0..100). Object dimensions are lengths of the local USD axes,
-    before rotation. Keep the starting box yaw throughout transport.
+    before rotation. Keep the starting box yaw throughout transport. Paired
+    runs supply exact closure/long-axis offsets and a zero sampling radius.
+    ``align_place_box_center`` carries that offset to the release target so
+    an unchanged grasp places the box center at the goal. An optional measured
+    ``approach_offset_cl_m`` compensates tracking error at the approach endpoint
+    only; descent returns to the unmodified grasp point, and later targets do
+    not include this calibration offset.
     """
     if not np.isfinite(bin_rim_top_w_m):
         raise ValueError("bin_rim_top_w_m must be finite")
@@ -148,16 +194,30 @@ def plan_pick_place(*, initial_action, object_position_w, goal_position_w, base_
     base_inverse = Rotation.from_quat(base_quat_xyzw).inv()
     horizontal, wrist_world, height = _box_grasp_frame(object_size_xyz_m, object_quat_xyzw)
     down = base_inverse.as_matrix() @ wrist_world
+    approach_offset_cl = np.asarray([0., 0.] if approach_offset_cl_m is None else approach_offset_cl_m,
+                                    dtype=float)
+    if approach_offset_cl.shape != (2,) or not np.isfinite(approach_offset_cl).all():
+        raise ValueError("approach_offset_cl_m must contain finite closure and long offsets")
+    approach_offset_w = np.r_[horizontal @ approach_offset_cl, 0.]
 
-    rng = np.random.default_rng(seed)
-    angle = rng.uniform(-np.pi, np.pi)
-    radius = alignment_radius_m * np.sqrt(rng.uniform())
-    offset = horizontal @ (radius * np.array([np.cos(angle), np.sin(angle)]))
+    if alignment_offset_cl_m is not None:
+        offset_cl = np.asarray(alignment_offset_cl_m, dtype=float)
+        if offset_cl.shape != (2,) or not np.isfinite(offset_cl).all():
+            raise ValueError("alignment_offset_cl_m must contain finite closure and long offsets")
+        if alignment_radius_m != 0:
+            raise ValueError("Explicit box-frame offsets require alignment_radius_m=0")
+    else:
+        rng = np.random.default_rng(seed)
+        angle = rng.uniform(-np.pi, np.pi)
+        radius = alignment_radius_m * np.sqrt(rng.uniform())
+        offset_cl = radius * np.array([np.cos(angle), np.sin(angle)])
+    offset = horizontal @ offset_cl
     # In the supported size range the pads enter the sides by the same depth
     # from the upper face. For shorter boxes stay at or above the center.
     bite = max(0., height / 2 - PAD_DEPTH_BELOW_TOP_M)
     alignment = obj + np.r_[offset, bite]
-    release = goal + [0., 0., bite + 0.024]
+    release_offset = offset if align_place_box_center else np.zeros(2)
+    release = goal + np.r_[release_offset, bite + 0.024]
     # Near the reach limit joint4 cannot keep the jaws vertical at the preferred
     # height. Preflight both hover poses and retain at least 16 mm over the rim.
     q_initial = np.deg2rad(initial[:6])
@@ -165,19 +225,23 @@ def plan_pick_place(*, initial_action, object_position_w, goal_position_w, base_
         travel_z = max(bin_rim_top_w_m + height / 2 + bite + margin,
                        alignment[2] + 0.055, release[2] + 0.045)
         above_pick = np.r_[alignment[:2], travel_z]
-        above_goal = np.r_[goal[:2], travel_z]
+        approach_point = above_pick + approach_offset_w
+        above_goal = np.r_[release[:2], travel_z]
         try:
-            approach_q = _solve_ik(base_inverse.apply(above_pick - base), down, q_initial)
+            approach_q = _solve_ik(base_inverse.apply(approach_point - base), down, q_initial)
+            if np.any(approach_offset_cl):
+                _solve_ik(base_inverse.apply(above_pick - base), down, approach_q)
             _solve_ik(base_inverse.apply(above_goal - base), down, approach_q)
             break
         except ValueError:
             if margin == 0.016:
                 raise
 
-    # In each moving phase, solve intermediate Cartesian samples so the jaws
-    # descend and lift along a vertical line and keep the long box level.
+    # Interpolate short Cartesian samples while keeping the long box level.
+    # A calibrated approach offset is smoothly removed during descent; the
+    # final grasp, lift and all subsequent targets retain their original poses.
     segments = (
-        ("approach", above_pick, 100., 1.65),
+        ("approach", approach_point, 100., 1.65),
         ("descend", alignment, 100., 0.90),
         ("close", alignment, 0., 0.60),
         ("lift", above_pick, 0., 0.90),

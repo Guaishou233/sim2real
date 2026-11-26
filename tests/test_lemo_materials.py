@@ -45,17 +45,22 @@ def assert_lemo_photo_materials(robot):
             continue
         binding = UsdShade.MaterialBindingAPI(prim)
         material, _ = binding.ComputeBoundMaterial()
-        assert material.GetPath().HasPrefix(robot.GetPath().AppendChild("AZ1Looks"))
+        name = prim.GetParent().GetName()
         shader, _, _ = material.ComputeSurfaceSource()
         assert shader.GetIdAttr().Get() == "UsdPreviewSurface"
-        name = prim.GetParent().GetName()
         finishes[name] = material.GetPrim().GetName()
+        if name in ("L_camera_link", "R_camera_link"):
+            rgb, = shader.GetInput("diffuseColor").GetValueProducingAttributes()
+            np.testing.assert_allclose(rgb.Get(), [1, 1, 1], atol=1e-6)
+            continue
+        assert material.GetPath().HasPrefix(robot.GetPath().AppendChild("AZ1Looks"))
         if name in ("L_arm_link6", "R_arm_link6"):
             collar, = binding.GetMaterialBindSubsets()
             assert 0 < len(collar.GetIndicesAttr().Get()) < len(UsdGeom.Mesh(prim).GetFaceVertexCountsAttr().Get())
             carrier, _ = UsdShade.MaterialBindingAPI(collar.GetPrim()).ComputeBoundMaterial()
             assert carrier.GetPrim().GetName() == "SilverShell"
-    assert len(finishes) == 19
+    assert len(finishes) == 21
+    assert {"L_camera_link", "R_camera_link"} <= finishes.keys()
     assert finishes["base_link"] == "Platform"
     for side in ("L", "R"):
         assert finishes[f"{side}_arm_link2"] == "Graphite"

@@ -166,7 +166,7 @@ class PickPlaceReplay:
 
     def __init__(self, *, seed, action_config, initial_state, goal_xyz, metadata, control_dt,
                  env_id='SimRL-Infra-PickPlace-Piper-v0', robot_asset_id='piper_uni', vision=None,
-                 instruction='Pick up the object and place it at the marked target.'):
+                 instruction='Pick up the object and place it at the marked target.', pair=None):
         self.episode = EpisodeRecord('pick_place', env_id, robot_asset_id, instruction, int(seed), action_config)
         self.control_dt = float(control_dt)
         if not math.isfinite(self.control_dt) or self.control_dt <= 0:
@@ -175,6 +175,7 @@ class PickPlaceReplay:
         self.initial_state = initial_state
         self.start = _vector(initial_state['object_pose_xyzw'], 7, 'initial object pose')[:3]
         self.metadata = metadata
+        self.pair = dict(pair) if pair is not None else None
         self.criteria = PlacementCriteria()
         self.vision = vision
         self.initial_state['time_s'] = 0.
@@ -251,7 +252,18 @@ class PickPlaceReplay:
                     peak_lift_m=peak_lift, final_xy_error_m=final_xy, final_height_error_m=final_z,
                     final_stable_s=stable_frames * self.control_dt, length=self.episode.length)
 
-    def write(self, root, *, completed=True):
+    def pair_result(self, metrics=None):
+        """Derive paired labels without changing the shared success criteria."""
+        if self.pair is None:
+            return None
+        from simulation_rl_infra.tasks.pick_place.pair_metrics import measured_pair
+
+        return measured_pair(self.pair, initial_state=self.initial_state, steps=self.episode.steps,
+                             metadata=self.metadata, goal_xyz=self.goal,
+                             metrics=self.result() if metrics is None else metrics,
+                             min_lift_m=self.criteria.min_lift_m)
+
+    def write(self, root, *, completed=True, path=None):
         episode = self.episode
         metrics = self.result(completed)
         episode.metrics = metrics
@@ -263,10 +275,24 @@ class PickPlaceReplay:
         payload = episode.to_serializable()
         payload.update(pick_place_version=2, initial_state=self.initial_state, control_dt=self.control_dt,
                        goal_xyz=self.goal.tolist(), metadata=self.metadata, criteria=asdict(self.criteria))
-        label = ('success' if metrics['success'] else 'failed') if metrics['completed'] else 'incomplete'
-        directory = Path(root) / label
-        directory.mkdir(parents=True, exist_ok=True)
-        path = directory / f'pick_place_{episode.seed}_{uuid4().hex}.json'
+        if self.pair is not None:
+            from simulation_rl_infra.tasks.pick_place.pair_metrics import PAIR_MEASUREMENT_DEFINITIONS
+
+            self.pair = self.pair_result(metrics)
+            payload['pair'] = self.pair
+            payload['pair_measurement_definitions'] = PAIR_MEASUREMENT_DEFINITIONS
+        if path is None:
+            label = ('success' if metrics['success'] else 'failed') if metrics['completed'] else 'incomplete'
+            path = Path(root) / label / f'pick_place_{episode.seed}_{uuid4().hex}.json'
+        else:
+            path = Path(path)
+            if not path.is_absolute():
+                path = Path(root) / path
+            if path.suffix != '.json':
+                raise ValueError('Pick-place output path must end with .json')
+            if path.exists():
+                raise FileExistsError(f'Refusing to replace a recorded pick-place run: {path}')
+        path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix('.tmp')
         archive = path.with_suffix('.rgbd.zip')
         try:

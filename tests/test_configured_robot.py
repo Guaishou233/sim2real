@@ -1,7 +1,6 @@
 """机型由配置选择；同一 USD 生成点支持不同资产和嵌套连杆。"""
 
 from dataclasses import replace
-from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -11,8 +10,9 @@ from pxr import Gf, Usd, UsdGeom, UsdPhysics
 from simulation_rl_infra.envs import build_scripted_cfg, build_teleop_cfg
 from simulation_rl_infra.envs.scene import build_scene_cfg, env_scene_root, load_task_config, resolve_task_scene
 from simulation_rl_infra.envs.scene import catalog
-from simulation_rl_infra.envs.scene.cameras import camera_parent_path, resolve_camera_config
+from simulation_rl_infra.envs.scene.cameras import install_cameras, load_robot_camera_profile
 from simulation_rl_infra.envs.scene.robot_mounts import prepare_robot_mounts
+from simulation_rl_infra.envs.scene.runtime import SceneRuntime
 from simulation_rl_infra.envs.usd_task_env import robot_key, task_cfg_from_rl
 from simulation_rl_infra.robots import get_robot_asset, get_articulation_cfg
 from simulation_rl_infra.robots.action_adapter import JointActionSpec, default_joint_config
@@ -80,49 +80,56 @@ def test_unknown_asset_fails_before_starting_simulation(task_config):
         resolve_task_scene("box_flip")
 
 
-def test_lemo_wrist_cameras_and_passive_grippers_follow_asset_metadata():
+def test_lemo_observations_bind_to_the_three_asset_cameras():
     spec = resolve_task_scene("box_flip", "lemo")
-    runtime = SimpleNamespace(robot_spawns=spec.robot_spawns)
+    runtime = SceneRuntime(spec, device="cuda:0")
+    profile = load_robot_camera_profile(runtime.robot_spawns)
+    install_cameras(runtime, profile)
+
+    asset = get_robot_asset("lemo")
+    stage = Usd.Stage.Open(asset.urdf_or_usd_path)
+    expected = {
+        "head_rgb": "head_camera",
+        "left_wrist_rgb": "left_wrist_camera",
+        "right_wrist_rgb": "right_wrist_camera",
+    }
+    assert profile.keys() == expected.keys()
+    for observation_name, camera_name in expected.items():
+        sensor = getattr(runtime.scene_cfg, observation_name)
+        assert sensor.spawn is None
+        assert sensor.update_latest_camera_pose
+        assert (sensor.width, sensor.height) == (640, 400)
+        assert (profile[observation_name]["width"], profile[observation_name]["height"]) == (224, 224)
+        assert sensor.prim_path.startswith(spec.robot_spawn.prim_path + "/")
+        relative = sensor.prim_path.removeprefix(spec.robot_spawn.prim_path + "/")
+        camera = stage.GetPrimAtPath(stage.GetDefaultPrim().GetPath().AppendPath(relative))
+        assert camera.IsA(UsdGeom.Camera)
+        assert camera.GetName() == camera_name
+
+
+def test_extra_scene_camera_and_robot_camera_requests():
+    runtime = SceneRuntime(resolve_task_scene("box_flip", "lemo"), device="cuda:0")
+    for config in (
+        {"robot": "robot", "body": "ee"},
+        {"robot": "robot", "asset_camera": "left_wrist", "position": [0, 0, 0.1]},
+        {"robot": "robot", "asset_camera": "unregistered"},
+    ):
+        with pytest.raises(ValueError):
+            install_cameras(runtime, {"extra_wrist_rgb": config})
+        assert not hasattr(runtime.scene_cfg, "extra_wrist_rgb")
+    install_cameras(runtime, {"overview": {"position": [1.5, 0, 2.0], "focal_length": 20.0}})
+    overview = runtime.scene_cfg.overview
+    assert overview.prim_path == "{ENV_REGEX_NS}/overview"
+    assert overview.spawn.focal_length == 20.0
+    assert overview.offset.pos == (1.5, 0, 2.0)
+
+
+def test_lemo_passive_grippers_follow_asset_metadata():
     asset = get_robot_asset("lemo")
     cfg = get_articulation_cfg("lemo")
-    source = Usd.Stage.Open(asset.urdf_or_usd_path)
-    bounds = UsdGeom.BBoxCache(Usd.TimeCode.Default(), [UsdGeom.Tokens.default_, UsdGeom.Tokens.render])
     for side, prefix in (("left", "L"), ("right", "R")):
-        path = camera_parent_path(runtime, {"robot": "robot", "body": "ee", "asset_side": side})
-        assert path.endswith(asset.ee_prim_path(side))
-        link = source.GetPrimAtPath(f"/LEMO/{asset.ee_prim_path(side)}")
-        assert link.IsValid()
         assert asset.gripper_command(side, "open") == {f"{prefix}_gripper_finger_left_joint": 0.048}
         assert asset.gripper_command(side, "close") == {f"{prefix}_gripper_finger_left_joint": 0.0}
-        camera = resolve_camera_config(runtime, {"robot": "robot", "asset_camera": f"{side}_wrist"})
-        assert camera["asset_side"] == side
-        assert camera["projection"] == "opencv_fisheye"
-        assert camera_parent_path(runtime, camera).endswith(asset.ee_prim_path(side))
-        x, y, z, w = camera["rotation_xyzw"]
-        optical = Gf.Rotation(Gf.Quatd(w, Gf.Vec3d(x, y, z)))
-        pitch = np.deg2rad(35.3 if side == "left" else 31.93)
-        np.testing.assert_allclose(optical.TransformDir(Gf.Vec3d(0, 0, 1)),
-                                   (np.cos(pitch), 0, -np.sin(pitch)), atol=1e-7)
-        np.testing.assert_allclose(optical.TransformDir(Gf.Vec3d(1, 0, 0)), (0, -1, 0), atol=1e-7)
-        expected_position = [0.0882, 0.0, 0.0793] if side == "left" else [0.0869, -0.0012, 0.0698]
-        assert camera["position"] == pytest.approx(expected_position)
-        assert camera["fx"] == pytest.approx(203.718 if side == "left" else 178.9)
-        shell = link.GetChild("arm_link6")
-        assert shell.IsA(UsdGeom.Mesh)
-        shell_top = bounds.ComputeRelativeBound(shell, link).ComputeAlignedRange().GetMax()[2]
-        assert camera["position"][2] - shell_top >= 0.015  # 为镜头留至少 15 mm 的安装余量。
-    head = resolve_camera_config(runtime, {"robot": "robot", "asset_camera": "head", "height": 224})
-    assert head["projection"] == "opencv_fisheye"
-    assert head["render_width"] == 640 and head["render_height"] == 400
-    assert head["height"] == 224
-    assert camera_parent_path(runtime, head).endswith("Geometry/base_link")
-    assert head["position"] == pytest.approx([0.05020383706470044, 0.0, 0.5479948201283344])
-    x, y, z, w = head["rotation_xyzw"]
-    optical_to_base = Gf.Rotation(Gf.Quatd(w, Gf.Vec3d(x, y, z)))
-    pitch = np.deg2rad(42.0)
-    np.testing.assert_allclose(optical_to_base.TransformDir(Gf.Vec3d(0, 0, 1)),
-                               (np.cos(pitch), 0, -np.sin(pitch)), atol=1e-7)
-    np.testing.assert_allclose(optical_to_base.TransformDir(Gf.Vec3d(1, 0, 0)), (0, -1, 0), atol=1e-7)
     assert cfg.spawn.mass_props is None and cfg.spawn.rigid_props is None
     assert cfg.actuators["arms"].stiffness is None
     assert all("rIght" not in name for name in cfg.actuators["grippers"].joint_names_expr)
@@ -164,8 +171,10 @@ def test_lemo_mount_world_anchors_include_each_environment_origin():
             Gf.Matrix3d(Gf.Quatd(anchor)), Gf.Matrix3d(rotation), atol=1e-6,
         )
     source = Usd.Stage.Open(cfg.robot.spawn.usd_path)
-    assert source.GetPrimAtPath("/LEMO/Physics/root_joint").GetRelationship("physics:body0").GetTargets()
-    assert source.GetPrimAtPath("/LEMO/Geometry/base_link").HasAPI(UsdPhysics.ArticulationRootAPI)
+    source_joint = source.GetPrimAtPath("/LEMO/Physics/root_joint")
+    assert source_joint.GetRelationship("physics:body0").GetTargets() == [source.GetDefaultPrim().GetPath()]
+    assert source_joint.HasAPI(UsdPhysics.ArticulationRootAPI)
+    assert not source.GetPrimAtPath("/LEMO/Geometry/base_link").HasAPI(UsdPhysics.ArticulationRootAPI)
 
 
 def test_default_lemo_inherits_130_degree_spawn_heading():

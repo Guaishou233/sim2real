@@ -26,38 +26,16 @@ def bimanual_config() -> RobotAssetConfig:
                                + [f"{prefix}_arm_link{i}" for i in range(1, 7)])
     paths["base"] = "Geometry/base_link"
 
-    def wrist_camera(side: str, position: list[float], rotation_xyzw: list[float], fx: float) -> dict:
-        return {
-            "body": "ee", "asset_side": side, "position": position,
-            "rotation_xyzw": rotation_xyzw, "convention": "ros",
-            "projection": "opencv_fisheye", "native_width": 640, "native_height": 400,
+    cameras = {}
+    for role, frame, body in (
+        ("head", "head", "base"),
+        ("left_wrist", "L", "L_arm_link6"),
+        ("right_wrist", "R", "R_arm_link6"),
+    ):
+        cameras[role] = {
+            "camera_prim_path": f"{paths[body]}/{frame}_camera_link/{frame}_camera_optical_frame/{role}_camera",
             "render_width": 640, "render_height": 400,
-            # 等距鱼眼近似；右腕水平焦距与光心、俯角用该侧实拍联合拟合。
-            "fx": fx, "fy": 190.986, "cx": 320.0, "cy": 200.0,
-            "distortion": [0.0, 0.0, 0.0, 0.0], "max_fov_deg": 180.0,
         }
-
-    cameras = {
-        "head": {
-            # 光心为用户提供的 base_link 局部坐标，Y 的浮点残差归零。
-            # ROS 光轴朝局部 +X 方向俯视 42°，图像右向为机身 -Y。
-            "body": "base", "position": [0.05020383706470044, 0.0, 0.5479948201283344],
-            "rotation_xyzw": [-0.64597419, 0.64597419, -0.28760624, 0.28760624], "convention": "ros",
-            "projection": "opencv_fisheye", "native_width": 1920, "native_height": 1200,
-            "render_width": 640, "render_height": 400,
-            # 保留 AnyCalib 估计的主点、畸变和 fx/fy 比例，等比调焦距以获得约 172° 水平视场。
-            "fx": 572.4150639576691, "fy": 573.7370497361078,
-            "cx": 959.8797607421875, "cy": 601.7362670898438,
-            "distortion": [0.053423017263412476, -0.0005953656509518623, 0.0, 0.0],
-            "max_fov_deg": 180.0,
-        },
-        # 左腕由 640×400 实拍中五个开度的指尖和外壳轮廓拟合，沿 link6 的 +X 向下俯 35.3°。
-        "left_wrist": wrist_camera("left", [0.0882, 0.0, 0.0793],
-                                  [-0.62806401, 0.62806401, -0.32486242, 0.32486242], 203.718),
-        # 右腕由八帧的双指尖和腕壳上缘独立拟合，沿 +X 向下俯 31.93°。
-        "right_wrist": wrist_camera("right", [0.0869, -0.0012, 0.0698],
-                                   [-0.61824000, 0.61824000, -0.34318990, 0.34318990], 178.9),
-    }
     return RobotAssetConfig(
         robot_asset_id="lemo_bi", family="lemo", brand="galaxea", modality="bimanual",
         urdf_or_usd_path=str(path),

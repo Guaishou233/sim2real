@@ -27,20 +27,6 @@ class PolicyAdapter(ABC):
         raise NotImplementedError(f"{self.name} does not implement save_checkpoint")
 
 
-class ReservedVLAPolicyAdapter(PolicyAdapter):
-    name = "reserved_vla"
-    supports_vla = True
-
-    def __init__(self, model_name="pi0.5", chunk_size=8, **kwargs):
-        self.model_name, self.chunk_size = model_name, chunk_size
-
-    def predict(self, images, proprioception, instruction="", **kwargs) -> np.ndarray:
-        raise RuntimeError(f"Joint-target VLA adapter not implemented: {self.model_name}")
-
-    def load_checkpoint(self, path):
-        raise RuntimeError(f"Joint-target VLA checkpoint loader not implemented: {self.model_name}")
-
-
 class VisionChunkPolicyAdapter(PolicyAdapter):
     def __init__(self, kind="val", chunk_size=4, action_dim=None):
         from simulation_rl_infra.rlinf.models.policy import normalize_kind

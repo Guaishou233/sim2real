@@ -47,6 +47,23 @@ export OMNI_KIT_ACCEPT_EULA=yes
 
 直接运行仿真 Python 脚本时使用 Isaac Lab 3 的完整参数名。用 `--device cuda:0` 指定启动设备，用 `--viz kit` 打开 Kit 视口，用 `--viz none` 显式关闭视口。相机由入口按任务需要启用。未知参数和已弃用的参数值会在启动仿真前报错。
 
+### cuRobo 运动规划库
+
+在已有的 Python 3.12 / PyTorch CUDA 13.0 环境中安装：
+
+```bash
+./scripts/setup_curobo.sh
+source scripts/lab3_env.sh
+"$SIMRL_PYTHON" scripts/check_curobo.py
+
+# 同时启动无窗口 Isaac Sim，并验证 Isaac Lab 的 CuroboPlanner 导入
+OMNI_KIT_ACCEPT_EULA=yes "$SIMRL_PYTHON" scripts/check_curobo.py --isaacsim
+```
+
+安装采用本机 Isaac Lab `v3.0.0` 的 `docker/Dockerfile.curobo` 所锁定的提交 `ebb71702f3f70e767f40fd8e050674af0288abe8`（cuRobo v1 API），源码位于 `third_party/curobo`。当前 Isaac Lab Mimic 使用 `curobo.wrap.reacher.motion_gen.MotionGen`；cuRobo 最新主分支的 v2 API 不能直接替换这一接口。安装脚本保留环境中已有包的版本，在该虚拟环境内补充 CUDA 13.0 编译工具，按当前 GPU 编译扩展，并把一处 `wp.torch.device_from_torch` 调用更新为 Warp 1.17 支持的 `wp.device_from_torch`。因此版本字符串带有 `+dirty`。不需要切换系统 CUDA 或修改 `.bashrc`。
+
+自检使用 cuRobo 自带 Franka 模型，检查五个 CUDA 扩展、网格碰撞、逆运动学，以及启用 CUDA Graph 的末端位姿和关节空间规划；`--output PATH` 可保存 JSON 结果。这是库与环境兼容性验证。Piper / LEMO 的任务接入仍需各自的 cuRobo 机器人配置与碰撞球模型，并通过现有 `robots/action_adapter.py` 下发关节目标。
+
 ### 查看碰撞体
 
 遥操、脚本回放、策略评测和强化学习共用 Kit 视口顶栏的 **Colliders** 按钮。单击查看场景碰撞体，再次单击隐藏。可以在动作执行中切换，回合重置会保留显示状态。用键盘遥操查看 LEMO 时，可运行 `./scripts/teleop.sh lemo --teleop-mode keyboard`，把视角拉近到待检查的关节再切换。
@@ -127,7 +144,7 @@ export OMNI_KIT_ACCEPT_EULA=yes
 
 `pick_place` 复用旧版 `simplatform/simulation_rl_infra` 的桌面抓放 USD（旧版提交 `0dc7bcab`，路径 `assets/scenes/pick_place_piper.usda`）。新回合使用带两台实体相机的单臂 Piper，基座支架相机覆盖抓取区和料箱，腕部相机跟随末端观察夹爪。相机的外壳、镜头和支架有碰撞，安装件的估计质量和惯量并入各自连杆。安装尺寸、镜头参数和质量是仿真假设。[场景 USD](assets/Sences/PickPlace.usda) · [带相机的机器人 USD](assets/robots/piper/piper_camera_rig.usda) · [任务配置](simulation_rl_infra/rlinf/configs/env/pick_place_piper.yaml)
 
-每回合复位时独立均匀采样盒子的宽、长、高、桌面 XY 和绕世界 Z 的偏航。盒子初始直立，底面留有原场景的落台间隙，中心高度随盒高变化。新尺寸同时用于渲染、碰撞、按原盒密度计算的质量和长方体惯量，运行时在 PhysX 解析前生成本回合的 USD 层。目标保持在料箱底圆点上方，目标盒心高度随盒高调整。默认范围如下。
+普通采集每回合复位时独立均匀采样盒子的宽、长、高、桌面 XY 和绕世界 Z 的偏航；下方的成对采集按场景固定这些参数。盒子初始直立，底面留有原场景的落台间隙，中心高度随盒高变化。新尺寸同时用于渲染、碰撞、按原盒密度计算的质量和长方体惯量，运行时在 PhysX 解析前生成本回合的 USD 层。目标保持在料箱底圆点上方，目标盒心高度随盒高调整。默认范围如下。
 
 | 采样量 | 默认范围 |
 | --- | --- |
@@ -171,6 +188,46 @@ REPLAY=$(find outputs/pick_place/run1 -type f \( -path '*/success/*.json' -o -pa
 相机外壳、碰撞体和光心由同一份[相机资产生成脚本](scripts/prepare_piper_camera_rig.py)维护。可在装有 USD Python 绑定的项目环境运行 `"$SIMRL_PYTHON" scripts/prepare_piper_camera_rig.py` 重新生成实体相机和兼容回放的光学资产。
 
 评分使用 PhysX 实测接触。盒子须在双指夹持下离开平台并抬升至少 3.5 cm、持续至少 0.05 秒，随后持物到达目标。释放后要求盒子由料箱底支撑、与机器人分离，最终连续 0.2 秒满足水平误差 ≤3.5 cm、高度误差 ≤1.5 cm、线速度 ≤0.05 m/s、角速度 ≤0.35 rad/s。`metrics.reason` 区分 `grasp_failed`、`transfer_failed`、`release_failed` 和 `placement_failed`。[数值采集和评分](simulation_rl_infra/tasks/pick_place/replay.py) · [相机采集](simulation_rl_infra/tasks/pick_place/vision.py)
+
+#### Piper 成对抓取样本
+
+`--pairs` 按《成对抓取样本生成指南》运行。每个 `scene_NNN/scene.json` 只采样一次箱子尺寸、质量、初始位姿及长轴偏移，保存场景、机器人和配置摘要；该场景的所有 run 从这个文件重建。场景范围沿用上表，质量继续随体积和原密度变化，光照、纹理及相机保持原资产。首次创建场景额外执行 5 次原策略的 99 步接近动作：居中、闭合轴 ±25 mm、长轴 ±40 mm。从完全张开的 `link7/link8` 实测半间距 G，并拟合指根中点对目标位置的二维线性响应及偏差；这些标定不计入样本。
+
+配对模式按该标定模型对每个接近终点做确定性前馈补偿，模型和原始测量保存在 `scene.json`，每条实际补偿保存在 `pair.approach_compensation_cl_mm`。下降时平滑回到原抓取点，闭爪、抬升和搬运继续使用原目标。此项是为满足下降开始时的 0.5 mm 余量精度而加入的关节目标调整；不改变阶段时长，也不向对准点加入随机噪声。B 组直接重放对应 A 样本保存的全部动作，避免沉降微差造成重复样本的命令变化。
+
+沉降后按箱体水平短边和长边建立坐标系，以 `off_c = s × (G − w/2 − m)` 计算抓点，再转到世界坐标。偶数场景 `s=+1`，奇数场景 `s=−1`；A/B 的 `off_l` 在每个场景内固定为 [−10,+10] mm 的一个值。配对模式的搬运和放置目标补偿同一抓取偏移，使预期箱心对准料箱目标；评分继续使用实际箱心误差。旧记录仍可原动作回放。
+
+| 模式 | 默认样本 |
+| --- | --- |
+| `pilot` | A：前 5 场景各扫 m=−6…+6 mm，附 −15、+12 mm 对照，共 75 条；B：这 5 场景各取 m=−3…+2 mm，每个命令再重复 3 次，共 90 条 |
+| `production` | A：场景 5–39，共 525 条，需已通过的试点验收报告 |
+| `rotation` | 可选 C：10 场景，m=+10 mm，off_l=0/20/30/40/45/50/55/60/65 mm，共 90 条，需已通过的试点验收报告 |
+
+```bash
+source scripts/lab3_env.sh
+export OMNI_KIT_ACCEPT_EULA=yes
+
+# 先生成试点165条；不自动启动量产或C组
+"$SIMRL_PYTHON" scripts/teleop_demo.py --task pick_place --policy scripted \
+  --pairs pilot --seed 0 --device cuda:0 --viz none \
+  --out_dir outputs/pick_place/run_pairs_v1
+
+# 只验证若干条完整519步数据：加 --pair-max-runs 3；去掉此参数可断点继续
+
+# 试点通过后生成剩余35场景
+"$SIMRL_PYTHON" scripts/teleop_demo.py --task pick_place --policy scripted \
+  --pairs production --seed 0 --device cuda:0 --viz none \
+  --pair-report outputs/pick_place/run_pairs_v1/pilot_report.json \
+  --out_dir outputs/pick_place/run_pairs_v1
+```
+
+每条样本保持 519 步、60 Hz、原阶段时长、480×360 双相机和每 3 步采集一次；抓取失败仍完整执行。配对入口禁止 `--steps`、圆盘偏移、关闭 RGB-D 或改变相机采样步长。可用 `--pair-scene-start` / `--pair-scene-count` 指定范围；不足 5 场景 A+B 的数据不能通过完整试点验收。若边界不在密集扫描范围内，可在新输出目录用 `--pair-margin-center-mm` 将 A/B 扫描中心平移 −5 至 +5 mm 的整数；远处对照仍为 −15/+12 mm，平移值写入场景与验收报告，量产需使用相同值。B 不加扰动；若 B 的重复轨迹逐帧完全相同，量产 A 自动对盒子摩擦和质量各乘 U(0.9,1.1)，也可显式指定 `--pair-physics-jitter`。扰动写入本次临时 USD 的盒子质量、惯量和私有物理材质，保存尺度和独立物理种子，不给对准点加噪声。
+
+输出按场景组织：`scene_000/A_m-06_r0.json`、同前缀的 `.rgbd.zip` 和两路 `.mp4`；B 用 `B_m-03_r1`，C 用 `C_l+45_r0`。JSON 保留原逐步观测、标定和媒体，顶层新增 `pair`。其中包含命令/实测余量、偏移和尺寸（mm）、首次手指触箱事件、闭爪时/最大倾斜、抓取结果和最大抬升、箱体相对夹爪旋转、箱心/TCP 落点误差及物理扰动。接触事件按 `filter_index` 只选两根手指；无接触或未抬起时相应事件字段为 `null`，不会用桌面接触补齐。旋转另记搬运结束时是否仍夹持，便于区分掉落。所有角度用度，最大抬升用米。
+
+下降开始前的第 99 步用手指 link 原点重算 `m_meas`；`G_cmd` 保存标定半间距，`G` 保存该帧实测值。指标定义写入每条 JSON 的 `pair_measurement_definitions`。`index.jsonl` 每条记录包括 pair、metrics 和相对文件路径，`SHA256SUMS` 覆盖输出文件。试点 `pilot_report.json` 检查扫描是否跨过成败边界、单调性、余量误差 <0.5 mm、下降前箱体位姿差 <0.1 mm、B 轨迹与成败一致性以及字段完整性；部分数据和未达标数据不会标成通过。开环指令与实测位置之间的偏差由报告如实呈现，生成完数据不等于通过验收。[采样及验收](simulation_rl_infra/tasks/pick_place/pairs.py) · [配对指标](simulation_rl_infra/tasks/pick_place/pair_metrics.py)
+
+当前补偿已通过 5 场景 × 5 个余量点的第 99 步物理验证，最大误差 0.088 mm；另完成 8 条完整双视角回合（5 条 A、同命令的 3 条 B），最大误差 0.051 mm，B 的动作与逐步数值状态和对应 A 完全一致。相关测试 60 项通过。这些是工程验证，完整 165 条试点和量产尚未完成。
 
 ## 强化学习
 
@@ -334,7 +391,7 @@ export PYTHONPATH="$PWD/third_party/DIT_Yuqi_az1/src:$PWD/../Speed-RLtoken/src:$
 
 可用 `--checkpoint` 指定其他原始 AZ1 权重，入口自动读取同目录的 `az1_variant.json`。对于使用历史头部图像的模型，`board.requests.json` 的 `lag_ms` 记录所用图像距本次请求的仿真毫秒数，`lag_fallback` 表示该请求是否因没有匹配的历史帧而使用当前帧。
 
-本次将交接台台面选作有效落点，配置在任务 YAML 的 `az1_baseline`。箱子需触台、脱离机器人、局部 +Z 在世界 Z 的分量小于 −0.8，并满足速度限制连续 3 拍。每箱首次完成奖励 1，全部完成奖励 3，掉落惩罚 3。初始时间成本为每仿真秒 0.01。每拍结束时读取 PhysX 的箱体与机器人、带板、台面的成对法向力。LEMO 使用资产中定义的头部和双腕鱼眼相机，安装位姿的估计方法见下文机器人配置。
+本次将交接台台面选作有效落点，配置在任务 YAML 的 `az1_baseline`。箱子需触台、脱离机器人、局部 +Z 在世界 Z 的分量小于 −0.8，并满足速度限制连续 3 拍。每箱首次完成奖励 1，全部完成奖励 3，掉落惩罚 3。初始时间成本为每仿真秒 0.01。每拍结束时读取 PhysX 的箱体与机器人、带板、台面的成对法向力。LEMO 使用资产中定义的头部和双腕鱼眼相机，安装位姿和相机节点名称见下文机器人配置。
 
 `summary.json` 记录各回合成功、掉落或超时、腕部至箱体原点距离、接触拍数、关节目标限幅比例和冻结参数摘要。`steps.jsonl` 记录每个控制步。`replay.npz` 按单回合保存决策时刻和 reset 前最终观测对应的参考块、实测双臂状态、零修正偏移、区间内实际下发的目标、奖励和终止原因。按 `tick[i]:tick[i+1]` 取可变长动作区间，回报逐拍折扣，终止的 bootstrap 系数为 0，超时保留 `gamma ** steps`。三路 JPEG 与决策时刻一一对应。`--video` 另存 30 Hz 的头部、左腕、右腕同步视频。
 
@@ -367,7 +424,7 @@ OMNI_KIT_ACCEPT_EULA=yes OMP_NUM_THREADS=4 "$SIMRL_PYTHON" scripts/eval_az1_dit.
 
 在视口里可暂停或继续播放，在启动终端按 `Ctrl+C` 结束。每次运行使用独立的 `outputs/az1_baseline/dit_continuous_*` 目录，`seed_0/progress.jsonl` 每 10 秒仿真时间及每次补料时记录推理请求数和箱子结果。种子默认为 0，可用 `--seeds 1` 等指定单个种子。需要保存整段三相机录像时加 `--video`。
 
-在加装腕部相机碰撞体之前，以训练集中的遥操录像 `aligned/2026-W46/20261112_175654_soft_sort_packages` 做观测对照时，仿真双臂从录像首帧开始，箱体从 USD 初态开始。直接执行示范关节目标，在第 468 拍满足翻转、松手和落台条件。把同一录像的三路图像及关节状态送入冻结模型、由模型下发动作，在 3 个种子上均超时。录像中的箱子和手臂按原时间线运动，仿真接触造成的偏差不会反映在后续录像帧中。在种子 0 的独立回放中，前 13 秒执行完全相同的示范指令；随后约 2.5 秒仅将右臂 6 维关节目标替换为真机录像输入下的模型输出，箱体最大倾角为 22.8°。仅替换左臂时，仍在第 468 拍成功。采用下文的左腕相机修正后，纯仿真输入的 3 个种子仍超时；对种子 0 仅替换右臂时，翻转窗口内箱子与机器人有接触的拍数为 0。
+在加装腕部相机碰撞体之前，以训练集中的遥操录像 `aligned/2026-W46/20261112_175654_soft_sort_packages` 做观测对照时，仿真双臂从录像首帧开始，箱体从 USD 初态开始。直接执行示范关节目标，在第 468 拍满足翻转、松手和落台条件。把同一录像的三路图像及关节状态送入冻结模型、由模型下发动作，在 3 个种子上均超时。录像中的箱子和手臂按原时间线运动，仿真接触造成的偏差不会反映在后续录像帧中。在种子 0 的独立回放中，前 13 秒执行完全相同的示范指令；随后约 2.5 秒仅将右臂 6 维关节目标替换为真机录像输入下的模型输出，箱体最大倾角为 22.8°。仅替换左臂时，仍在第 468 拍成功。在当时按实拍修正左腕相机位姿后，纯仿真输入的 3 个种子仍超时；对种子 0 仅替换右臂时，翻转窗口内箱子与机器人有接触的拍数为 0。
 
 加装实体后，以同一录像首帧和相同权重重新运行 3 个种子，每轮 720 个控制步。左腕光心进入箱体凸包的帧数从 499/2160 降到 0/2160，最近仍有 13.5 mm 间隙。两组模型都未完成翻包。直接回放同一段遥操关节指令时，旧资产在第 468 拍成功，旧回放中左、右腕光心都曾进入箱体；新资产上箱子最终侧立，24 秒超时。
 
@@ -458,9 +515,9 @@ teleop:
 
 需要对照 [源 URDF](assets/robots/galaxea/lemo_description/urdf/LEMO.urdf) 时，在 Kit 中选中机器人根节点，将 `appearance` 变体切换为 `urdf`，即可查看原始灰色配色。两套外观共用网格和物理参数。重新运行 `convert_galaxea_usd.py --models LEMO` 会一并生成这两个变体，照片材质参数见 [lemo_appearance.py](scripts/lemo_appearance.py)。
 
-LEMO 的 [PhysX GPU 候选资产](assets/robots/galaxea/lemo_description/usd/LEMO_precise_physx.usd) 可直接在 Isaac Sim 打开。它给左右臂第 2、5、6 连杆使用闭合外壳和签名距离场（SDF）。`lemo_bi` 默认加载原版 `LEMO.usd`。对照回放在首次 `env.reset()` 前将 `env.runtime.scene_cfg.robot.spawn.usd_path` 指向候选文件的绝对路径，并在构建环境配置时开启 `robot.self_collisions`。
+标准 `LEMO.usd` 的 21 个碰撞网格全部使用有符号距离场（SDF），包括底座、两侧臂座、12 个臂段、4 个夹指和两个腕部相机外壳。源 CAD 中相交的零件按外表面合并，头部相机外壳随底座参与碰撞。PhysX GPU 从碰撞网格生成稀疏 SDF，最长轴分辨率为 256，子网格边长为 6。Newton 使用同一碰撞几何生成原生 SDF，最大分辨率为 256。渲染继续使用源 CAD 的视觉网格。[碰撞网格生成脚本](scripts/prepare_lemo_collision_usd.py) · [标准资产验证报告](assets/robots/galaxea/lemo_description/usd/LEMO.validation.json)
 
-用 0.4 m 臂距回放 1117Li 种子 1 的原始关节指令时，在第 116–131 拍，候选资产的右臂第 2、6 连杆在原始 STL 表面仍有 0.24–0.47 mm 间隙时受力。种子 0、2 的另外 32 个受力采样姿态中，最大间隙为 5.78 mm，最大采样穿入约 0.31 mm。[验证记录](assets/robots/galaxea/lemo_description/usd/LEMO_precise_physx.validation.json) 包含网格误差与固定动作回放结果。要从标准 USD 重建，使用安装了 `pymeshfix==0.18.1` 的 lab3 解释器运行 [prepare_lemo_collision_usd.py](scripts/prepare_lemo_collision_usd.py)。
+遥操、冻结策略和 RL 在下次加载 `lemo_bi` 时使用该资产。对于 PhysX 形变纸箱，释放与接触评分会将箱壁三角面与当前连杆的 SDF 比较，以区分伸入凹槽和实际接近碰撞表面。自碰撞开关仍由任务 YAML 的 `robot.self_collisions` 控制。
 
 `arm_spacing` 是左右臂座中心距，单位米；`null` 保留源资产间距。目前 LEMO / Piper 双臂有安装关节元数据，OpenArm 未提供该间距适配，切换时需要将该项设为 `null`。调整只作用于内存 stage，完整运动链、关节锚点与腕相机一起移动。
 
@@ -474,13 +531,23 @@ LEMO 的 [PhysX GPU 候选资产](assets/robots/galaxea/lemo_description/usd/LEM
 | --- | --- |
 | 场景 / 机器人 | 三条线路都通过任务配置解析 |
 | 动作 | 遥操与脚本从资产推导；PPO 显式引用 [action](simulation_rl_infra/rlinf/configs/action) 配置 |
-| 相机 | LEMO 遥操 / 脚本按资产已有参数加载；Speed 显式引用 [speed_three_rgb.yaml](simulation_rl_infra/rlinf/configs/cameras/speed_three_rgb.yaml)；MLP 关闭 |
+| 相机 | LEMO 遥操、脚本和 Speed 直接读取机器人 USD 的内置相机，观测映射见 [speed_three_rgb.yaml](simulation_rl_infra/rlinf/configs/cameras/speed_three_rgb.yaml)；MLP 关闭 |
 | 奖励 | MLP / 脚本使用 `FlipRewardCfg` 默认值；Speed 加载独立奖励 YAML |
 | 物理后端 | 三条线路默认读取任务 YAML 的 `physics.backend` 和 `physics.parser`。RLinf 的 [physics.yaml](simulation_rl_infra/rlinf/configs/physics.yaml) 引用这两个值，并接受 Hydra 命令行覆盖 |
 
-LEMO 三路 RGB 为 `head_rgb`、`left_wrist_rgb`、`right_wrist_rgb`，输出形状 `(B,224,224,3)`、类型 `uint8`。当前按资产参数渲染 640×400 鱼眼图像，再整图缩放；头部和腕部位姿随对应连杆绑定。在 AZ1 真机录像的 5 个左夹爪开度下，用指尖高度、两指间距和外壳上沿拟合出左腕相机相对于 `L_arm_link6` 的光心 `[0.0882, 0, 0.0793] m`，光轴沿局部 +X 向 −Z 下俯 35.3°。右腕使用同段录像的 8 帧、多个开度独立拟合。光心在 `R_arm_link6` 下为 `[0.0869, −0.0012, 0.0698] m`，光轴沿局部 +X 向 −Z 下俯 31.93°。640×400 下右腕等距鱼眼近似使用 `fx=178.9, fy=190.986`，主点为 (320, 200)。在录像后段 4 个留出姿态上，实际 Isaac 渲染的双指尖相对实拍的平均像素误差从 65.9 px 降至 2.0 px。这项标定约束了夹爪附近的成像。机型切换需核对动作维度、关节语义、零位与相机参数；Speed 原修正 Actor 固定要求 14 维。
+LEMO 遥操、脚本播放、AZ1 评测和 Speed-RLT 都从机器人 USD 的三个相机节点取图。节点名称表示安装位置，策略通过下表的观测键取图。
 
-LEMO 两个腕部的相机外壳和支架直接挂在各自的 `arm_link6` 刚体上。外壳估计为 38 × 28 × 24 mm，光心处的球形保护罩半径估计为 14 mm，外壳、支架和保护罩均参与碰撞。镜筒与外壳在普通视图中可见，保护罩只参与物理，避免遮挡鱼眼成像。打开 **Colliders** 可检查两侧的 `CameraHousing`、`CameraBracket` 和 `CameraLensGuard`。这些尺寸没有实物测量，腕部质量和惯量沿用源 URDF。右主动指的仿真驱动按录像开度与受力回放拟合，刚度 6000 N/m、阻尼 28 N·s/m、力上限 30 N。该参数描述仿真执行器，录像未测量真实夹紧力。禁用 RGB 的环境也会加载这些几何。修改腕相机标定后，运行 `convert_galaxea_usd.py --models LEMO` 重新生成标准资产；使用 SDF 候选资产时再运行 `prepare_lemo_collision_usd.py`。
+| 安装位置 | Isaac Sim 相机节点 | 策略观测键 |
+| --- | --- | --- |
+| 头部 | `head_camera` | `head_rgb` |
+| 左腕 | `left_wrist_camera` | `left_wrist_rgb` |
+| 右腕 | `right_wrist_camera` | `right_wrist_rgb` |
+
+任务按 640×400 渲染原始宽高比的鱼眼图像。默认策略输入将整帧缩放至 224×224，输出形状为 `(B,224,224,3)`、类型为 `uint8`。AZ1 评测入口请求 640×400 图像。每个克隆环境读取本环境机器人上的相机。腕部视角随末端运动，重新创建场景即可加载更新后的资产。
+
+LEMO 标准 USD 可在 Isaac Sim 中通过 **File → Open** 单独打开，默认 prim 为 `/LEMO`。双臂保留源模型的 0.75 m 臂座中心距。两侧腕部外壳使用源包的 `camera_link.STL` 生成视觉和碰撞网格，随各自的 `arm_link6` 刚体运动。头部外壳已包含在底座 STL 中。六个相机安装及光学坐标系作为固定 Xform 随连杆运动，19 个动力学刚体的质量和惯量取自 URDF。右主动指沿用项目按录像拟合的仿真驱动，刚度 6000 N/m、阻尼 28 N·s/m、力上限 30 N。
+
+相机节点分别位于对应的 `head_camera_optical_frame`、`L_camera_optical_frame` 和 `R_camera_optical_frame` 下，在 Isaac Sim 视口可按表中的节点名选择。三台相机使用描述包的 1920×1200 OpenCV 鱼眼标定。头部光轴相对底座下倾 59°，双腕光轴相对对应的 `arm_link6` 下倾 28°。头部相机的近裁剪面设为 30 mm，以避开底座网格中的不透明镜片。网格、材质和相机参数均内嵌在该 USD 中。[源标定](assets/robots/galaxea/lemo_description/config/camera_metadata.yaml) · [资产验证结果](assets/robots/galaxea/lemo_description/usd/LEMO.validation.json)
 
 ## 奖励与任务结束
 
@@ -505,17 +572,14 @@ LEMO 两个腕部的相机外壳和支架直接挂在各自的 `arm_link6` 刚�
 上述翻箱入口的 `observation` 只写入步号，尚未保存 RGB、完整本体观测、视频或完整状态转移。遥操的 success 保持为假，不能按该字段判断演示质量。项目 JSON 轨迹与 RLinf 的训练张量、日志和 checkpoint 是不同的输出链路。
 
 ```bash
-# 不启动仿真：检查注册、动作协议和指标接口
-"$SIMRL_PYTHON" scripts/smoke_check.py
-
-# 指标管线占位测试：随机生成指标，不运行策略或仿真
-"$SIMRL_PYTHON" scripts/eval_task.py --task box_flip --mode stub
-
-# 物理门禁检查；不传 demo_json 时运行内置失败用例
-"$SIMRL_PYTHON" scripts/eval_task.py --task box_flip --mode physics
+# 不启动仿真：检查关节动作、资产适配、任务奖励和 RLinf 接线
+"$SIMRL_PYTHON" -m pytest -q tests/test_joint_actions.py \
+  tests/test_robot_asset_adapter.py tests/test_box_flip.py
 ```
 
-`eval_task.py` 不加载 checkpoint；当前演示入口也未自动采集门禁需要的全部物理指标。VA / VAL 保留了自定义视觉策略与权重接口，但 `train_rlinf.sh` 的公开模型选项只有 `mlp` 和 `speed_rlt`。Offline / Hybrid RL 仍主要是模板和配置接口，演示数据到离线训练的闭环尚未接通。Newton 原生解析器和 Kamino 已通过翻箱场景验证。Newton 的 MuJoCo Warp 组合在本任务尚未实测。
+实际策略评测使用上文的 AZ1 入口，抓放结果由逐步轨迹和实测接触评分。[物理门禁接口](simulation_rl_infra/eval/physics_gate.py)仍保留；当前演示入口未自动采集它需要的全部物理指标，接口检查不能代替任务成功验证。
+
+VA / VAL 保留了自定义视觉策略与权重接口，但 `train_rlinf.sh` 的公开模型选项只有 `mlp` 和 `speed_rlt`。Offline / Hybrid RL 仍主要是模板和配置接口，演示数据到离线训练的闭环尚未接通。Newton 原生解析器和 Kamino 已通过翻箱场景验证。Newton 的 MuJoCo Warp 组合在本任务尚未实测。
 
 ## 资产与开发入口
 
@@ -537,4 +601,11 @@ Piper 源资产修改后重跑 `prepare_piper_dual_urdf.py` 与 `convert_piper_u
 
 单臂 Piper 的 `J8.dae` 带有两枚独立装饰三角面，其中一枚比正常指面多伸出约 21 cm。抓放使用指身和指腹的 1836 个源三角面生成 `link8` 接触凸包，视觉继续使用完整 CAD。运行 `"$SIMRL_PYTHON" scripts/prepare_piper_finger_collision.py` 可重建当前单臂 USD 物理层中的这处碰撞几何。[生成脚本](scripts/prepare_piper_finger_collision.py)
 
-Galaxea USD 由 `convert_galaxea_usd.py` 生成。流水线的转换、拆分和带速配置工具分别为 `convert_assembly_line_usd.py`、`split_assembly_line_usd.py`、`configure_pipeline_conveyors.py`，它们属于资产制作流程，不在每步仿真循环中。
+单独重建 LEMO 时，在仓库根目录运行以下命令。转换器读取 `lemo_description` 下的 URDF、STL 和相机标定，制作 SDF 碰撞外壳并输出 `usd/LEMO.usd` 及同目录验证报告。制作网格需要在 lab3 解释器中安装 `trimesh`、`scipy`、`vtk`、`open3d` 和 `pymeshfix==0.18.1`。直接加载已生成的 USD 只需要仿真环境。
+
+```bash
+source scripts/lab3_env.sh
+OMNI_KIT_ACCEPT_EULA=yes "$SIMRL_PYTHON" scripts/convert_galaxea_usd.py --models LEMO --viz none
+```
+
+流水线的转换、拆分和带速配置工具分别为 `convert_assembly_line_usd.py`、`split_assembly_line_usd.py`、`configure_pipeline_conveyors.py`，它们属于资产制作流程，不在每步仿真循环中。

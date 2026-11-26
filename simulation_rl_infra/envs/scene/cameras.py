@@ -11,7 +11,7 @@ import yaml
 
 
 def load_robot_camera_profile(robot_spawns) -> dict:
-    """为交互线路选用视觉 RL 配置里有资产标定的相机。"""
+    """为交互线路选择机器人 USD 提供的 RGB 视角。"""
     from simulation_rl_infra.robots import get_robot_asset
 
     path = Path(__file__).resolve().parents[2] / "rlinf" / "configs" / "cameras" / "speed_three_rgb.yaml"
@@ -24,43 +24,28 @@ def load_robot_camera_profile(robot_spawns) -> dict:
 
 
 def resolve_camera_config(runtime, camera: dict) -> dict:
-    """将任务的相机语义引用解析成所选机器人资产的标定参数。"""
+    """将机载相机的语义名解析成机器人 USD 中已有的 Camera 路径。"""
     resolved = dict(camera)
-    calibration = resolved.pop("asset_camera", None)
-    if calibration is None:
-        return resolved
+    role = resolved.pop("asset_camera", None)
     if not resolved.get("robot"):
-        raise ValueError(f"asset_camera={calibration} 必须指定 robot")
+        if role is not None:
+            raise ValueError(f"asset_camera={role} 必须指定 robot")
+        return resolved
+    if not role:
+        raise ValueError("机载相机必须通过 asset_camera 指定机器人 USD 中的相机")
+    overrides = resolved.keys() - {"robot", "height", "width", "render_height", "render_width"}
+    if overrides:
+        raise ValueError(f"机载相机沿用 USD 中的安装和标定，只能调整图像尺寸：{sorted(overrides)}")
     from simulation_rl_infra.robots import get_robot_asset
 
     spawns = {s.name: s for s in runtime.robot_spawns}
     spawn = spawns[resolved["robot"]]
     asset = get_robot_asset(spawn.asset_id)
     try:
-        preset = asset.camera_calibrations[str(calibration)]
+        preset = asset.camera_calibrations[str(role)]
     except KeyError as exc:
-        raise ValueError(f"{spawn.asset_id} 没有相机标定 {calibration!r}") from exc
-    return {**preset, **resolved}
-
-
-def camera_parent_path(runtime, camera: dict) -> str:
-    """按资产规格选择腕部连杆，避免任务配置绑定某个机型的连杆名。"""
-    if not camera.get("robot"):
-        return "{ENV_REGEX_NS}"
-    from simulation_rl_infra.robots import get_robot_asset
-
-    spawns = {s.name: s for s in runtime.robot_spawns}
-    spawn = spawns[camera["robot"]]
-    asset = get_robot_asset(spawn.asset_id)
-    body = str(camera.get("body") or "ee")
-    if body == "ee":
-        side = str(camera.get("asset_side") or asset.active_side)
-        body = asset.ee_prim_path(side)
-        if not body:
-            raise ValueError(f"{spawn.asset_id} 没有 {side} 末端，无法挂载腕相机")
-    else:
-        body = asset.body_prim_paths.get(body, body)
-    return f"{spawn.prim_path}/{body}"
+        raise ValueError(f"{spawn.asset_id} 没有注册机载相机 {role!r}") from exc
+    return {**preset, **resolved, "prim_path": f"{spawn.prim_path}/{preset['camera_prim_path']}"}
 
 
 def install_cameras(runtime, config: dict) -> None:
@@ -71,10 +56,17 @@ def install_cameras(runtime, config: dict) -> None:
 
     for name, camera in config.items():
         camera = resolve_camera_config(runtime, camera)
-        parent = camera_parent_path(runtime, camera)
-        projection = str(camera.get("projection", "pinhole"))
         render_height = int(camera.get("render_height", camera.get("height", 224)))
         render_width = int(camera.get("render_width", camera.get("width", 224)))
+        if camera.get("robot"):
+            cfg = CameraCfg(
+                prim_path=camera["prim_path"], spawn=None, width=render_width, height=render_height,
+                update_period=0.0, update_latest_camera_pose=True, data_types=["rgb"],
+            )
+            setattr(runtime.scene_cfg, name, cfg)
+            continue
+
+        projection = str(camera.get("projection", "pinhole"))
         if projection == "opencv_fisheye":
             native_width = float(camera.get("native_width", render_width))
             native_height = float(camera.get("native_height", render_height))
@@ -89,6 +81,10 @@ def install_cameras(runtime, config: dict) -> None:
             )
             spawn = sim_utils.PinholeCameraCfg(
                 distortion=distortion, clipping_range=tuple(camera.get("clipping_range", [0.01, 50.0])))
+            if float(camera.get("max_fov_deg", 180.0)) > 180.0:
+                from .fisheye import spawn_wide_fisheye
+
+                spawn.func = sim_utils.clone(spawn_wide_fisheye)
         elif projection == "fisheye_spherical":
             spawn = sim_utils.FisheyeCameraCfg(
                 projection_type="fisheyeSpherical",
@@ -103,7 +99,7 @@ def install_cameras(runtime, config: dict) -> None:
                 horizontal_aperture=float(camera.get("horizontal_aperture", 20.955)),
                 clipping_range=tuple(camera.get("clipping_range", [0.01, 50.0])))
         cfg = CameraCfg(
-            prim_path=parent + "/" + name,
+            prim_path="{ENV_REGEX_NS}/" + name,
             height=render_height, width=render_width,
             update_period=0.0, data_types=["rgb"],
             spawn=spawn,

@@ -1,18 +1,3 @@
-<<<<<<< HEAD
 # Default to the box_flip task settings. Hydra command-line overrides take precedence.
 physics_backend: ${env.train.physics.backend}
 physics_parser: ${env.train.physics.parser}
-=======
-# 训练开始前改这两项。MLP / VA / VAL 的 train 和 eval 都读这里。
-# 命令行覆盖同样生效：
-#   ./scripts/train_rlinf.sh mlp pick_place piper physics_backend=newton physics_parser=newton
-#
-# physics_backend: physx | newton
-# physics_parser:  physx | newton | mujoco_warp
-#
-# physx + physx              任务原有的 PhysX 配置
-# newton + newton            Newton 自己的 USD 解析器，刚体求解用 Kamino
-# newton + mujoco_warp       Newton 后端，求解和 schema 走 MuJoCo Warp
-physics_backend: physx
-physics_parser: physx
->>>>>>> 575071c (修复openarm的urdf补上夹爪的质量和惯量。多后端接通rsl库)

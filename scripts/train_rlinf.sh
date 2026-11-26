@@ -36,26 +36,11 @@ PhysX 可视训练同时启用碰撞显示菜单及 Window > Physics > Debug 面
   physics_backend=physx|newton
   physics_parser=physx|newton|mujoco_warp
 
-物理后端和解析器写在 simulation_rl_infra/rlinf/configs/physics.yaml。
-也可以在命令后覆盖，train 和 eval 一起换：
-  physics_backend=physx|newton
-  physics_parser=physx|newton|mujoco_warp
-  physx+physx 用任务原有 PhysX。
-  newton+newton 用 Newton 自己的 USD 解析器（Kamino）。
-  newton+mujoco_warp 用 Newton 后端的 MuJoCo Warp。
-
 示例:
-<<<<<<< HEAD
+  ./scripts/train_rlinf.sh speed_rlt box_flip lemo --dry-run
   ./scripts/train_rlinf.sh mlp box_flip piper --dry-run
   ./scripts/train_rlinf.sh mlp box_flip piper
   ./scripts/train_rlinf.sh mlp box_flip piper --viz
-=======
-  ./scripts/train_rlinf.sh mlp pick_place piper --dry-run
-  ./scripts/train_rlinf.sh mlp pick_place piper physics_backend=newton physics_parser=newton
-  ./scripts/train_rlinf.sh mlp pick_place piper
-  ./scripts/train_rlinf.sh va pick_place piper
-  ./scripts/train_rlinf.sh val pick_place openarm
->>>>>>> 575071c (修复openarm的urdf补上夹爪的质量和惯量。多后端接通rsl库)
 EOF
 }
 

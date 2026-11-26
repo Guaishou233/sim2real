@@ -34,6 +34,9 @@ def add_lemo_appearance(stage):
         if UsdGeom.Imageable(prim).ComputePurpose() not in (UsdGeom.Tokens.default_, UsdGeom.Tokens.render):
             continue
         link = prim.GetParent().GetName()
+        if link in ("L_camera_link", "R_camera_link"):
+            # Both appearances use the white material supplied with the wrist camera CAD.
+            continue
         if link not in finish_by_link or link in meshes:
             raise ValueError(f"Unexpected LEMO visual mesh {prim.GetPath()}")
         binding = UsdShade.MaterialBindingAPI(prim)

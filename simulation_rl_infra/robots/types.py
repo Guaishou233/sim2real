@@ -36,7 +36,7 @@ class RobotAssetConfig:
     notes: str = ""
     family: str = ""
     body_prim_paths: dict[str, str] = field(default_factory=dict)
-    # 机型随资产携带的相机标定。任务只引用语义名，不写死具体连杆、位姿或内参。
+    # 语义名对应资产内的 Camera 相对路径，可附带默认渲染尺寸。位姿和内参由 USD 提供。
     camera_calibrations: dict[str, dict[str, Any]] = field(default_factory=dict)
     # 完整 CAD 碰撞体中相互穿插的内部配合件；只过滤列出的两片碰撞几何。
     self_collision_filtered_pairs: list[tuple[str, str]] = field(default_factory=list)

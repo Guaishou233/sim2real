@@ -36,6 +36,14 @@ parser.add_argument("--rgbd", action=argparse.BooleanOptionalAction, default=Non
                     help="录制基座和腕部视频、深度和实例分割；新采集默认开启，动作回放可显式开启")
 parser.add_argument("--camera-stride", type=int, metavar="STEPS", help="两路相机每隔几个物理步采样一次，默认 3")
 parser.add_argument("--replay", type=Path, help="在同一抓放场景重发已记录的动作")
+parser.add_argument("--pairs", choices=["pilot", "production", "rotation"],
+                    help="成对样本：pilot 为前5场景A+B共165条，production为剩余A，rotation为可选C")
+parser.add_argument("--pair-scene-start", type=int, help="成对采样起始场景编号")
+parser.add_argument("--pair-scene-count", type=int, help="成对采样场景数")
+parser.add_argument("--pair-margin-center-mm", type=int, default=0, help="A/B密集扫描中心平移，整数mm，范围-5至5")
+parser.add_argument("--pair-physics-jitter", action="store_true", help="A组质量和摩擦乘U(0.9,1.1)，记录物理种子")
+parser.add_argument("--pair-max-runs", type=int, help="限制新生成的完整回合数，用于验证和断点续跑")
+parser.add_argument("--pair-report", type=Path, help="量产/C组使用已通过验收的pilot_report.json")
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 parser.add_argument("--out_dir", type=Path, help="数据输出目录；抓放按标签存入子目录")
 parser.add_argument("--failed_dir", type=Path, help="翻箱脚本失败回合目录")
@@ -69,9 +77,25 @@ if args.task == "pick_place":
         parser.error("--replay 使用该回合记录的场景、盒子及抓取点")
     if args.failed_dir is not None:
         parser.error("抓放使用 --out_dir，其下按 success / failed / incomplete 分类")
+    if args.pairs:
+        if (args.replay or args.fixed_box or args.alignment_radius_m is not None or args.steps is not None
+                or args.episodes != 1 or not args.rgbd or args.camera_stride not in (None, 3)):
+            parser.error("--pairs 固定场景、完整519步和相机stride=3，不能搭配回放/固定盒子/随机半径/截步/回合数/关闭RGBD")
+        if args.pair_scene_start is not None and args.pair_scene_start < 0:
+            parser.error("--pair-scene-start 必须非负")
+        if not -5 <= args.pair_margin_center_mm <= 5:
+            parser.error("--pair-margin-center-mm 必须在-5到5之间")
+        if any(value is not None and value < 1 for value in (args.pair_scene_count, args.pair_max_runs)):
+            parser.error("成对场景数和回合上限必须为正整数")
+        if args.pairs == "pilot" and args.pair_physics_jitter:
+            parser.error("试点A/B不加扰动；先检查B组确定性")
 elif (args.episodes != 1 or args.alignment_radius_m is not None or args.replay is not None or args.fixed_box
-      or args.rgbd is not None or args.camera_stride is not None):
+      or args.rgbd is not None or args.camera_stride is not None or args.pairs):
     parser.error("抓放采集参数仅适用于 pick_place")
+if not args.pairs and (args.pair_scene_start is not None or args.pair_scene_count is not None
+                       or args.pair_physics_jitter or args.pair_max_runs is not None or args.pair_report is not None
+                       or args.pair_margin_center_mm != 0):
+    parser.error("--pair-* 参数需要 --pairs")
 if args.policy == "scripted" and args.teleop_mode is not None:
     parser.error("--teleop-mode 只用于遥操，不能与 --policy scripted 一起使用")
 teleop_settings = {}
@@ -183,6 +207,15 @@ def _run_pick_place(env, kit_app) -> int:
     from collections import Counter
     from simulation_rl_infra.tasks.pick_place.replay import read_replay
 
+    if args.pairs:
+        from simulation_rl_infra.tasks.pick_place.pairs import run_pairs
+
+        return run_pairs(env, kit_app, root=args.out_dir or _REPO_ROOT / "outputs/pick_place/run_pairs_v1",
+                         mode=args.pairs, scene_start=args.pair_scene_start, scene_count=args.pair_scene_count,
+                         seed=args.seed, physics_jitter=args.pair_physics_jitter,
+                         max_runs=args.pair_max_runs, pilot_report=args.pair_report,
+                         margin_center_mm=args.pair_margin_center_mm)
+
     root = args.out_dir or _REPO_ROOT / "outputs" / "pick_place"
     options = {"fixed_box": args.fixed_box, "rgbd": args.rgbd, "camera_stride": args.camera_stride or 3}
     if args.replay:
@@ -240,7 +273,7 @@ def main() -> int:
             env = make_scripted_env(cfg, seed=args.seed)
             env_id = resolve_env_id(args.task, args.robot) if args.task == "box_flip" else args.task
         cleanup.callback(env.close)
-        print(f"[{args.policy}] 打开 {env.runtime.usd_path}", flush=True)
+        print(f"[{args.policy}] 打开 {cfg.usd_path}", flush=True)
         _log_robot_spawn(cfg)
         if args.task == "pick_place":
             return _run_pick_place(env, omni.kit.app.get_app())

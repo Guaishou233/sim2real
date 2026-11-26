@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 import torch
 
-from simulation_rl_infra.tasks.box_flip.moving_colliders import _intersects
+from simulation_rl_infra.tasks.box_flip.moving_colliders import _intersects, _sdf_intersects
 from simulation_rl_infra.tasks.box_flip.surface_contacts import SurfaceContacts, surrounds_center
 
 
@@ -89,6 +89,19 @@ def test_triangle_through_convex_finger_detected_even_when_all_nodes_are_outside
     # Touching halfspaces separately does not establish a common intersection.
     skims_corner = np.array([[[2., .4, 0.], [.4, 2., 0.], [2., 2., 0.]]])
     assert not _intersects(skims_corner, planes, 0.)
+
+
+def test_shell_triangle_uses_sdf_interior_and_keeps_the_center_hole_clear():
+    # A torus has a 20 mm hole. A convex hull or an AABB reports contact in the hole.
+    def torus_distance(points):
+        radial = np.linalg.norm(points[:, :2], axis=1) - .015
+        return np.hypot(radial, points[:, 2]) - .005
+
+    hole = np.array([[[-.003, -.003, 0], [.003, -.003, 0], [0, .003, 0]]])
+    assert not _sdf_intersects(hole, torus_distance, .001)
+    across_ring = np.array([[[-.035, -.03, 0], [.035, -.03, 0], [0, .06, 0]]])
+    assert (torus_distance(across_ring[0]) > .001).all()
+    assert _sdf_intersects(across_ring, torus_distance, .001)
 
 
 def test_attached_backing_forces_combine_with_release_and_keep_partial_force_labeled():

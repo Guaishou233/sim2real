@@ -74,6 +74,12 @@ def make_env(args):
     for camera in cameras.values():
         camera.update(height=400, width=640)
     action = yaml.safe_load((configs / "action/dual_joint.yaml").read_text())
+    # 手动打开 Isaac Sim GUI 的终端命令：
+    # cd /home/ubuntu/Desktop/simplatform_lab3.0/simulation_rl_infra
+    # source ~/.venvs/lab3/bin/activate
+    # source scripts/env_paths.sh
+    # export OMNI_KIT_ACCEPT_EULA=yes
+    # isaacsim
     task = load_task_config("box_flip")
     speed = task.get("az1_sim_control", {}).get("arm_target_speed_deg_s")
     action["max_step_radians"] = arm_target_step_radians(action.get("max_step_radians"), speed)
