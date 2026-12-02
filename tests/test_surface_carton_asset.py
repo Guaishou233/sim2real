@@ -7,13 +7,12 @@ from simulation_rl_infra.envs.scene.read import default_scene_usd, is_deformable
 from simulation_rl_infra.tasks.box_flip.score import scene_box_paths
 
 
-DEFORMABLE_SCENE = default_scene_usd()
+DEFORMABLE_SCENE = default_scene_usd().with_name("ConveyorBeltSurface.usda")
 RIGID_SCENE = DEFORMABLE_SCENE.with_name("ConveyorBeltRigid.usda")
 
 
-def test_default_and_older_surface_entrypoints_select_one_deformable_parcel():
-    paths = (DEFORMABLE_SCENE, DEFORMABLE_SCENE.with_name("ConveyorBeltSurface.usda"),
-             DEFORMABLE_SCENE.parent / "experiments/ConveyorBeltDeformable.usda")
+def test_surface_entrypoints_select_one_deformable_parcel():
+    paths = (DEFORMABLE_SCENE, DEFORMABLE_SCENE.parent / "experiments/ConveyorBeltDeformable.usda")
     for path in paths:
         stage = Usd.Stage.Open(str(path))
         root = stage.GetPrimAtPath("/World/longbox_a10")

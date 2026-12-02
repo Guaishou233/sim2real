@@ -13,6 +13,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
 
 import numpy as np
 
@@ -21,6 +22,44 @@ CAMERAS = ("head_rgb", "left_wrist_rgb", "right_wrist_rgb")
 CONTROL_HZ = 30
 DEFAULT_CKPT = (ROOT / "assets/data/model/AZ1_1114g_scratch_gc14_onconv_nostill_1113jrecipe_big768x12"
                 / "step_017000.pt")
+
+
+class BoardClock:
+    """Pace control ticks against a monotonic clock and report actual throughput."""
+
+    def __init__(self, env):
+        self.sim = env.runtime.sim
+        self.start = self.deadline = time.perf_counter()
+        self.last_tick_end = self.start
+        self.last_display = self.start
+        self.display_cost = 1 / 60
+
+    def rgb(self, env, obs):
+        policy = obs["policy"]
+        if CAMERAS[0] not in policy:
+            policy.update(env.capture_rgb())
+            self.last_display = time.perf_counter()
+        return policy
+
+    def finish_tick(self):
+        now = time.perf_counter()
+        deadline = self.deadline + 1 / CONTROL_HZ
+        since_display = now - self.last_display
+        if self.sim.has_gui and (since_display >= 0.1 or
+                                 (since_display >= 1 / CONTROL_HZ and now + self.display_cost <= deadline)):
+            self.sim.render()
+            self.last_display = time.perf_counter()
+            self.display_cost = self.last_display - now
+        now = time.perf_counter()
+        # Resync after a single long pause. Ordinary overruns keep the original deadlines.
+        self.deadline = now if now - self.last_tick_end > 0.5 else deadline
+        if self.deadline > now:
+            time.sleep(self.deadline - now)
+        self.last_tick_end = time.perf_counter()
+
+    def timing(self, steps):
+        wall = time.perf_counter() - self.start
+        return dict(wall_seconds=wall, realtime_factor=(steps / CONTROL_HZ) / wall)
 
 
 @contextmanager
@@ -62,7 +101,7 @@ def arm_target_speed_limit_deg_s(env):
     return None if step is None else math.degrees(step) * env.cfg.control_hz
 
 
-def make_env(args):
+def make_env(args, *, label_face_trials=False):
     import yaml
     from simulation_rl_infra.envs.scene.catalog import load_task_config
     from simulation_rl_infra.envs.usd_task_env import UsdTaskEnv
@@ -81,13 +120,21 @@ def make_env(args):
     # export OMNI_KIT_ACCEPT_EULA=yes
     # isaacsim
     task = load_task_config("box_flip")
-    speed = task.get("az1_sim_control", {}).get("arm_target_speed_deg_s")
+    sim_control = task.get("az1_sim_control", {})
+    speed = sim_control.get("arm_target_speed_deg_s")
     action["max_step_radians"] = arm_target_step_radians(action.get("max_step_radians"), speed)
     reward = yaml.safe_load((configs / "task_reward/box_flip_sim.yaml").read_text())
     reward.update(task["az1_baseline"])
-    reward["max_episode_steps"] = args.steps
+    if label_face_trials:
+        from simulation_rl_infra.tasks.box_flip.label_trial import LABEL_UP_MIN_Z
+        reward["label_up_min_z"] = LABEL_UP_MIN_Z
+        reward["target_belt_paths"] = tuple(sim_control["label_trial_target_belts"])
+    reward["max_episode_steps"] = None if getattr(args, "continuous", False) else args.steps
+    scene_usd = getattr(args, "scene_usd", None)
+    if scene_usd is None and sim_control.get("scene_usd"):
+        scene_usd = ROOT / sim_control["scene_usd"]
     cfg = BoxFlipEnvCfg(action_adapter=action, cameras=cameras, reward_config=reward,
-                        scene_usd=str(getattr(args, "scene_usd", None) or ""),
+                        scene_usd=str(scene_usd or ""),
                         device=args.device, num_envs=1, control_hz=CONTROL_HZ)
     if cfg.robot_asset_id != "lemo_bi" or cfg.physics_backend != "physx":
         raise ValueError("AZ1 baseline requires the LEMO joint calibration and PhysX landing checks")
@@ -131,16 +178,18 @@ def run_episode(args, env, pipe, seed, directory):
     wrist_ids = [robot.body_names.index(asset.ee_body(side)) for side in ("left", "right")]
     records, refs, request_ticks, latents = [], [], [], []
     reason = None
+    clock = BoardClock(env)
 
     def state():
         return obs["policy"]["joint_state"][0].cpu().numpy().copy()
 
     def images():
-        return {key: obs["policy"][key][0].cpu().numpy() for key in CAMERAS}
+        policy = clock.rgb(env, obs)
+        return {key: policy[key][0].cpu().numpy() for key in CAMERAS}
 
     def apply(action):
         nonlocal obs, reason
-        obs, reward, done, timeout, info = env.step(action)
+        obs, reward, done, timeout, info = env.step_board(action)
         next_state = state()
         poses = np.stack([env.runtime.bodies.pose(s)[0].cpu().numpy()
                           for s in env.box_suffixes])
@@ -159,39 +208,55 @@ def run_episode(args, env, pipe, seed, directory):
                             success=success, fallen=fall, terminated=done.item(), truncated=timeout.item()))
 
     board = SimBoard(state, images, apply, hz=CONTROL_HZ, latency_ms=args.latency_ms, task="box_flip")
-    def predict(tick, msg, final_queue=None):
+    def send_request(tick, msg, final_queue=None):
         for key in CAMERAS:
             (directory / f"{tick:05d}_{key}.jpg").write_bytes(msg["images"][key]["data"])
         # The two interpreters can run different NumPy major versions.
         queue_rows = final_queue.tolist() if final_queue is not None else None
         pipe.send(("predict", (msg, args.latency_ms, queue_rows)))
+        request_ticks.append(tick)
+
+    def receive():
         reference, info, z = unpackb(pipe.recv_bytes())
         refs.append(reference.astype(np.float32))
-        request_ticks.append(tick)
         if z is not None:
             latents.append(z)
         return reference, info
 
+    def receive_board_reply():
+        reference, info = receive()
+        board.reply(reference, args.latency_ms)
+        board.requests[-1]["rtc"] = info["rtc"]
+        if "lag_fallback" in info:
+            board.requests[-1].update(lag_ms=info["lag_ms"], lag_fallback=info["lag_fallback"])
+
+    reply_tick = None
+    delay = math.ceil((args.latency_ms + board.net_ms) / 1000 * board.hz)
     writer = video_writer(directory / "cameras.mp4") if args.video else nullcontext()
     with writer as write_frame:
         while reason is None:
+            if reply_tick is not None and board.k >= reply_tick:
+                receive_board_reply()
+                reply_tick = None
             msg = board.tick()
-            if write_frame:
-                write_frame(images())
             if msg is not None:
                 # SimBoard samples the request before applying this tick's command.
-                reference, info = predict(board.k - 1, msg)
-                board.reply(reference, args.latency_ms)
-                board.requests[-1]["rtc"] = info["rtc"]
-                if "lag_fallback" in info:
-                    board.requests[-1].update(lag_ms=info["lag_ms"], lag_fallback=info["lag_fallback"])
+                send_request(board.k - 1, msg)
+                reply_tick = board.k - 1 + delay
+            if write_frame:
+                write_frame(images())
+            clock.finish_tick()
+    timing = clock.timing(board.k)
     # Bootstrap a timeout from the final observed state, before either queue or scene is reset.
+    if reply_tick is not None:
+        receive_board_reply()
     final_msg = {"state": state_message(state()), "sim_time": board.k / board.hz,
                  "images": {k: {"__jpeg__": True, "data": jpeg(rgb)} for k, rgb in images().items()}}
     final_queue = deepcopy(board.queue)
     if board._reply is not None and board._since >= board._due:
         final_queue.splice(board._reply, board._q0)
-    _, final_info = predict(board.k, final_msg, np.asarray(final_queue.queue).reshape(-1, 14))
+    send_request(board.k, final_msg, np.asarray(final_queue.queue).reshape(-1, 14))
+    _, final_info = receive()
     board.save(directory / "board", label="frozen_az1")
     states, sent = board.arrays()
     executed = np.array([r["executed_target"] for r in records], dtype=np.float32)
@@ -228,7 +293,7 @@ def run_episode(args, env, pipe, seed, directory):
                 belt_contact_ticks=sum(any(r["belt_contact"]) for r in records),
                 worktop_contact_ticks=sum(any(r["worktop_contact"]) for r in records),
                 joint_target_clipped_fraction=float((np.abs(executed[:, joints]-sent[:, joints]) > 1e-3).mean()),
-                requests=len(durations))
+                requests=len(durations), **timing)
 
 
 def main():

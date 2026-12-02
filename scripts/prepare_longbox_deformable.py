@@ -9,6 +9,7 @@ ASSETS = Path(__file__).resolve().parents[1] / "assets"
 DIRECTORY = ASSETS / "objects" / "longbox"
 SOURCE_SKIN = "longbox_a10_inst.usd"
 OUTPUT = DIRECTORY / "longbox_a10_surface.usd"
+VISUAL = DIRECTORY / "longbox_a10_visual.usd"
 WALL_M = 0.003
 MAX_EDGE_M = 0.018
 
@@ -123,7 +124,12 @@ def prepare():
     attribute(root, "physxDeformableBody:selfCollision", types.Bool, True)
     attribute(root, "physxDeformableBody:enableSpeculativeCCD", types.Bool, True)
 
-    mesh = UsdGeom.Mesh.Define(stage, "/Parcel/SimMesh")
+    # Both parcel models render the same triangles and face UVs.
+    visual = Usd.Stage.CreateInMemory()
+    UsdGeom.SetStageUpAxis(visual, UsdGeom.Tokens.z)
+    UsdGeom.SetStageMetersPerUnit(visual, 1)
+    mesh = UsdGeom.Mesh.Define(visual, "/Visual")
+    visual.SetDefaultPrim(mesh.GetPrim())
     mesh.CreatePointsAttr(Vt.Vec3fArray.FromNumpy(points))
     mesh.CreateFaceVertexCountsAttr(Vt.IntArray.FromNumpy(np.full(len(triangles), 3, dtype=np.int32)))
     mesh.CreateFaceVertexIndicesAttr(Vt.IntArray.FromNumpy(triangles.ravel()))
@@ -133,6 +139,10 @@ def prepare():
     uv = transfer_shell_uv(source, points, triangles)
     st = UsdGeom.PrimvarsAPI(mesh).CreatePrimvar("st", types.TexCoord2fArray, UsdGeom.Tokens.faceVarying)
     st.Set(Vt.Vec2fArray.FromNumpy(uv))
+    if not visual.GetRootLayer().Export(str(VISUAL)):
+        raise OSError(f"Unable to export {VISUAL}")
+    mesh = UsdGeom.Mesh.Define(stage, "/Parcel/SimMesh")
+    mesh.GetPrim().GetReferences().AddReference(VISUAL.name)
     prim = mesh.GetPrim()
     prim.AddAppliedSchema("OmniPhysicsSurfaceDeformableSimAPI")
     attribute(prim, "omniphysics:restShapePoints", types.Point3fArray, mesh.GetPointsAttr().Get())

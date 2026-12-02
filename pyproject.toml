@@ -12,6 +12,7 @@ dependencies = ["av>=14", "Pillow>=9"]
 
 [project.optional-dependencies]
 dev = ["pytest"]
+calibration = ["pyarrow"]
 
 [tool.setuptools.packages.find]
 where = ["."]

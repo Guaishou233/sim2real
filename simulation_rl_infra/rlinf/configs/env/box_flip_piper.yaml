@@ -17,10 +17,10 @@ video_cfg:
 # 场景 USD、物理、机器人三件事只在这里配置。
 # 强化学习、策略脚本、遥操三条线路都读同一份文件。
 scene:
-  # PhysX GPU 使用可弯曲箱壁。Newton/Kamino 读取同一场景的刚体变体。
+  # PhysX 与冻结评估使用主场景物理步频。Newton/Kamino 使用 60 Hz 场景层。
   usd: assets/Sences/ConveyorBelt.usd
   usd_by_backend:
-    newton: assets/Sences/ConveyorBeltRigid.usda
+    newton: assets/Sences/ConveyorBeltBox.usda
   prim: /World
   # USD 里没有机械臂；robot 段由 Asset Adapter 挂到 InteractiveScene。
   robot_prim: ""
@@ -30,9 +30,14 @@ az1_baseline:
   landing_surface_paths: [pipline/AssemblyLine/TransferTable/Worktop/Part_250/Collision]
   time_cost_per_second: 0.01
 
-# 两个冻结 AZ1 仿真入口的关节目标速度上限。30 Hz 下为 1°/拍，夹爪开度独立。
+# 两个冻结 AZ1 入口默认沿用双臂动作布局的每拍限幅。
 az1_sim_control:
-  arm_target_speed_deg_s: 30.0  # null 恢复动作布局原有的每拍限幅
+  scene_usd: assets/Sences/ConveyorBeltAZ1.usda
+  arm_target_speed_deg_s: null
+  # 接驳台右侧同一台出料机上的两条并排运动带。路径指向源带面，由运行时解析对应代理。
+  label_trial_target_belts:
+    - pipline/AssemblyLine/SplitBeltConveyor/Belts/Part_171
+    - pipline/AssemblyLine/SplitBeltConveyor/Belts/Part_045
 
 physics:
   backend: physx
@@ -53,6 +58,9 @@ robot:
   # 左右臂座中心距，单位米；null 保留机型原值（LEMO 0.75 m，Piper 0.32 m）。
   # 例如 0.90 会将双臂围绕原中点对称拉开；支持 lemo_bi / piper_bi。
   arm_spacing: 0.5
+  # 在每个物理步给该机型的臂关节施加 g(q) 力矩，夹爪沿用位置驱动。
+  arm_gravity_feedforward:
+    lemo_bi: true
   # 20261112_175654_soft_sort_packages 的首帧实测。旋转关节用 rad，滑动手指用 m。
   # 按资产选择初始姿态，主动与 mimic 手指在第一帧即满足约束。
   initial_joint_positions:

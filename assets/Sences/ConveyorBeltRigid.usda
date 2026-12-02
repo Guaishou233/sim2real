@@ -22,3 +22,5 @@ over "PhysicsScene"
 {
     uint physxScene:timeStepsPerSecond = 60
 }
+
+over "ConveyorPlayback" (active = false) {}

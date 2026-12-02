@@ -75,6 +75,11 @@ def configure(scene: Path, pipeline_root: str):
         velocity = line_rotation.TransformDir(Gf.Vec3d(*local_velocity))
         path = f"{pipeline_root}/{relative}"
         part = stage.GetPrimAtPath(path)
+        if relative == "WideConveyor/Belts/Part_281":
+            roller = stage.GetPrimAtPath(f"{pipeline_root}/WideConveyor/Rollers/Part_233/Collision")
+            if not roller or not roller.HasAPI(UsdPhysics.CollisionAPI):
+                raise ValueError(f"Missing discharge roller collider for {path}")
+            part.CreateRelationship("simrl:dischargeRoller").SetTargets([roller.GetPath()])
         visual = stage.GetPrimAtPath(path + "/Visual")
         collision = stage.GetPrimAtPath(path + "/Collision")
         remove_visual_physics(visual)

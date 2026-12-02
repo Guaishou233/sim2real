@@ -1,0 +1,177 @@
+"""Place a photo-textured longbox on its infeed plate for a single frozen-policy trial."""
+import math
+
+import numpy as np
+from pxr import Usd, UsdGeom, UsdPhysics
+from scipy.spatial import ConvexHull
+from scipy.spatial.transform import Rotation
+import torch
+
+
+LABEL_UP_ANGLE_DEG = 30
+LABEL_UP_MIN_Z = math.cos(math.radians(LABEL_UP_ANGLE_DEG))
+JITTER_M = 0.05
+EDGE_MARGIN_M = 0.005
+MIN_BELT_WEIGHT_FRACTION = 0.5
+BELT_CONTACT_TOLERANCE_M = 0.002
+# Intrinsic carton face at the top, with the roll or pitch that puts it there.
+START_FACES = (("+Z", "x", 0), ("-Z", "x", 180), ("+Y", "x", 90),
+               ("-Y", "x", -90), ("-X", "y", 90))
+
+
+def _collision_bounds(body, cache):
+    bounds = [cache.ComputeRelativeBound(p, body).ComputeAlignedRange()
+              for p in Usd.PrimRange(body, Usd.TraverseInstanceProxies())
+              if p.HasAPI(UsdPhysics.CollisionAPI) and UsdPhysics.CollisionAPI(p).GetCollisionEnabledAttr().Get()]
+    if not bounds:
+        raise ValueError(f"No collision bounds for {body.GetPath()}")
+    return np.min([b.GetMin() for b in bounds], axis=0), np.max([b.GetMax() for b in bounds], axis=0)
+
+
+def _plate_frame(runtime, surface):
+    cube = UsdGeom.Cube(runtime.sim.stage.GetPrimAtPath(surface.proxy_path))
+    transform = np.asarray(cube.ComputeLocalToWorldTransform(Usd.TimeCode.Default()))
+    axes = transform[:2, :2].copy()
+    widths = np.linalg.norm(axes, axis=1)
+    axes /= widths[:, None]
+    return transform[3, :2], axes, widths * (cube.GetSizeAttr().Get() / 2)
+
+
+def _infeed_plate(runtime, anchor):
+    """Find the belt under the authored spawn, using its oriented collision cube."""
+    candidates = []
+    for surface in runtime.conveyor_surfaces:
+        origin, axes, half = _plate_frame(runtime, surface)
+        offset = axes @ (anchor[:2] - origin)
+        if np.all(np.abs(offset) < half):
+            candidates.append((surface, origin, axes, half, offset))
+    if not candidates:
+        raise ValueError(f"No infeed plate under the authored carton spawn {anchor}")
+    return min(candidates, key=lambda plate: abs(anchor[2] - plate[0].top_z))
+
+
+def sample_placement(seed, plate, half_size):
+    surface, origin, axes, plate_half, anchor = plate
+    rng = np.random.default_rng(None if seed is None else int(seed) % (1 << 64))
+    face, axis, degrees = START_FACES[rng.integers(len(START_FACES))]
+    yaw = rng.uniform(-180, 180)
+    rotation = Rotation.from_euler("z", yaw, degrees=True) * Rotation.from_euler(axis, degrees, degrees=True)
+    matrix = rotation.as_matrix()
+    footprint = np.abs(axes @ matrix[:2]) @ half_size
+    available = plate_half - footprint - EDGE_MARGIN_M
+    low = np.maximum(-available, anchor - JITTER_M)
+    high = np.minimum(available, anchor + JITTER_M)
+    if np.any(low >= high):
+        raise ValueError(f"Randomized carton does not fit on {surface.prim_path} near its spawn")
+    xy = rng.uniform(low, high)
+    bottom_to_center = np.abs(matrix[2]) @ half_size
+    center = np.r_[origin + xy @ axes, surface.top_z + bottom_to_center]
+    placement = dict(belt=surface.prim_path, initial_top_face=face, yaw_deg=yaw,
+                     along_m=xy[0] - anchor[0], across_m=xy[1] - anchor[1],
+                     edge_clearance_m=float(np.min(plate_half - np.abs(xy) - footprint)))
+    return center, rotation, placement
+
+
+class LabelFaceTrial:
+    def __init__(self, env):
+        if env.num_envs != 1 or len(env.box_suffixes) != 1:
+            raise ValueError("Label-face trials require one parcel in one environment")
+        self.runtime = env.runtime
+        self.bodies = env.runtime.bodies
+        stage = env.runtime.sim.stage
+        root = env.runtime.env_roots[0]
+        box, = env.box_suffixes
+        self.box = box
+        prim = stage.GetPrimAtPath(root + box)
+        cache = UsdGeom.BBoxCache(Usd.TimeCode.Default(), ["default", "guide", "proxy", "render"], False, True)
+        mesh_rotation = Rotation.identity()
+        mesh_origin = np.zeros(3)
+        if box in self.bodies.deformables:
+            # This variant may translate and rotate its labeled SimMesh relative to its fitted body frame.
+            mesh, = [p for p in Usd.PrimRange(prim) if "OmniPhysicsSurfaceDeformableSimAPI"
+                     in p.GetPrimTypeInfo().GetAppliedAPISchemas()]
+            transform, _ = UsdGeom.XformCache().ComputeRelativeTransform(mesh, prim)
+            mesh_rotation = Rotation.from_matrix(np.asarray(transform.ExtractRotationMatrix()).T)
+            mesh_origin = np.asarray(transform.ExtractTranslation())
+            points = np.asarray(UsdGeom.Mesh(mesh).GetPointsAttr().Get())
+            rest_offset = mesh.GetAttribute("physxCollision:restOffset").Get() or 0.
+            low, high = points.min(0) - rest_offset, points.max(0) + rest_offset
+        else:
+            low, high = _collision_bounds(prim, cache)
+        self.half_size = (high - low) / 2
+        center = mesh_origin + mesh_rotation.apply((low + high) / 2)
+        self.frames = {box: (center, mesh_rotation)}
+        for suffix in env.runtime.parcel_supports.get(box, ()):
+            # The backing's centered cuboid and attachment anchors share the carton's intrinsic axes.
+            low, high = _collision_bounds(stage.GetPrimAtPath(root + suffix), cache)
+            self.frames[suffix] = ((low + high) / 2, Rotation.identity())
+        reference = self.bodies.initial_poses
+        self.local_center = reference.new_tensor(center).reshape(1, 3)
+        self.local_quat = reference.new_tensor(mesh_rotation.as_quat()).reshape(1, 4)
+        self.indices = {suffix: list(self.bodies.assets).index(suffix) for suffix in self.frames}
+        anchor = reference[self.indices[box], :3].cpu().numpy()
+        self.plate = _infeed_plate(self.runtime, anchor)
+        named = {s.prim_path: s for s in self.runtime.conveyor_surfaces}
+        targets = [named[f"{root}/{path}"] for path in env.reward_tracker.cfg.target_belt_paths]
+        self.target_proxies = [s.proxy_path for s in targets]
+        # The right conveyor has two parallel strips with a narrow seam between them.
+        corners = []
+        for s in targets:
+            origin, axes, half = _plate_frame(self.runtime, s)
+            corners.extend(origin + (np.array([[-1, -1], [-1, 1], [1, -1], [1, 1]]) * half) @ axes)
+        self.target_planes = reference.new_tensor(ConvexHull(corners).equations)
+        self.target_top = min(s.top_z for s in targets)
+        self.support_view = None
+        if box not in self.bodies.deformables:
+            self.rigid_half_size = reference.new_tensor(self.half_size)
+            self.support_view = self.runtime.physics_sim_view.create_rigid_contact_view(root + box, self.target_proxies)
+            if self.support_view.sensor_count != 1 or self.support_view.filter_count != len(targets):
+                raise RuntimeError(f"Missing target belt contact pairs for {root + box}")
+            mass, = self.bodies.assets[box].root_view.get_masses().numpy().reshape(-1)
+            self.support_threshold_n = float(mass) * abs(self.runtime.sim.cfg.gravity[2]) * MIN_BELT_WEIGHT_FRACTION
+            if self.support_threshold_n <= 0:
+                raise ValueError("Target belt scoring requires positive parcel weight")
+
+    def target_support(self, poses, contacts):
+        from .contacts import _normal_forces
+
+        center = poses[..., :3]
+        # Check the oriented conveyor footprint, including the seam when both strips carry the box.
+        inside = ((center[..., :2] @ self.target_planes[:, :2].T + self.target_planes[:, 2])
+                  <= 1.e-5).all(-1) & (center[..., 2] > self.target_top)
+        flags = {"target_belt_center_over": inside}
+        if self.support_view is not None:
+            # A pair force can outlive its contact for a physics report after separation.
+            # Require the lowest point of the measured oriented box to reach the belt.
+            x, y, z, w = poses[..., 3:].unbind(-1)
+            vertical = torch.stack((2 * (x*z - w*y), 2 * (y*z + w*x), 1 - 2 * (x*x + y*y)), dim=-1)
+            gap = center[..., 2] - vertical.abs() @ self.rigid_half_size - self.target_top
+            upward = _normal_forces(self.support_view, contacts.dt)[..., 2].sum(-1).reshape_as(inside)
+            flags["target_belt_up_force_N"] = upward
+            flags["target_belt_bottom_gap_m"] = gap
+            supported = (upward >= self.support_threshold_n) & (gap <= BELT_CONTACT_TOLERANCE_M)
+        else:
+            supported = contacts.surfaces[0].supported_by_plates(self.target_proxies)
+        flags["target_belt_support"] = inside & supported
+        return flags
+
+    def reset(self, seed):
+        center, orientation, placement = sample_placement(seed, self.plate, self.half_size)
+        poses = self.bodies.initial_poses.clone()
+        selected = torch.zeros(len(poses), dtype=torch.bool, device=poses.device)
+        for suffix, (local_center, local_orientation) in self.frames.items():
+            rotation = orientation * local_orientation.inv()
+            pose = np.r_[center - rotation.apply(local_center), rotation.as_quat()]
+            index = self.indices[suffix]
+            poses[index] = poses.new_tensor(pose)
+            selected[index] = True
+        self.bodies.write(selected, poses=poses, velocities=poses.new_zeros((len(poses), 6)))
+        self.runtime.scene.update(0.0)
+        return placement
+
+    def pose(self):
+        from isaaclab.utils.math import quat_apply, quat_mul
+
+        body = self.bodies.pose(self.box)
+        center = body[:, :3] + quat_apply(body[:, 3:], self.local_center)
+        return torch.cat((center, quat_mul(body[:, 3:], self.local_quat)), dim=-1)

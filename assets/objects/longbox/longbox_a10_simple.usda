@@ -1,0 +1,43 @@
+#usda 1.0
+(
+    defaultPrim = "Parcel"
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+
+def Mesh "Parcel" (
+    prepend references = @longbox_a10_visual.usd@
+    prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI", "MaterialBindingAPI"]
+)
+{
+    float physics:mass = 0.1
+    point3f physics:centerOfMass = (0.0000257753, -0.0003232881, 0.0606086)
+    float3 physics:diagonalInertia = (0.00053746137, 0.00033642628, 0.00048835611)
+    rel material:binding = </Parcel/CardboardLook>
+
+    def Cube "Collision" (
+        prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+    )
+    {
+        uniform token purpose = "guide"
+        token visibility = "invisible"
+        double size = 1
+        float3[] extent = [(-0.5, -0.5, -0.5), (0.5, 0.5, 0.5)]
+        double3 xformOp:translate = (0.0000257753, -0.0003232881, 0.0606086)
+        float3 xformOp:scale = (0.10, 0.17, 0.12)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        rel material:binding:physics = </Parcel/CardboardLook>
+    }
+
+    def Material "CardboardLook" (
+        prepend references = [
+            @longbox_a10_inst.usd@</RootNode/Looks/opaque__cardboard__longbox>,
+            @../../../materials/physics/physics_cardboard.usda@
+        ]
+        prepend apiSchemas = ["PhysxMaterialAPI"]
+    )
+    {
+        float physxMaterial:compliantContactDamping = 85
+        float physxMaterial:compliantContactStiffness = 160000
+    }
+}

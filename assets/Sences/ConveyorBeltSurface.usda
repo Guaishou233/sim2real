@@ -21,3 +21,12 @@ over "PhysicsScene"
 {
     uint physxScene:timeStepsPerSecond = 120
 }
+
+over "World"
+{
+    over "longbox_a10" (
+        variants = { string parcelModel = "deformable" }
+    ) {}
+}
+
+over "ConveyorPlayback" (active = false) {}

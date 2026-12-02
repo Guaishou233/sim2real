@@ -63,6 +63,7 @@ class RobotSpawnCfg:
     self_collisions: bool = True
     arm_spacing: float | None = None
     initial_joint_positions: tuple[tuple[str, float], ...] = ()
+    arm_gravity_feedforward: bool = False
 
 
 @dataclass(frozen=True)
@@ -172,6 +173,10 @@ def _resolve_robot_spawns(
     self_collisions = block.get("self_collisions", True)
     if not isinstance(self_collisions, bool):
         raise ValueError(f"{task}/{robot} 的 robot.self_collisions 必须是布尔值")
+    feedforward = block.get("arm_gravity_feedforward", {})
+    if not isinstance(feedforward, dict) or not all(isinstance(v, bool) for v in feedforward.values()):
+        raise ValueError("robot.arm_gravity_feedforward 必须按机器人资产名配置布尔值")
+    arm_gravity_feedforward = feedforward.get(asset_id, False)
     positions_by_asset = block.get("initial_joint_positions", {})
     if not isinstance(positions_by_asset, dict):
         raise ValueError("robot.initial_joint_positions 必须按机器人资产名配置")
@@ -216,6 +221,7 @@ def _resolve_robot_spawns(
                 self_collisions=self_collisions,
                 arm_spacing=arm_spacing,
                 initial_joint_positions=initial_positions,
+                arm_gravity_feedforward=arm_gravity_feedforward,
             ),
         )
     if bool(left_point) != bool(right_point):
@@ -249,6 +255,7 @@ def _resolve_robot_spawns(
                 right_point=right_point,
                 self_collisions=self_collisions,
                 initial_joint_positions=initial_positions,
+                arm_gravity_feedforward=arm_gravity_feedforward,
             ),
             RobotSpawnCfg(
                 name="robot_right",
@@ -263,6 +270,7 @@ def _resolve_robot_spawns(
                 right_point=right_point,
                 self_collisions=self_collisions,
                 initial_joint_positions=initial_positions,
+                arm_gravity_feedforward=arm_gravity_feedforward,
             ),
         )
 
@@ -296,6 +304,7 @@ def _resolve_robot_spawns(
             self_collisions=self_collisions,
             arm_spacing=arm_spacing,
             initial_joint_positions=initial_positions,
+            arm_gravity_feedforward=arm_gravity_feedforward,
         ),
     )
 

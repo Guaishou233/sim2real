@@ -84,9 +84,7 @@ def prepare() -> None:
         Usd.StagePopulationMask([Sdf.Path("/World/longbox_a10")]),
     )
     parcel = scene.GetPrimAtPath("/World/longbox_a10")
-    # Read the single-body reference while writing the shared, parcel-local
-    # mass properties. Selecting the variant in the session preserves the
-    # default model when the generated scene is next opened.
+    # Rebuilding the historical hollow reference should only author mass properties in that variant.
     with Usd.EditContext(scene, scene.GetSessionLayer()):
         models = parcel.GetVariantSet("parcelModel")
         if "rigid" not in models.GetVariantNames():
@@ -101,9 +99,10 @@ def prepare() -> None:
 
     shell_density = mass / (outer.prod() - inner.prod())
     inertia = shell_density * (unit_density_inertia(outer) - unit_density_inertia(inner))
-    mass_api.CreateCenterOfMassAttr(Gf.Vec3f(*center))
-    mass_api.CreateDiagonalInertiaAttr(Gf.Vec3f(*inertia))
-    mass_api.CreatePrincipalAxesAttr(Gf.Quatf.GetIdentity())
+    with models.GetVariantEditContext():
+        mass_api.CreateCenterOfMassAttr(Gf.Vec3f(*center))
+        mass_api.CreateDiagonalInertiaAttr(Gf.Vec3f(*inertia))
+        mass_api.CreatePrincipalAxesAttr(Gf.Quatf.GetIdentity())
     if mesh_layer.ExportToString() != original_spec:
         mesh_layer.Save()
     scene.GetRootLayer().Save()

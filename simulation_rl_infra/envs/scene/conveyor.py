@@ -1,4 +1,4 @@
-"""Drive flat belt colliders before the physics step. The solver transports cargo by contact."""
+"""Drive belt plates and discharge rollers. The solver transports cargo by contact."""
 
 from __future__ import annotations
 
@@ -24,6 +24,8 @@ class ConveyorSurface:
     velocity: tuple[float, float, float]
     name: str = ""
     proxy_path: str = ""
+    roller_path: str = ""
+    roller_omega: tuple[float, float, float] = (0., 0., 0.)
 
 
 def _belt_prims(root):
@@ -40,17 +42,19 @@ def _belt_prims(root):
 
 
 def configure_conveyors(cfg, usd_path, *, kinematic: bool):
-    """Register belt plates separately from task objects, before InteractiveScene is constructed."""
+    """Register driven supports separately from task objects, before creating InteractiveScene."""
     from isaaclab.assets import RigidObjectCfg
     from pxr import Usd
 
     stage = Usd.Stage.Open(str(usd_path))
     bindings = {}
-    for index, _ in enumerate(_belt_prims(stage.GetDefaultPrim())):
-        suffix = f"/ConveyorProxy_{index}"
-        key = f"conveyor_plate_{index}"
-        setattr(cfg, key, RigidObjectCfg(prim_path=cfg.stage.prim_path + suffix, spawn=None))
-        bindings[suffix] = key
+    for index, belt in enumerate(_belt_prims(stage.GetDefaultPrim())):
+        names = [(f"/ConveyorProxy_{index}", f"conveyor_plate_{index}")]
+        if belt.GetRelationship("simrl:dischargeRoller").GetTargets():
+            names.append((f"/ConveyorRoller_{index}", f"conveyor_roller_{index}"))
+        for suffix, key in names:
+            setattr(cfg, key, RigidObjectCfg(prim_path=cfg.stage.prim_path + suffix, spawn=None))
+            bindings[suffix] = key
     if bindings:
         cfg.stage.spawn.func = partial(spawn_conveyor_scene, kinematic=kinematic)
     return bindings
@@ -116,15 +120,67 @@ def _plate_geometry(prim, colliders, bbox, xforms, velocity):
     return center, (*(high - low), PLATE_THICKNESS_M), math.atan2(direction[1], direction[0])
 
 
+def _set_proxy_pose(shape, root, xforms, center, yaw):
+    from pxr import Gf
+
+    pose = Gf.Matrix4d().SetRotate(Gf.Rotation(Gf.Vec3d.ZAxis(), math.degrees(yaw)))
+    pose.SetTranslateOnly(Gf.Vec3d(*center))
+    shape.AddTransformOp().Set(pose * xforms.GetLocalToWorldTransform(root).GetInverse())
+
+
+def _spawn_discharge_roller(stage, root, index, source, bbox, xforms, center, size, yaw, velocity, kinematic):
+    from pxr import Gf, Sdf, UsdGeom, UsdPhysics
+
+    # The CAD axle locates the top tangent. The belt, including its covering,
+    # supplies the outer radius and working width.
+    axle = np.asarray(bbox.ComputeWorldBound(source).ComputeAlignedRange().GetMidpoint())
+    direction = np.array([math.cos(yaw), math.sin(yaw)])
+    along = (axle[:2] - center[:2]) @ direction
+    trim = size[0] / 2 - along
+    radius = center[2] + size[2] / 2 - axle[2]
+    if not (0 < trim < size[0] / 2 and 0 < radius < size[1] / 2):
+        raise ValueError(f"Discharge axle outside downstream belt end: {source.GetPath()}")
+    capsule = UsdGeom.Capsule.Define(stage, root.GetPath().AppendChild(f"ConveyorRoller_{index}"))
+    capsule.CreateAxisAttr("Y")
+    capsule.CreateRadiusAttr(radius)
+    capsule.CreateHeightAttr(size[1] - 2 * radius)
+    half = Gf.Vec3f(radius, size[1] / 2, radius)
+    capsule.CreateExtentAttr([-half, half])
+    center_xy = np.asarray(center[:2])
+    axle_center = (*(center_xy + along * direction), axle[2])
+    _set_proxy_pose(capsule, root, xforms, axle_center, yaw)
+    capsule.CreateVisibilityAttr(UsdGeom.Tokens.invisible)
+    roller = capsule.GetPrim()
+    UsdPhysics.CollisionAPI.Apply(roller)
+    UsdPhysics.RigidBodyAPI.Apply(roller).CreateKinematicEnabledAttr(kinematic)
+    if kinematic:
+        roller.CreateAttribute("newton:contactMargin", Sdf.ValueTypeNames.Float).Set(NEWTON_CONTACT_MARGIN_M)
+    else:
+        roller.AddAppliedSchema("PhysxRigidBodyAPI")
+        roller.CreateAttribute("physxRigidBody:disableGravity", Sdf.ValueTypeNames.Bool).Set(True)
+        roller.CreateAttribute("physxRigidBody:lockedPosAxis", Sdf.ValueTypeNames.Int).Set(7)
+    omega = Gf.Vec3d(-velocity[1] / radius, velocity[0] / radius, 0.)
+    roller.SetCustomDataByKey("simrl:angularVelocityRad", omega)
+    UsdPhysics.CollisionAPI(source).CreateCollisionEnabledAttr(False)
+    plate_center = (*(center_xy - trim / 2 * direction), center[2])
+    return roller, plate_center, (size[0] - trim, *size[1:])
+
+
 def _spawn_plate(stage, root, index, belt, colliders, bbox, xforms, velocity, kinematic):
     from pxr import Gf, Sdf, UsdGeom, UsdPhysics, UsdShade
 
     center, size, yaw = _plate_geometry(belt, colliders, bbox, xforms, velocity)
+    roller = None
+    targets = belt.GetRelationship("simrl:dischargeRoller").GetTargets()
+    if targets:
+        target, = targets
+        source = stage.GetPrimAtPath(target)
+        if not source or not source.HasAPI(UsdPhysics.CollisionAPI):
+            raise ValueError(f"Missing discharge collider {target} on {belt.GetPath()}")
+        roller, center, size = _spawn_discharge_roller(
+            stage, root, index, source, bbox, xforms, center, size, yaw, velocity, kinematic)
     box = UsdGeom.Cube.Define(stage, root.GetPath().AppendChild(f"ConveyorProxy_{index}"))
-    pose = Gf.Matrix4d().SetRotate(Gf.Rotation(Gf.Vec3d.ZAxis(), math.degrees(yaw)))
-    pose.SetTranslateOnly(Gf.Vec3d(*center))
-    # Author the world-space fit in the clone parent's local coordinates.
-    box.AddTransformOp().Set(pose * xforms.GetLocalToWorldTransform(root).GetInverse())
+    _set_proxy_pose(box, root, xforms, center, yaw)
     box.AddScaleOp().Set(Gf.Vec3f(*size))
     box.CreateSizeAttr(1.0)
     box.CreateExtentAttr([Gf.Vec3f(-0.5), Gf.Vec3f(0.5)])
@@ -150,9 +206,14 @@ def _spawn_plate(stage, root, index, belt, colliders, bbox, xforms, velocity, ki
     material, _ = UsdShade.MaterialBindingAPI(colliders[0]).ComputeBoundMaterial("physics")
     if material and material.GetPrim().HasAPI(UsdPhysics.MaterialAPI):
         UsdShade.MaterialBindingAPI.Apply(plate).Bind(material, materialPurpose="physics")
+        if roller:
+            UsdShade.MaterialBindingAPI.Apply(roller).Bind(material, materialPurpose="physics")
     plate.SetCustomDataByKey("simrl:beltVelocity", velocity)
     plate.SetCustomDataByKey("simrl:sourceBelt", str(belt.GetPath().MakeRelativePath(root.GetPath())))
-    return plate
+    if roller:
+        plate.CreateRelationship("simrl:rollerProxy").SetTargets([roller.GetPath()])
+        return [plate, roller]
+    return [plate]
 
 
 def _static_colliders(root, bbox):
@@ -193,27 +254,26 @@ def prepare_conveyors(stage, proxy_roots, *, source=None, kinematic=False) -> li
         static = _static_colliders(search_root, bbox)
         if not root:
             root = stage.DefinePrim(path, "Xform")
-        plates = []
+        supports = []
         for index, belt in enumerate(belts):
             body = UsdPhysics.RigidBodyAPI(belt)
             velocity = body.GetVelocityAttr().Get()
             colliders = [prim for prim in _owned_colliders(belt)
                          if UsdPhysics.CollisionAPI(prim).GetCollisionEnabledAttr().Get()]
-            plate = _spawn_plate(stage, root, index, belt, colliders, bbox, xforms, velocity, kinematic)
-            plates.append(plate)
+            supports.extend(_spawn_plate(stage, root, index, belt, colliders, bbox, xforms, velocity, kinematic))
             for collider in colliders:
                 UsdPhysics.CollisionAPI(collider).CreateCollisionEnabledAttr(False)
             body.CreateVelocityAttr((0, 0, 0))
             body.CreateKinematicEnabledAttr(False)
             belt.RemoveAPI(UsdPhysics.RigidBodyAPI)
-        for index, plate in enumerate(plates):
-            bounds = bbox.ComputeWorldBound(plate).ComputeAlignedRange()
+        for index, support in enumerate(supports):
+            bounds = bbox.ComputeWorldBound(support).ComputeAlignedRange()
             # Include nearby housings and rollers across the small per-step displacement.
             margin = Gf.Vec3d(0.1)
             area = Gf.Range3d(bounds.GetMin() - margin, bounds.GetMax() + margin)
             excluded = [p for p, rng in static if not Gf.Range3d.GetIntersection(area, rng).IsEmpty()]
-            excluded.extend(other.GetPath() for other in plates[index + 1:])
-            UsdPhysics.FilteredPairsAPI.Apply(plate).CreateFilteredPairsRel().SetTargets(excluded)
+            excluded.extend(other.GetPath() for other in supports[index + 1:])
+            UsdPhysics.FilteredPairsAPI.Apply(support).CreateFilteredPairsRel().SetTargets(excluded)
         changed.extend(cloned_conveyors(stage, [path]))
     return changed
 
@@ -234,39 +294,81 @@ def cloned_conveyors(stage, roots) -> list[ConveyorSurface]:
             low, high = bounds.GetMin(), bounds.GetMax()
             name = next((p.name for p in source.GetPrefixes()[::-1]
                          if p.name.startswith("ConveyorBelt") and p.name != "ConveyorBelt"), source.name)
+            rollers = plate.GetRelationship("simrl:rollerProxy").GetTargets()
+            roller = stage.GetPrimAtPath(rollers[0]) if rollers else None
             surfaces.append(ConveyorSurface(
                 str(source), (low[0], low[1]), (high[0], high[1]), high[2],
                 tuple(velocity), name, str(plate.GetPath()),
+                str(roller.GetPath()) if roller else "",
+                tuple(roller.GetCustomDataByKey("simrl:angularVelocityRad")) if roller else (0., 0., 0.),
             ))
     return surfaces
 
 
 class ConveyorModel:
-    """Return each plate to its authored pose and set its world-space belt velocity."""
+    """Prescribe a linear twist on belt plates and an angular twist on round rollers."""
 
     def __init__(self, surfaces):
         self.surfaces = surfaces
         self._drives = []
+        self._physx_batch = None
 
     @property
     def enabled(self) -> bool:
         return bool(self.surfaces)
 
-    def bind(self, plates) -> None:
+    def _target_velocities(self):
+        velocities = {s.proxy_path: (*s.velocity, 0., 0., 0.) for s in self.surfaces}
+        velocities.update({s.roller_path: (0., 0., 0., *s.roller_omega) for s in self.surfaces if s.roller_path})
+        return velocities
+
+    def bind(self, plates, *, physx_sim_view=None) -> None:
         plates.validate()
-        velocities = {surface.proxy_path: surface.velocity for surface in self.surfaces}
+        velocities = self._target_velocities()
         if set(plates.paths) != set(velocities):
-            raise ValueError("Registered belt rigid bodies do not match the cloned conveyor plates")
+            raise ValueError("Registered conveyor rigid bodies do not match the cloned plates and rollers")
         self._drives.clear()
+        self._physx_batch = None
         for i, asset in enumerate(plates.assets.values()):
             rows = slice(i * plates.num_envs, (i + 1) * plates.num_envs)
             poses = plates.initial_poses[rows]
-            speeds = poses.new_zeros((plates.num_envs, 6))
-            speeds[:, :3] = poses.new_tensor([velocities[p] for p in plates.paths[rows]])
+            speeds = poses.new_tensor([velocities[p] for p in plates.paths[rows]])
             self._drives.append((asset, poses, speeds))
 
+        if physx_sim_view is not None and plates.paths:
+            self.bind_physx(physx_sim_view, plates=plates)
+
+    def bind_physx(self, sim_view, *, plates=None) -> None:
+        """Bind the supports after PhysX setup, using the installed poses for timeline playback."""
+        import torch
+        import warp as wp
+
+        velocities = self._target_velocities()
+        requested = plates.paths if plates is not None else list(velocities)
+        view = sim_view.create_rigid_body_view(requested)
+        paths = view.prim_paths
+        if len(paths) != len(velocities) or set(paths) != set(velocities):
+            raise RuntimeError("PhysX did not bind exactly the configured conveyor supports")
+        if plates is None:
+            poses = wp.to_torch(view.get_transforms()).clone()
+        else:
+            path_rows = {path: row for row, path in enumerate(plates.paths)}
+            poses = plates.initial_poses[[path_rows[path] for path in paths]]
+        speeds = poses.new_tensor([velocities[path] for path in paths])
+        ids = torch.arange(len(paths), device=poses.device, dtype=torch.int32)
+        self._physx_batch = view, wp.from_torch(poses), wp.from_torch(speeds), wp.from_torch(ids)
+
+    def drive_step(self) -> None:
+        """Write all plates just before integration; scene.update(dt) refreshes asset state afterward."""
+        if self._physx_batch is None:
+            self.drive()
+            return
+        view, poses, speeds, ids = self._physx_batch
+        view.set_transforms(poses, ids)
+        view.set_velocities(speeds, ids)
+
     def drive(self, env_ids=None) -> None:
-        """Write only plate state, before integration or during a selective reset."""
+        """Write only conveyor state, before integration or during a selective reset."""
         if env_ids is not None and len(env_ids) == 0:
             return
         rows = slice(None) if env_ids is None else env_ids
@@ -275,7 +377,9 @@ class ConveyorModel:
             asset.write_root_com_velocity_to_sim_index(root_velocity=speeds[rows], env_ids=env_ids)
 
     def status(self):
-        return [{"path": s.proxy_path, "surface_name": s.name, "velocity": s.velocity} for s in self.surfaces]
+        return [{"path": s.proxy_path, "surface_name": s.name, "velocity": s.velocity,
+                 **({"roller_path": s.roller_path, "roller_angular_velocity_rad_s": s.roller_omega}
+                    if s.roller_path else {})} for s in self.surfaces]
 
 
 def rotate_vector(quat_wxyz: tuple[float, float, float, float], vector: tuple[float, float, float]):

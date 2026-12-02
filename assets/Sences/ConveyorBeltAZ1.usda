@@ -1,0 +1,17 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    startTimeCode = 0
+    endTimeCode = 1000000
+    metersPerUnit = 1
+    upAxis = "Z"
+    timeCodesPerSecond = 60
+    subLayers = [@ConveyorBelt.usd@]
+)
+
+over "PhysicsScene"
+{
+    uint physxScene:maxPositionIterationCount = 8
+}
+
+over "ConveyorPlayback" (active = false) {}

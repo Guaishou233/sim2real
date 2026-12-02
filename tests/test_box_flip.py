@@ -195,3 +195,112 @@ def test_continuous_playback_scores_a_parcel_after_the_old_time_limit():
     tracker.step(upside_down, 1 / 30)
     _, done, timeout, flags = tracker.step(upside_down, 1 / 30)
     assert done.item() and flags["success"].item() and not timeout.item()
+
+
+def test_frozen_evaluation_requires_label_up_and_target_belt_on_the_same_tick():
+    from types import SimpleNamespace
+
+    from scripts.eval_az1_box_flip import CONTROL_HZ, make_env
+
+    limit = 30 * CONTROL_HZ
+    tracker = make_env(SimpleNamespace(steps=limit, device="cuda:0"), label_face_trials=True).reward_tracker
+    # Turning the old +Z top upside-down leaves the shipping label on the side.
+    wrong_face = torch.tensor([[[0., 0., .85, 1., 0., 0., 0.]]], dtype=torch.float64)
+    for pitch, expected in ((90, False), (-59, False), (-60, True), (-61, True), (-90, True)):
+        tracker.reset(wrong_face)
+        tracker.steps.fill_(limit - 2)
+        yes = torch.tensor([[True]])
+        no = ~yes
+        _, done, timeout, flags = tracker.step(wrong_face, 1 / CONTROL_HZ, target_belt_support=yes)
+        assert not done.item() and not timeout.item() and not flags["success"].item()
+        pose = wrong_face.clone()
+        half = math.radians(pitch) / 2
+        pose[0, 0, 3:] = pose.new_tensor([0, math.sin(half), 0, math.cos(half)])
+        # A moving conveyor may carry the parcel over the deadline tick.
+        pose[..., 0] += 0.1
+        _, done, timeout, flags = tracker.step(pose, 1 / CONTROL_HZ, landed=no, target_belt_support=yes)
+        assert flags["label_up_z"].item() == pytest.approx(-math.sin(2 * half))
+        assert flags["success"].item() == done.item() == expected
+        assert timeout.item() != expected
+
+    tracker.reset(wrong_face)
+    tracker.steps.fill_(limit - 1)
+    _, done, timeout, flags = tracker.step(pose, 1 / CONTROL_HZ, landed=yes, target_belt_support=no)
+    assert flags["flipped"].item() and not done.item() and timeout.item()
+
+
+def test_rigid_target_support_rejects_suspension_even_with_a_stale_force():
+    from types import SimpleNamespace
+    from simulation_rl_infra.tasks.box_flip.label_trial import LabelFaceTrial
+
+    trial = LabelFaceTrial.__new__(LabelFaceTrial)
+    trial.target_planes = torch.tensor([[1., 0., -1.], [-1., 0., -1.], [0., 1., -1.], [0., -1., -1.]])
+    trial.rigid_half_size = torch.tensor([.05, .085, .06])
+    trial.target_top, trial.support_threshold_n = .73, .4905
+    forces = torch.tensor([[[0., 0., .35], [0., 0., .35]]])
+    trial.support_view = SimpleNamespace(get_normal_contact_force_matrix=lambda dt: forces)
+    # A label-up box is 5 cm from its center to its lowest point.
+    q = 2**-.5
+    pose = torch.tensor([[[0., 0., .78, 0., -q, 0., q]]])
+    def supported():
+        return trial.target_support(pose, SimpleNamespace(dt=1/120))["target_belt_support"].item()
+    assert supported()
+    pose[..., 2] += .19
+    assert not supported()
+    pose[..., 2] -= .19
+    pose[..., 0] += 1.5
+    assert not supported()
+    pose[..., 0] -= 1.5
+    forces[..., 2] = .1
+    assert not supported()
+
+
+def test_random_label_trials_fit_rotated_infeed_and_never_start_successful():
+    from types import SimpleNamespace
+    from itertools import product
+
+    import numpy as np
+    from scipy.spatial.transform import Rotation
+    from simulation_rl_infra.tasks.box_flip.label_trial import EDGE_MARGIN_M, JITTER_M, sample_placement
+
+    axes = Rotation.from_euler("z", 37, degrees=True).as_matrix()[:2, :2]
+    surface = SimpleNamespace(prim_path="diagonal", top_z=0.8)
+    origin = np.array([2., 3.])
+    half = np.array([0.05, 0.085, 0.06])
+    plate = (surface, origin, axes, np.array([1.2, 0.30]), np.array([0., 0.22]))
+    corners = np.array(list(product((-1, 1), repeat=3))) * half
+    faces, positions, yaws = set(), set(), set()
+    for seed in range(50):
+        center, rotation, placement = sample_placement(seed, plate, half)
+        points = rotation.apply(corners) + center
+        assert np.all(np.abs((points[:, :2] - origin) @ axes.T) <= plate[3] - EDGE_MARGIN_M + 1e-10)
+        assert points[:, 2].min() == pytest.approx(surface.top_z)
+        assert rotation.apply([1, 0, 0])[2] < 1e-10
+        assert max(abs(placement["along_m"]), abs(placement["across_m"])) <= JITTER_M
+        faces.add(placement["initial_top_face"])
+        positions.add(tuple(center[:2]))
+        yaws.add(placement["yaw_deg"])
+        assert sample_placement(seed, plate, half)[2] == placement
+    assert faces == {"-X", "-Y", "+Y", "-Z", "+Z"}
+    assert len(positions) == len(yaws) == 50
+
+
+def test_frozen_scene_shipping_barcode_uv_is_on_positive_x():
+    import numpy as np
+    from pxr import Usd, UsdGeom, UsdShade
+    from scripts.eval_az1_box_flip import ROOT
+
+    stage = Usd.Stage.Open(str(ROOT / "assets/Sences/ConveyorBeltAZ1.usda"))
+    mesh = UsdGeom.Mesh(stage.GetPrimAtPath("/World/longbox_a10"))
+    material, _ = UsdShade.MaterialBindingAPI(mesh).ComputeBoundMaterial()
+    shader, _, _ = material.ComputeSurfaceSource("mdl")
+    assert shader.GetInput("diffuse_texture").Get().path.endswith("Photo_Albedo.png")
+    uv = np.asarray(UsdGeom.PrimvarsAPI(mesh).GetPrimvar("st").ComputeFlattened()).reshape(-1, 3, 2)
+    # A point inside the white barcode sticker of Photo_Albedo (USD UV origin at bottom left).
+    sample = np.array([0.56, 0.78])
+    patch = ((uv.min(1) <= sample) & (sample <= uv.max(1))).all(1)
+    assert patch.any()
+    indices = np.asarray(mesh.GetFaceVertexIndicesAttr().Get()).reshape(-1, 3)
+    triangles = np.asarray(mesh.GetPointsAttr().Get())[indices[patch]]
+    normals = np.cross(triangles[:, 1] - triangles[:, 0], triangles[:, 2] - triangles[:, 0])
+    assert np.all(normals[:, 0] / np.linalg.norm(normals, axis=1) > .999)

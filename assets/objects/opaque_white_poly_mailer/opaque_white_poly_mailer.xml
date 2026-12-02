@@ -1,0 +1,14 @@
+<mujoco model="object">
+  <compiler angle="radian" autolimits="true"/>
+  <asset>
+    <texture name="bag_color" type="2d" file="textures/material_001_base_color.png"/>
+    <material name="bag" texture="bag_color" specular="0.15" shininess="0.1"/>
+    <mesh name="generate_a_simready_001" file="meshes/generate_a_simready_001.obj" scale="0.15 0.15 0.15"/>
+  </asset>
+  <worldbody>
+    <body name="generate_a_simready_001">
+      <freejoint/>
+      <geom name="generate_a_simready_001" type="mesh" mesh="generate_a_simready_001" material="bag" mass="0.30" friction="1.2 0.005 0.0001"/>
+    </body>
+  </worldbody>
+</mujoco>

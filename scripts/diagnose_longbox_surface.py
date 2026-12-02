@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_SCENE = ROOT / "assets" / "Sences" / "ConveyorBelt.usd"
+DEFAULT_SCENE = ROOT / "assets" / "Sences" / "ConveyorBeltSurface.usda"
 DEFAULT_ASSET = ROOT / "assets" / "objects" / "longbox" / "longbox_a10_surface.usd"
 
 

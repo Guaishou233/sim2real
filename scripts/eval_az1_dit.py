@@ -3,9 +3,12 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter, deque
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
+from functools import partial
 import hashlib
 import json
+import multiprocessing
 from pathlib import Path
 import subprocess
 import sys
@@ -14,11 +17,15 @@ import tempfile
 import numpy as np
 
 from az1_frozen_worker import parameter_hash
-from eval_az1_box_flip import CAMERAS, CONTROL_HZ as HZ, ROOT, arm_target_speed_limit_deg_s, make_env, video_writer
+from eval_az1_box_flip import (
+    BoardClock, CAMERAS, CONTROL_HZ as HZ, ROOT, arm_target_speed_limit_deg_s, make_env, video_writer,
+)
 
 SOURCE = ROOT / "third_party/DIT_Yuqi_az1_1117"
 DEFAULT_MODEL = (ROOT / "assets/data/model/AZ1_1117Li_ft1114g_lag31_d1116" / "step_008000.pt")
 INFERENCE_MS = 65.0
+EPISODE_SECONDS = 30
+HEADLESS_BATCH_SIZE = 8
 
 
 def load_policy(checkpoint, variant, device):
@@ -55,7 +62,7 @@ def predict(model, obs, measured, tick):
 class DuoController:
     """One uninterrupted stream of camera observations and board targets at 30 Hz."""
 
-    def __init__(self, model, seed, obs):
+    def __init__(self, model, seed, obs, *, camera_policy=None, executor=None):
         from dit_yuqi.serve_lemo import BoardMirror, NET_MS
 
         self.model = model
@@ -67,6 +74,8 @@ class DuoController:
                                  div_slack_s=settings.div_slack_s, div_cap=settings.div_cap, record=True)
         self.delay = int(np.ceil((INFERENCE_MS + NET_MS) * HZ / 1000))
         self.pending = None
+        self.camera_policy = camera_policy
+        self.executor = executor
         self.due = self.queue_at_request = 0
         self.hold = obs["policy"]["joint_state"][0].cpu().numpy().astype(np.float64)
         self.requests = self.guided = self.lag_hits = 0
@@ -76,15 +85,14 @@ class DuoController:
         board = self.board
         measured = obs["policy"]["joint_state"][0].cpu().numpy().astype(np.float64)
         if self.pending is not None and tick == self.due:
-            self.splices[board.splice(self.pending, self.queue_at_request)] += 1
-            self.pending = None
+            self.splices[board.splice(self.receive(), self.queue_at_request)] += 1
         if self.pending is None and len(board.queue) <= board.prefetch:
             self.queue_at_request = len(board.queue)
-            self.pending, info = predict(self.model, obs["policy"], measured, tick)
+            policy = self.camera_policy(obs) if self.camera_policy else obs["policy"]
+            args = (self.model, policy, measured, tick)
+            self.pending = self.executor.submit(predict, *args) if self.executor else predict(*args)
             self.due = tick + self.delay
             self.requests += 1
-            self.guided += int(info["rtc"]["guided"])
-            self.lag_hits += int(info.get("lag_fallback") is False)
         if board.queue:
             if board.last_pub is None:
                 board.last_pub = measured.copy()
@@ -94,13 +102,20 @@ class DuoController:
             board._ticks.clear()
         return self.hold
 
+    def receive(self):
+        """Finish a request even when the episode ends before its simulated arrival."""
+        chunk, info = self.pending.result() if self.executor else self.pending
+        self.pending = None
+        self.guided += int(info["rtc"]["guided"])
+        self.lag_hits += int(info.get("lag_fallback") is False)
+        return chunk
+
 
 def run_episode(env, model, seed, limit, video_path=None, trace_path=None):
     from simulation_rl_infra.robots import get_robot_asset
     from simulation_rl_infra.sim_tensors import as_torch
 
-    obs, _ = env.reset(seed=seed)
-    controller = DuoController(model, seed, obs)
+    obs, reset_info = env.reset(seed=seed)
     robot = env.runtime.robot
     asset = get_robot_asset(env.cfg.robot_asset_id)
     wrists = [robot.body_names.index(asset.ee_body(side)) for side in ("left", "right")]
@@ -121,15 +136,21 @@ def run_episode(env, model, seed, limit, video_path=None, trace_path=None):
     tilt_at_contact = peak_tilt = task_return = 0.
     success = fallen = False
     writer = video_writer(video_path) if video_path else nullcontext()
-    with writer as write_frame:
+    with writer as write_frame, ThreadPoolExecutor(max_workers=1) as executor:
+        clock = BoardClock(env)
+        controller = DuoController(model, seed, obs, camera_policy=partial(clock.rgb, env), executor=executor)
         for k in range(limit):
             hold = controller.action(obs, k)
-            obs, reward, done, timeout, info = env.step(hold)
+            obs, reward, done, timeout, info = env.step_board(hold)
             if write_frame:
-                write_frame({key: obs["policy"][key][0].cpu().numpy() for key in CAMERAS})
+                policy = clock.rgb(env, obs)
+                write_frame({key: policy[key][0].cpu().numpy() for key in CAMERAS})
             task_return += reward.item()
             hit = info["robot_contact"][0][0]
-            pose = env.runtime.bodies.pose(env.box_suffixes[0])[0].cpu().numpy()
+            if "box_center_pose_xyz_xyzw" in info:
+                pose = np.asarray(info["box_center_pose_xyz_xyzw"][0][0])
+            else:
+                pose = env.runtime.bodies.pose(env.box_suffixes[0])[0].cpu().numpy()
             x, y, z, w = pose[3:]
             tilt = float(np.arccos(np.clip(w*w - x*x - y*y + z*z, -1, 1)))
             peak_tilt = max(peak_tilt, tilt)
@@ -163,60 +184,131 @@ def run_episode(env, model, seed, limit, video_path=None, trace_path=None):
                                   executed_target=env.action_adapter.commanded()[0].cpu().tolist(),
                                   state_after=obs["policy"]["joint_state"][0].cpu().tolist(),
                                   success=success, fallen=fallen, timeout=timeout.item(), **backing_trace))
+                if "label_up_z" in info:
+                    trace[-1].update(box_quat_xyzw=pose[3:].tolist(), label_up_z=info["label_up_z"][0][0])
+                    for key in ("target_belt_center_over", "target_belt_support", "target_belt_up_force_N",
+                                "target_belt_bottom_gap_m"):
+                        if key in info:
+                            trace[-1][key] = info[key][0][0]
+            clock.finish_tick()
             if done.item() or timeout.item():
                 break
+        timing = clock.timing(k + 1)
+        if controller.pending is not None:
+            controller.receive()
     if trace_path is not None:
         with trace_path.open("x") as stream:
             for row in trace:
                 stream.write(json.dumps(row, allow_nan=False) + "\n")
-    return dict(seed=seed, steps=k+1, success=success, fallen=fallen,
+    return dict(seed=seed, steps=k+1, sim_seconds=(k + 1) / HZ, success=success, fallen=fallen,
                 reason="success" if success else "fall" if fallen else "time_limit",
                 task_return=task_return, contact_estimated=info["contact_estimated"][0][0],
                 contact_ticks=contacts, max_tilt_deg=float(np.degrees(peak_tilt)),
                 max_tilt_in_contact_deg=float(np.degrees(tilt_at_contact)),
                 closest_wrist_on_table_m=nearest_on_table if np.isfinite(nearest_on_table) else None,
                 requests=controller.requests, rtc_guided=controller.guided, lag_frames=controller.lag_hits,
-                board_splices=dict(controller.splices))
+                board_splices=dict(controller.splices), **reset_info, **timing)
 
 
-def run_continuous(env, model, seed, folder, video_path=None):
+def run_continuous(env, model, seed, folder, video_path=None, limit=None):
     if len(env.box_suffixes) != 1:
         raise ValueError("Continuous 1117Li playback expects one parcel at the infeed")
     obs, _ = env.reset(seed=seed)
-    controller = DuoController(model, seed, obs)
     # Only the deployment server's end-of-connection diagnostics use this history.
     model.tracks = deque(maxlen=1)
     steps = flipped = fallen = 0
     reason = "window_closed"
     writer = video_writer(video_path) if video_path else nullcontext()
     print(f"[continuous] Ready at {HZ} Hz. Ctrl+C to stop. Log: {folder / 'progress.jsonl'}", flush=True)
-    with writer as write_frame, (folder / "progress.jsonl").open("x", buffering=1) as log:
+    with (writer as write_frame, (folder / "progress.jsonl").open("x", buffering=1) as log,
+          ThreadPoolExecutor(max_workers=1) as executor):
+        clock = BoardClock(env)
+        controller = DuoController(model, seed, obs, camera_policy=partial(clock.rgb, env), executor=executor)
         try:
             while env.runtime.sim.is_running():
                 target = controller.action(obs, steps)
-                obs, _, done, _, info = env.step(target)
+                obs, _, done, _, info = env.step_board(target)
                 steps += 1
                 if write_frame:
-                    write_frame({key: obs["policy"][key][0].cpu().numpy() for key in CAMERAS})
+                    policy = clock.rgb(env, obs)
+                    write_frame({key: policy[key][0].cpu().numpy() for key in CAMERAS})
                 outcome = None
                 if done.item():
                     outcome = "flipped" if info["success"][0] else "fallen"
                     flipped += int(info["success"][0])
                     fallen += int(info["fallen"][0])
                     obs = env.refill_boxes()
+                clock.finish_tick()
                 if outcome or steps == 1 or steps % (10 * HZ) == 0:
                     row = dict(steps=steps, seconds=steps / HZ, requests=controller.requests,
-                               outcome=outcome, boxes_flipped=flipped, boxes_fallen=fallen)
+                               outcome=outcome, boxes_flipped=flipped, boxes_fallen=fallen, **clock.timing(steps))
                     print(json.dumps(row), file=log)
                     print("[continuous]", json.dumps(row), flush=True)
+                if steps == limit:
+                    reason = "step_limit"
+                    break
         except KeyboardInterrupt:
             reason = "operator_stop"
+        timing = clock.timing(steps)
+        if controller.pending is not None:
+            controller.receive()
     return dict(seed=seed, steps=steps, reason=reason, requests=controller.requests,
-                boxes_flipped=flipped, boxes_fallen=fallen)
+                boxes_flipped=flipped, boxes_fallen=fallen, **timing)
+
+
+def outcome_counts(episodes):
+    outcomes = Counter(row["reason"] for row in episodes)
+    total = len(episodes)
+    return dict(total_episodes=total, successes=outcomes["success"], falls=outcomes["fall"],
+                timeouts=outcomes["time_limit"], success_rate=outcomes["success"] / total)
+
+
+def run_headless_batches(args):
+    """Use fresh Kit processes for long tests; only publish fully verified batches."""
+    context = multiprocessing.get_context("spawn")
+    episodes = []
+    config = None
+    seeds = list(args.seeds)
+    for start in range(0, len(seeds), HEADLESS_BATCH_SIZE):
+        group = seeds[start:start + HEADLESS_BATCH_SIZE]
+        for attempt in range(2):
+            with tempfile.TemporaryDirectory(prefix=".batch_", dir=args.out) as stage:
+                folder = Path(stage)
+                child_args = argparse.Namespace(**{**vars(args), "seeds": group, "out": folder})
+                child = context.Process(target=evaluate, args=(child_args,))
+                child.start()
+                try:
+                    child.join()
+                except KeyboardInterrupt:
+                    child.terminate()
+                    child.join()
+                    raise
+                if child.exitcode:
+                    if attempt == 0:
+                        print(f"[frozen Duo] Retrying interrupted seeds {group} (exit {child.exitcode})", flush=True)
+                        continue
+                    raise RuntimeError(f"Batch failed twice for seeds {group}, exit {child.exitcode}")
+                batch = json.loads((folder / "summary.json").read_text())
+                rows = batch.pop("episodes")
+                if [r["seed"] for r in rows] != group:
+                    raise RuntimeError(f"Missing or duplicated results for seeds {group}")
+                counts = outcome_counts(rows)
+                if any(batch[k] != v for k, v in counts.items()):
+                    raise RuntimeError(f"Episode counts do not match the individual results for {group}")
+                settings = {k: v for k, v in batch.items() if k not in counts}
+                if config is not None and config != settings:
+                    raise RuntimeError("Frozen policy, scoring settings or simulation configuration changed between batches")
+                config = settings
+                for seed in group:
+                    (folder / f"seed_{seed}").rename(args.out / f"seed_{seed}")
+                episodes.extend(rows)
+                break
+    summary = dict(config, episodes=episodes, **outcome_counts(episodes))
+    (args.out / "summary.json").write_text(json.dumps(summary, indent=2, allow_nan=False) + "\n")
+    print(f"[frozen Duo] {summary['successes']}/{len(episodes)} successful; {args.out / 'summary.json'}", flush=True)
 
 
 def main():
-    from isaaclab.app import launch_simulation
     from simulation_rl_infra import parse_launcher_args
 
     parser = argparse.ArgumentParser(description=__doc__)
@@ -224,16 +316,23 @@ def main():
     parser.add_argument("--scene_usd", type=Path, help="Override the task scene USD")
     parser.add_argument("--variant", type=Path)
     parser.add_argument("--dit-repo", type=Path, default=SOURCE)
-    parser.add_argument("--seeds", type=int, nargs="+")
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--steps", type=int, help="Control steps per evaluation episode (default 720)")
-    mode.add_argument("--continuous", action="store_true",
+    trials = parser.add_mutually_exclusive_group()
+    trials.add_argument("--seeds", type=int, nargs="+", help="One independent trial per policy seed")
+    trials.add_argument("--episodes", type=int, help="Run N independent trials using seeds 0 through N-1 (default: 3)")
+    parser.add_argument("--steps", type=int,
+                        help=f"Control ticks (default: {EPISODE_SECONDS * HZ} per episode or unlimited in continuous mode)")
+    parser.add_argument("--continuous", action="store_true",
                       help="Keep the policy and robot running until stopped, refilling completed or fallen parcels")
     parser.add_argument("--out", type=Path, help="New output directory (default: unique directory in outputs/az1_baseline)")
-    parser.add_argument("--video", action="store_true")
+    parser.add_argument("--video", action="store_true",
+                        help="Also keep failed trial videos (default: successes only), or record continuous playback")
     args = parse_launcher_args(parser)
     if not args.continuous and args.steps is None:
-        args.steps = 720
+        args.steps = EPISODE_SECONDS * HZ
+    if args.episodes is not None:
+        if args.episodes < 1 or args.continuous:
+            parser.error("--episodes requires a positive count in evaluation mode")
+        args.seeds = range(args.episodes)
     if args.seeds is None:
         args.seeds = [0] if args.continuous else [0, 1, 2]
     if args.continuous and len(args.seeds) != 1:
@@ -242,18 +341,27 @@ def main():
         parser.error("steps must be positive and seeds must be distinct")
     args.enable_cameras = True
     args.device = args.device or "cuda:0"
-    source = args.dit_repo.resolve()
-    variant = args.variant or args.checkpoint.with_name("az1_variant.json")
-    commit = subprocess.check_output(["git", "-C", str(source), "rev-parse", "HEAD"], text=True).strip()
-    sys.path.insert(0, str(source / "src"))
-    with args.checkpoint.open("rb") as weights:
-        digest = hashlib.file_digest(weights, "sha256").hexdigest()
     if args.out is None:
         parent = ROOT / "outputs/az1_baseline"
         parent.mkdir(parents=True, exist_ok=True)
         args.out = Path(tempfile.mkdtemp(prefix="dit_continuous_" if args.continuous else "dit_eval_", dir=parent))
     else:
         args.out.mkdir(parents=True, exist_ok=False)
+    if args.visualizer == [] and len(args.seeds) > HEADLESS_BATCH_SIZE:
+        run_headless_batches(args)
+    else:
+        evaluate(args)
+
+
+def evaluate(args):
+    from isaaclab.app import launch_simulation
+
+    source = args.dit_repo.resolve()
+    variant = args.variant or args.checkpoint.with_name("az1_variant.json")
+    commit = subprocess.check_output(["git", "-C", str(source), "rev-parse", "HEAD"], text=True).strip()
+    sys.path.insert(0, str(source / "src"))
+    with args.checkpoint.open("rb") as weights:
+        digest = hashlib.file_digest(weights, "sha256").hexdigest()
     with launch_simulation(None, args):
         import torch
         from dit_yuqi import serve_lemo
@@ -263,17 +371,24 @@ def main():
         with torch.no_grad():
             model = load_policy(args.checkpoint, variant, args.device)
             before = parameter_hash(model.policy)
-            env = make_env(args)
+            env = make_env(args, label_face_trials=not args.continuous)
             episodes = []
             try:
                 for seed in args.seeds:
                     folder = args.out / f"seed_{seed}"
                     folder.mkdir()
-                    video = folder / "cameras.mp4" if args.video else None
+                    video = folder / "cameras.mp4"
                     if args.continuous:
-                        row = run_continuous(env, model, seed, folder, video)
+                        row = run_continuous(env, model, seed, folder, video if args.video else None, limit=args.steps)
                     else:
-                        row = run_episode(env, model, seed, args.steps, video, folder / "steps.jsonl")
+                        # Record the scored trial itself. Publish only after ffmpeg closes the file.
+                        with tempfile.TemporaryDirectory(dir=folder, prefix=".recording_") as temp_dir:
+                            recording = Path(temp_dir) / video.name
+                            row = run_episode(env, model, seed, args.steps, recording, folder / "steps.jsonl")
+                            row["video_path"] = None
+                            if row["success"] or args.video:
+                                recording.replace(video)
+                                row["video_path"] = str(video.relative_to(args.out))
                     episodes.append(row)
                     (folder / "result.json").write_text(json.dumps(row, allow_nan=False, indent=2) + "\n")
                     print("[frozen Duo]", json.dumps(row), flush=True)
@@ -296,6 +411,15 @@ def main():
                            rtc_horizon=model.rtc_horizon, inference_ms=INFERENCE_MS, network_ms=serve_lemo.NET_MS,
                            board_step_deg=model.mirror.step_deg, board_div_slack_s=model.mirror.div_slack_s,
                            board_div_cap_deg=model.mirror.div_cap, episodes=episodes)
+            if not args.continuous:
+                counts = outcome_counts(episodes)
+                summary.update(success_criterion="shipping_label_up_on_right_conveyor", label_normal_local=[1, 0, 0],
+                               target_belt_paths=env.reward_tracker.cfg.target_belt_paths,
+                               target_belt_min_up_force_N=getattr(env.label_trial, "support_threshold_n", None),
+                               label_up_min_z=env.reward_tracker.cfg.label_up_min_z,
+                               episode_limit_seconds=args.steps / HZ, **counts)
+                print(f"[frozen Duo] {counts['successes']}/{counts['total_episodes']} successful "
+                      f"({counts['success_rate']:.1%}), {counts['falls']} fallen, {counts['timeouts']} timed out", flush=True)
             (args.out / "summary.json").write_text(json.dumps(summary, indent=2, allow_nan=False) + "\n")
             print(args.out / "summary.json", flush=True)
 

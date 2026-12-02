@@ -28,10 +28,9 @@ MODELS = {
 }
 COLLISION_APPROXIMATION = "convexDecomposition"
 LEMO_RIGHT_GRIPPER = "R_gripper_finger_left_joint"
-# Effective simulation drive fitted to measured openings in the AZ1 package replay.
+# Right-finger gains fitted to the AZ1 replay. Force limits come from the URDF.
 LEMO_RIGHT_GRIPPER_STIFFNESS = 6000.0  # N/m
 LEMO_RIGHT_GRIPPER_DAMPING = 28.0  # N s/m
-LEMO_RIGHT_GRIPPER_MAX_FORCE = 30.0  # N
 
 sys.path.insert(0, str(ROOT))
 lab_source = Path(os.environ.get("ISAACLAB_PATH", ROOT / "third_party/IsaacLab")) / "source/isaaclab"
@@ -71,7 +70,6 @@ def configure_lemo_right_gripper_drive(stage) -> None:
         raise RuntimeError(f"Missing active LEMO right finger drive: {path}")
     drive.GetStiffnessAttr().Set(LEMO_RIGHT_GRIPPER_STIFFNESS)
     drive.GetDampingAttr().Set(LEMO_RIGHT_GRIPPER_DAMPING)
-    drive.GetMaxForceAttr().Set(LEMO_RIGHT_GRIPPER_MAX_FORCE)
 
 
 def validate_usd(path: Path, robot: ET.Element) -> dict:
@@ -220,7 +218,6 @@ def validate_usd(path: Path, robot: ET.Element) -> dict:
             drive = UsdPhysics.DriveAPI(prim, axis)
             effort = float(limit.attrib["effort"])
             if robot.get("name") == "LEMO" and joint.get("name") == LEMO_RIGHT_GRIPPER:
-                effort = LEMO_RIGHT_GRIPPER_MAX_FORCE
                 gains = (drive.GetStiffnessAttr().Get(), drive.GetDampingAttr().Get())
                 if gains != (LEMO_RIGHT_GRIPPER_STIFFNESS, LEMO_RIGHT_GRIPPER_DAMPING):
                     raise RuntimeError(f"Calibrated drive gains mismatch: {prim.GetPath()}")
@@ -358,7 +355,6 @@ def main(args: argparse.Namespace) -> int:
                 LEMO_RIGHT_GRIPPER: {
                     "stiffness_N_per_m": LEMO_RIGHT_GRIPPER_STIFFNESS,
                     "damping_N_s_per_m": LEMO_RIGHT_GRIPPER_DAMPING,
-                    "max_force_N": LEMO_RIGHT_GRIPPER_MAX_FORCE,
                 },
             }
         destination.with_suffix(".validation.json").write_text(

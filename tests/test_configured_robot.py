@@ -45,6 +45,7 @@ def test_changing_only_asset_id_switches_all_three_entrypoints(task_config, asse
         assert len(cfg.robot_spawns) == 1
         assert cfg.robot_spawn.prim_path.endswith(f"/robopoint/{family}")
         assert cfg.robot_spawn.spawn_point == "/World/robopoint"
+        assert cfg.robot_spawn.arm_gravity_feedforward == (family == "lemo")
         assert JointActionSpec(default_joint_config(cfg.robot_spawns), cfg.robot_spawns).action_dim == 14
     scene = build_scene_cfg(spec)
     assert scene.robot.spawn.usd_path == get_robot_asset(spec.robot_spawn.asset_id).urdf_or_usd_path

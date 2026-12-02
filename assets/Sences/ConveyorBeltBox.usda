@@ -1,0 +1,23 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    metersPerUnit = 1
+    upAxis = "Z"
+    timeCodesPerSecond = 60
+    subLayers = [@ConveyorBelt.usd@]
+)
+
+over "PhysicsScene"
+{
+    uint physxScene:timeStepsPerSecond = 60
+    uint physxScene:maxPositionIterationCount = 8
+}
+
+over "World"
+{
+    over "longbox_a10" (
+        variants = { string parcelModel = "simple" }
+    ) {}
+}
+
+over "ConveyorPlayback" (active = false) {}

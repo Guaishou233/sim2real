@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 import torch
 
-from simulation_rl_infra.tasks.box_flip.moving_colliders import _intersects, _sdf_intersects
+from simulation_rl_infra.tasks.box_flip.moving_colliders import MovingColliders, _intersects, _sdf_intersects
 from simulation_rl_infra.tasks.box_flip.surface_contacts import SurfaceContacts, surrounds_center
 
 
@@ -122,6 +122,7 @@ def test_attached_backing_forces_combine_with_release_and_keep_partial_force_lab
     assert flags["contact_estimated"].item() and not flags["belt_contact"].item()
     assert monitor.link_normal_forces(0) is None
     assert monitor.backing_link_normal_forces(0).item() == 0.
+
     matrix[0, 0, 0] = 1.
     assert monitor.backing_link_normal_forces(0).item() == 1.
     monitor.surfaces[0] = SimpleNamespace(read=lambda: (False, False, True, True))
@@ -133,3 +134,14 @@ def test_attached_backing_forces_combine_with_release_and_keep_partial_force_lab
     flags = monitor.read()
     assert flags["worktop_contact"].item() and flags["worktop_support"].item()
     assert not flags["contact_estimated"].item()
+
+
+def test_shell_sees_discharge_arc_and_rounded_end():
+    moving = MovingColliders.__new__(MovingColliders)
+    moving.index, moving.plates = 0, []
+    pose = torch.tensor([[1., 2., 3., 0., 0., 0., 1.]])
+    body = SimpleNamespace(data=SimpleNamespace(root_link_pose_w=pose))
+    moving.rollers = [(body, "roller", .04, .46)]
+    for surface_point in ([1.04, 2., 3.], [1., 2.50, 3.], [1., 2., 3.04]):
+        assert moving.belt_contact(np.array([surface_point]), {"roller": 0.}, .001)
+    assert not moving.belt_contact(np.array([[1.04, 2.50, 3.]]), {"roller": 0.}, .001)

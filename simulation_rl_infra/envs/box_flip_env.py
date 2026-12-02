@@ -74,8 +74,9 @@ class BoxFlipEnv:
         self.action_adapter = None
         self.action_dim = self.action_spec.action_dim
         self.reward_tracker = TensorFlipRewardTracker(FlipRewardCfg(**getattr(cfg, "reward_config", {})))
+        self.label_trial = None
         self.contacts = None
-        if self.reward_tracker.cfg.landing_surface_paths:
+        if self.reward_tracker.cfg.landing_surface_paths or self.reward_tracker.cfg.target_belt_paths:
             if cfg.physics_backend != "physx":
                 raise ValueError("filtered landing-surface contact requires PhysX")
             self.runtime.scene_cfg.stage.spawn.activate_contact_sensors = True
@@ -109,7 +110,7 @@ class BoxFlipEnv:
         return dict(self.runtime.auto_masses)
 
     def reset(self, env_ids=None, *, seed: int | None = None, options=None):
-        del seed, options
+        del options
         indices = as_env_ids(env_ids, self.num_envs)
         if indices is not None:
             indices = [index for index in indices if 0 <= index < self.num_envs]
@@ -121,13 +122,21 @@ class BoxFlipEnv:
         self.action_adapter.reset(indices)
         if not self._boxes:
             self._bind_boxes()
-            if self.reward_tracker.cfg.landing_surface_paths:
+            if self.reward_tracker.cfg.label_up_min_z is not None:
+                from simulation_rl_infra.tasks.box_flip.label_trial import LabelFaceTrial
+                self.label_trial = LabelFaceTrial(self)
+            if self.reward_tracker.cfg.landing_surface_paths or self.reward_tracker.cfg.target_belt_paths:
                 from simulation_rl_infra.tasks.box_flip.contacts import BoxContacts
                 self.contacts = BoxContacts(self, self.reward_tracker.cfg.landing_surface_paths)
+        info = {}
+        if self.label_trial is not None:
+            info["placement"] = self.label_trial.reset(seed)
         poses = self._read_poses()
+        if self.label_trial is not None:
+            info["placement"]["center_pose_xyz_xyzw"] = poses[0, 0].tolist()
         self.reward_tracker.reset(poses, indices)
         self._last_obs = self._observe(poses)
-        return self._last_obs, {}
+        return self._last_obs, info
 
     def refill_boxes(self):
         """Start the next parcel at the USD infeed pose while the robot keeps moving."""
@@ -139,20 +148,35 @@ class BoxFlipEnv:
         return self._last_obs
 
     def step(self, action):
+        return self._step(action, render=True)
+
+    def step_board(self, action):
+        """Advance every physics substep; the board or video writer requests RGB separately."""
+        return self._step(action, render=False)
+
+    def capture_rgb(self):
+        return read_cameras(self.runtime, self.camera_config)
+
+    def _step(self, action, *, render):
         if self.action_adapter is None:
             raise RuntimeError("reset before applying configured joint actions")
         self.action_adapter.apply(action)
         physics_dt = float(self.runtime.sim.get_physics_dt())
         hz = getattr(self.cfg, "control_hz", None)
         frames = physics_steps_per_action(physics_dt, hz)
-        self.runtime.step(frames)
+        self.runtime.step(frames, render=render)
         poses = self._read_poses()
         contacts = self.contacts.read() if self.contacts is not None else {}
+        if self.label_trial is not None:
+            contacts.update(self.label_trial.target_support(poses, self.contacts))
         landed = (contacts["worktop_support"] & ~contacts["robot_contact"]) if contacts else None
-        reward, done, timeout, flags = self.reward_tracker.step(poses, frames * physics_dt, landed=landed)
+        reward, done, timeout, flags = self.reward_tracker.step(
+            poses, frames * physics_dt, landed=landed, target_belt_support=contacts.get("target_belt_support"))
         flags.update(contacts)
+        if self.label_trial is not None:
+            flags["box_center_pose_xyz_xyzw"] = poses
         info = {key: mask.tolist() for key, mask in flags.items()}
-        return self._observe(poses), reward, done, timeout, info
+        return self._observe(poses, capture_rgb=render), reward, done, timeout, info
 
     def close(self) -> None:
         if self._closed:
@@ -171,12 +195,15 @@ class BoxFlipEnv:
         self._boxes = self.box_suffixes
 
     def _read_poses(self):
+        if self.label_trial is not None:
+            return self.label_trial.pose().unsqueeze(1)
         return torch.stack([self.runtime.bodies.pose(path) for path in self._boxes], dim=1)
 
-    def _observe(self, poses) -> dict:
+    def _observe(self, poses, *, capture_rgb=True) -> dict:
         state = box_observations(poses)
         policy = {"box_state": state}
         if self.action_adapter is not None:
             policy["joint_state"] = self.action_adapter.observe()
-        policy.update(read_cameras(self.runtime, self.camera_config))
+        if capture_rgb:
+            policy.update(self.capture_rgb())
         return {"policy": policy}

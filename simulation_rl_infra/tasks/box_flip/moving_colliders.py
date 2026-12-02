@@ -154,16 +154,24 @@ class MovingColliders:
                     high = np.max([s[1] for s in shapes], axis=0)
                     self.links.append((robot, i, path, low, high, shapes))
         self.plates = []
+        self.rollers = []
         for body in runtime.scene.rigid_objects.values():
             path = body.root_view.prim_paths[env_index]
             if path in belts:
                 prim = stage.GetPrimAtPath(path)
+                if prim.IsA(UsdGeom.Capsule):
+                    capsule = UsdGeom.Capsule(prim)
+                    if capsule.GetAxisAttr().Get() != "Y":
+                        raise ValueError(f"expected a transverse discharge roller at {path}")
+                    self.rollers.append((body, path, capsule.GetRadiusAttr().Get(),
+                                         capsule.GetHeightAttr().Get() / 2))
+                    continue
                 if not prim.IsA(UsdGeom.Cube):
                     raise ValueError(f"expected a box conveyor proxy at {path}")
                 scale = np.linalg.norm(np.asarray(xforms.GetLocalToWorldTransform(prim))[:3, :3], axis=1)
                 half_size = float(UsdGeom.Cube(prim).GetSizeAttr().Get()) * scale / 2
                 self.plates.append((body, path, half_size))
-        if len(self.plates) != len(belts):
+        if len(self.plates) + len(self.rollers) != len(belts):
             raise ValueError("not all conveyor proxies are bound to live rigid bodies")
 
     def near_link(self, nodes, faces, margin, only_link=None):
@@ -191,7 +199,19 @@ class MovingColliders:
         return False
 
     def belt_contact(self, nodes, gaps, tolerance):
+        for body, path, radius, half_length in self.rollers:
+            pose = as_torch(body.data.root_link_pose_w)[self.index].cpu().numpy()
+            local = (nodes - pose[:3]) @ Rotation.from_quat(pose[3:]).as_matrix()
+            local[:, 1] -= local[:, 1].clip(-half_length, half_length)
+            separation = np.linalg.norm(local, axis=1) - radius
+            if (np.abs(separation - gaps[path]) <= tolerance).any():
+                return True
+        return any(len(points) for points in self.plate_top_points(nodes, gaps, tolerance))
+
+    def plate_top_points(self, nodes, gaps, tolerance, paths=None):
         for body, path, size in self.plates:
+            if paths is not None and path not in paths:
+                continue
             pose = as_torch(body.data.root_link_pose_w)[self.index].cpu().numpy()
             rotation = Rotation.from_quat(pose[3:]).as_matrix()
             normal = rotation[:, 2]
@@ -202,6 +222,4 @@ class MovingColliders:
             on_plane = np.abs(vertical_gap - gaps[path]) <= tolerance
             # Intersection with the moving top rectangle, including its yaw.
             xy = local[on_plane, :2] - vertical_gap[on_plane, None] * rotation[2, :2]
-            if (np.abs(xy) <= size[:2]).all(axis=1).any():
-                return True
-        return False
+            yield nodes[on_plane][(np.abs(xy) <= size[:2]).all(axis=1), :2]

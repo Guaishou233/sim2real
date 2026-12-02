@@ -11,7 +11,7 @@
 | 场景 | [ConveyorBelt.usd](assets/Sences/ConveyorBelt.usd)，机器人在运行时挂载 |
 | 默认机器人 | `lemo_bi`，一个双臂实例，左右臂座中心距当前配置为 `0.5 m` |
 | 生成点 | USD 中的 `/World/robopoint`；继承位置和绕 Z 轴 130° 的朝向 |
-| 任务物体 | 从 USD 发现一个 17 × 10 × 12 cm 封口纸箱。PhysX GPU 默认使用可变形箱壁，Newton 使用同尺寸刚体 |
+| 任务物体 | 17 × 10 × 12 cm、0.10 kg 的单刚体纸箱。一个长方体负责碰撞，原纸箱网格和贴图负责渲染 |
 | 动作 | 默认 14 维绝对关节目标，关节单位为度、夹爪开度为 0–100 |
 | 遥操 | 默认键盘控制仿真；显式启用真机模式后按机型选择主臂工作站，也支持本地 ROS 2 反馈 |
 | 强化学习 | RLinf Online PPO：MLP 箱体状态策略、Speed-RLT 视觉修正策略 |
@@ -72,6 +72,65 @@ OMNI_KIT_ACCEPT_EULA=yes "$SIMRL_PYTHON" scripts/check_curobo.py --isaacsim
 - **Newton/Kamino** 打开 Kit 内的 **Newton Colliders** 面板。首次打开需要构建显示几何，之后切换会复用面板。面板从相同视角显示 Newton 解析后的刚体碰撞形状。移动主视口镜头或机械臂时，两边同步更新。如果使用独立的 Newton GL 视窗，可在 **Visualization Markers → Show Collision** 中切换。
 
 按钮只控制调试显示。机器人自身碰撞由任务 YAML 的 `robot.self_collisions` 控制，即使该项为 `false`，仍可以查看各连杆的碰撞体。PhysX 显示轮廓期间，策略相机与视口分开渲染，头部和腕部 RGB 采集时隐藏调试线框。
+
+## LEMO 双臂传送带仿真与真机校准
+
+已有真机记录可直接用于回放。脚本在 `box_flip` 的 `ConveyorBelt.usd` 中加载 `lemo_bi`，从记录的初始反馈开始，按原时间轴向仿真下发左右臂和夹爪目标，再把 PhysX 反馈与真机反馈比较。任务 YAML 中的机器人安装位、臂距、纸箱和传送带物理继续生效。回放不连接真机。[启动脚本](scripts/calibrate_lemo.sh) · [验证方案](https://chatgpt.com/s/t_6b07cbba8bb881919cdfc47f45c1697f)
+
+在仓库根目录执行下面的命令。示例使用本机已有的 AZ1/LEMO 分拣记录，取 episode 0 的前 24 秒。去掉 `--duration 24` 即回放整个 episode。读取 Parquet 需要在 lab3 环境安装 `pyarrow`，例如 `uv pip install --python ~/.venvs/lab3/bin/python pyarrow`。
+
+```bash
+export OMNI_KIT_ACCEPT_EULA=yes
+./scripts/calibrate_lemo.sh --recording outputs/az1_real_replay_hGZcBg/source --episode 0 --duration 24
+```
+
+`--recording` 接受含 `session.json`、`meta/info.json` 和 `data/**/*.parquet` 的 AZ1/LEMO LeRobot 归档，以通道名分别解析 `action` 和 `observation.state`。两侧各有 6 个关节（度）和一个 G1Z 开度（0–100）。关节 RMSE 采用同一时间区间内的仿真与真机反馈，不平移轨迹以消除延迟。归档按相机帧记录时，以保存的帧率为准。本机这段记录为 30 Hz，每帧约 33.3 ms，足以比较轨迹和夹爪开度百分点，不能鉴定 20 ms 的响应延迟。没有独立 TCP 位姿、开口毫米值或包裹测量时，相应项显示待测。报告中的带面速度来自仿真，验证真机带速或箱体输送误差需对应的真机观测。
+
+脚本在终端打印报告位置。默认输出 `outputs/robot_validation/<时间戳>/`，也可用 `--out 新目录` 指定。用浏览器打开 `report.html` 查看判定、逐关节误差与对照曲线，`report.json` 保存阈值、输入摘要、数据范围、资产和 Play 后实际参数。每条可回放的轨迹还输出仿真反馈和实际下发目标 CSV。已测超限记为失败，缺少的项目记为待测；`--strict` 对通过、未通过、待测分别返回 0、2、3。无参数运行可单独检查资产与场景装配。
+
+### 导入其他日志与补充测量
+
+```bash
+./scripts/calibrate_lemo.sh --prepare outputs/robot_validation/session_01
+./scripts/calibrate_lemo.sh --session outputs/robot_validation/session_01/session.json
+```
+
+`--prepare` 创建空测量表和离线参考命令。其他控制器日志可转成带表头的 CSV，在 `session.json` 的 `trials` 中登记。以真实下发的目标和独立反馈填写，时间须来自同一时钟并严格递增，反馈覆盖首条至最后有效指令。相机视频或仅有目标的轨迹不能直接给出关节跟踪误差。
+
+```json
+{"id":"conveyor_run_1","kind":"multi_joint","split":"validation","commands":"commands.csv","feedback":"feedback.csv","feedback_gripper_unit":"pct"}
+```
+
+| 输入 | 字段与单位 |
+| --- | --- |
+| 动态指令、反馈 | `t_s`，`L_arm_joint1…6`、`R_arm_joint1…6`（度），`left_opening_pct,right_opening_pct`。若反馈为实测指间距，使用 `left_width_mm,right_width_mm` 并设 `feedback_gripper_unit` 为 `mm`。两个夹爪分别计分 |
+| 静态姿态 `poses.csv` | 12 个带 `cmd_` 前缀的关节目标、12 个编码器角、两个开度目标、可选的两个实测开口宽度及左右 TCP 的 `x_m,y_m,z_m,qx,qy,qz,qw`（分别带 `left_`、`right_` 前缀） |
+| TCP 和安装 | 在 `base_link` 中测量。配置 `tools.left/right` 的腕部到 TCP 的平移（米）与旋转（XYZW）。默认取对应腕部 `L_arm_link6`、`R_arm_link6` 的原点。SDK 正解在 `pose_source` 中标为 `sdk_fk`，物理精度验收需外部测量 |
+
+静态验收每臂覆盖 20–50 个不同姿态。关节保持误差限 0.5°，TCP 位置限 5 mm、姿态限 1°，夹爪开口限 1 mm。资产层核对 URDF、USD 及启动后 PhysX 的参数，并读取臂距、带板和有效驱动。
+
+传送带任务默认启用 `robot.arm_gravity_feedforward.lemo_bi: true`。仿真遥操、策略脚本、RL 和校准回放在每个物理步按各环境当前姿态计算重力补偿力矩，与左右臂 12 个旋转关节的位置驱动一起施加。夹爪按开度控制，场景重力和物体接触由物理求解器处理。校准报告的资产检查显示前馈是否启用，JSON 的 `asset.runtime.gravity_feedforward_joints` 列出实际绑定的关节。将该配置改为 `false` 并重新启动仿真可复现无补偿对照。
+
+| 动态实验 `kind` | 对照与判定 |
+| --- | --- |
+| `multi_joint` | 多关节联动，逐关节 RMSE，默认最差关节 ≤1°。独立验证轨迹标 `split: validation` |
+| `step`、`sine`、`constant_speed` | 12 个关节分别做单阶跃，报告 10% 响应延迟差（限 20 ms）、上升时间、稳定时间与超调。往复实验覆盖至少两种频率或速度 |
+| `payload` | 与空载回放使用相同指令，指定 `payload` 的 `arm`（`left/right`）、`mass_kg`、`size_m`、`center_in_wrist_m`。临时 USD 层按实测质量和尺寸合并固连长方体负载惯量 |
+| `grasp` | 指定 `arm`、`parcel_index`（默认 0）、实物 `object_mass_kg`、`object_size_xyz_m`、箱体物理中心及箱轴在基座系的初始位姿 `object_pose_base_xyzw`、持物区间 `hold_s` 和真机持物离台结果 `held_clear`。反馈另含 `grip_force_n,slip_mm`，阈值由实验在 `thresholds` 给出。形变箱壁未提供逐指接触力读数，报告保留该项待测 |
+
+**现场采集静态姿态**　在仿真电脑的仓库根目录执行以下命令。先用工作站原有的遥操程序让 LEMO 真机进入遥操，再另开终端启动采集器。
+
+```bash
+/usr/bin/python3 scripts/record_lemo_calibration.py --poses
+```
+
+同一份 `poses.csv` 同时由一个采集器写入。重复启动时，终端会提示文件占用情况，并在可用时显示原采集进程的 PID 和终端号。回到原终端即可继续采样。需要换窗口时，在原采集终端按 Ctrl+C，再到新窗口启动，后续姿态会追加到同一份 CSV。
+
+采集器通过任务配置中的 SSH 别名 `lemo` 订阅机器人本机的 ROS 2 域。双臂和夹爪目标来自 `/motion_target/target_joint_state_arm_{left,right}` 和 `/motion_target/target_position_gripper_{left,right}`，反馈来自 `/hdas/feedback_arm_{left,right}` 和 `/hdas/feedback_gripper_{left,right}`。每次摆稳后直接按 Enter，并保持到终端显示「已记录」。脚本自动保存真机夹爪反馈。如果同时用卡尺测了指间距，可输入两项实测毫米数后按 Enter；直接回车时这两栏留空。采集器将一行追加到本机 `outputs/robot_validation/lemo_field_session/poses.csv`，Ctrl+C 结束。缺少新鲜指令时会列出等待的话题，可在真机遥操开始持续发目标后重试。
+
+G1Z 电机角使用 rad。现场 HDAS 反馈话题发布 0–100 的开度，记录器同时保留原值和按所选 G1Z 配置折算的等效电机角，公式为 `close_ref_rad + (open_rad - close_ref_rad) * feedback_pct / 100`。当前两侧的闭、开参考角分别为 +2.87、−2.87 rad。CSV 中的 `*_feedback_pct`、`*_feedback_rad`、`*_close_ref_rad` 和 `*_open_rad` 记录反馈与换算依据。仿真使用移动手指的归一化开度映射到同一角度参考，角差仅作诊断。若接入直接发布弧度的独立 ROS 话题，可在静态模式显式传入两路 `--feedback-gripper-topics` 和 `--feedback-gripper-unit rad`。毫米误差只比较独立的指间距测量。
+
+当前现场没有对外发布独立测得的 TCP，默认记录关节与开口宽度。CSV 的 TCP 字段留空，报告标为待测。有外部测量时，可用 `--pose-topics` 接入在 `base_link` 中发布的左右 `PoseStamped`。同一会话可以包含带 TCP 和未测 TCP 的行，TCP 验收按有读数的不同姿态计数。可用 `--session` 另选会话，`--local-ros` 在当前 ROS 域订阅。原有显式传入目标话题的调用仍在当前域运行。动态采集可以运行 `python3 scripts/record_lemo_calibration.py --help` 查看参数。
 
 ## 遥操
 
@@ -238,7 +297,7 @@ export OMNI_KIT_ACCEPT_EULA=yes
 | 模板 | `simrl_ppo_mlp.yaml` | `simrl_ppo_speed_rlt.yaml` |
 | 输入 | 选中盒子的 7 维位置与朝向特征 | 三路 RGB、14 维实测关节状态、已有修正偏移 |
 | 输出 | 默认每次 1 个控制步的关节目标 | 每次 30 个控制步的关节目标块 |
-| 控制频率 | 任务配置默认 60 Hz，PhysX 薄壳每个动作保持两个物理步 | 30 Hz |
+| 控制频率 | 任务配置默认 60 Hz，PhysX 主场景每个动作保持两个物理步 | 30 Hz |
 | 可训练部分 | RLinf 内置 MLP 策略与价值头 | 原修正 Actor、高斯标准差和新增价值网络 |
 | 冻结部分 | 无视觉编码器 | DINOv2、RL-token、基础动作策略 |
 | 环境数 | 启动脚本强制为 1 | 可通过 `NUM_ENVS` 设置 |
@@ -278,17 +337,27 @@ MAX_EPOCHS=1 MAX_STEPS=240 ./scripts/train_rlinf.sh mlp box_flip lemo \
 
 Newton 在场景克隆期间构建物理模型，因此在克隆前为每段传送带生成运动学盒形碰撞体。Kamino 使用带面的给定速度求解它与货物的摩擦接触。碰撞板取 5 mm 接触余量，使轻放的箱子由运动带面支撑，减少下方固定面板同时承重。机器人使用资产中声明的碰撞过滤对。Newton 将过滤对写在刚体上，以覆盖网格分解后的全部凸体。Kamino 为每环境预留 2048 个接触点，已用默认 LEMO 完成单环境 240 步 PPO 采样与双环境状态读写检查。
 
-### 刚体对照与 Newton 场景
+### 六面箱壁刚体对照场景
 
-[刚体对照场景](assets/Sences/ConveyorBeltRigid.usda) 在同一仓库选取 `parcelModel=rigid`，沿用 60 Hz 物理步频。Newton/Kamino 通过任务 YAML 的 `scene.usd_by_backend.newton` 选择该场景。顶盖、底板和四块侧板在 `RigidBody` 变体中组成一个刚体，六块板只在边缘相接。外尺寸按长 × 宽 × 高为 **17 × 10 × 12 cm**，沿箱体局部 X、Y、Z 分别为 0.10、0.17、0.12 m。按 3 mm 壁厚，内腔长 × 宽 × 高为 16.4 × 9.4 × 11.4 cm。空箱质量沿用 **0.10 kg** 的估算值，原估算参考一款外尺寸 25.6 × 15.6 × 16.0 cm 的单层瓦楞纸箱。质量均匀分配在六面箱壁上，质心位于箱体中心。PhysX 和 Newton 共用局部 X、Y、Z 三轴惯量，分别为 0.00053746、0.00033643、0.00048836 kg·m²。箱壁生成脚本按目标尺寸调整 CAD 箱皮和贴花，重建六面碰撞体，并按任务 USD 的 `physics:mass` 重算惯量。[参考纸箱规格](https://www.enviropack.de/faltkarton-250-x-150-x-150-mm-1-wellig.html) · [箱壁生成脚本](scripts/prepare_longbox_shell.py) · [纸板材质](materials/physics/physics_cardboard.usda)
+[刚体对照场景](assets/Sences/ConveyorBeltRigid.usda) 在同一仓库选取 `parcelModel=rigid`，沿用 60 Hz 物理步频。它用于复现六面箱壁对照试验。Newton/Kamino 默认通过任务 YAML 选择与冻结评估相同的单碰撞体纸箱。顶盖、底板和四块侧板在 `RigidBody` 变体中组成一个刚体，六块板只在边缘相接。外尺寸按长 × 宽 × 高为 **17 × 10 × 12 cm**，沿箱体局部 X、Y、Z 分别为 0.10、0.17、0.12 m。按 3 mm 壁厚，内腔长 × 宽 × 高为 16.4 × 9.4 × 11.4 cm。空箱质量沿用 **0.10 kg** 的估算值，原估算参考一款外尺寸 25.6 × 15.6 × 16.0 cm 的单层瓦楞纸箱。质量均匀分配在六面箱壁上，质心位于箱体中心。PhysX 和 Newton 共用局部 X、Y、Z 三轴惯量，分别为 0.00053746、0.00033643、0.00048836 kg·m²。箱壁生成脚本按目标尺寸调整 CAD 箱皮和贴花，重建六面碰撞体，并按任务 USD 的 `physics:mass` 重算惯量。[参考纸箱规格](https://www.enviropack.de/faltkarton-250-x-150-x-150-mm-1-wellig.html) · [箱壁生成脚本](scripts/prepare_longbox_shell.py) · [纸板材质](materials/physics/physics_cardboard.usda)
 
 PhysX 中六面箱壁共用这只纸箱局部的柔顺接触材质。法向弹簧刚度取 160,000 N/m，阻尼取 85 N·s/m，用来减小手指将空箱压在台面时的高频振动。这两个数来自旧尺寸箱体的仿真压箱对照，实际纸板的抗压曲线仍待测量。六面箱壁保持刚性，折痕和永久压溃超出本模型范围。上述压箱对照在默认 PhysX GPU 后端完成。[PhysX 材质参数定义](https://docs.omniverse.nvidia.com/kit/docs/omni_usd_schema_physics/latest/physxschema/class_physx_schema_physx_material_a_p_i.html)
 
 进料皮带面比接驳台面高约 3.7 cm。左臂将纸箱压在原 CAD 薄板上时，PhysX 可对紧邻的板面报告厘米级穿透，在单个物理步将箱子向上推出。任务场景按原 CAD 的上表面、弧形缺口和下缘高度重建一个封闭的台面碰撞网格，台面静、动摩擦系数均为 0.15。台面接触评分仍读取 `TransferTable/Worktop/Part_250/Collision`。[台面碰撞网格生成脚本](scripts/prepare_transfer_worktop_collision.py)
 
-### 默认 PhysX GPU 纸箱
+### 可选的白色快递袋
 
-[默认场景](assets/Sences/ConveyorBelt.usd) 的 `/World/longbox_a10` 选取 `parcelModel=deformable`。[此前的 Surface 入口](assets/Sences/ConveyorBeltSurface.usda) 和[薄壳实验入口](assets/Sences/experiments/ConveyorBeltDeformable.usda) 也能打开此纸箱。重新创建场景后生效。物理求解使用 120 Hz。通常每个 60 Hz 动作保持两个物理步，冻结 AZ1 的每个 30 Hz 动作保持四步。
+在项目的 Isaac Sim 6.2 环境中直接打开主场景，点击 **Play** 即可看到白色快递袋从进料宽带随带向下游移动。如果 Isaac Sim 弹出场景脚本确认框，允许本场景运行 `conveyor_playback.py`。脚本在当前会话中创建六块动态碰撞板和一个端辊，每个物理步复用项目的带板驱动，快递袋靠接触摩擦输送。点击 **Stop** 后再次播放会从初始位置开始。[主场景](assets/Sences/ConveyorBelt.usd) · [播放脚本](assets/Sences/conveyor_playback.py)
+
+快递袋平放在进料带上，场景实例位于 `/ConveyorPlayback/Mailer`，缩放为 `(1, 1, 1)`。资产初始外尺寸沿自身 X、Y、Z 约为 **17.9 × 8.0 × 22.5 cm**。包裹总质量由 `Generate_a_SimReady` 上的 `omniphysics:mass` 指定，当前为 **0.30 kg**。配套 MuJoCo 刚体模型使用相同的尺寸和质量。遥操、策略和 RL 克隆主场景的 `/World`，继续使用任务配置选定的纸箱。[快递袋 USD](assets/objects/opaque_white_poly_mailer/isaac_opaque_white_poly_mailer.usd) · [MuJoCo 模型](assets/objects/opaque_white_poly_mailer/opaque_white_poly_mailer.xml)
+
+窄面着带时，先确认 Stage 里出现了进料宽带的动态碰撞板 `/World/ConveyorProxy_0`。找不到它时，重新打开主场景，允许运行场景脚本，并检查 Console 中的脚本加载错误。袋子在 120 Hz 下启用推测式连续碰撞检测（Speculative CCD），仿真网格分辨率为 8，碰撞源网格的目标三角面数为 1500，每步求解 40 次，最大穿透修正速度为 15 m/s。较粗的体积网格让窄边撞击时的接触更容易收敛，也降低了局部形变的空间精度。进料宽带中央的 Play 时间线实测中，窄侧面从 0.50 m 落下时，外观网格最深短暂进入带面约 12 mm；从 1.0 m 略倾斜着带时约 28 mm。两次袋子均回到带面并向下游移动。
+
+白色快递袋朝上的宽面（资产局部 +Y 侧）中央斜贴一张约 8.1 × 4.6 cm 的暖白色面单，印有两条条码和虚构分拣信息。面单烘焙在袋身的颜色贴图中，在 Isaac Sim 中随袋面弯曲。MuJoCo 刚体模型使用同一张贴图。
+
+### 可选的 PhysX GPU 可变形纸箱
+
+[薄壳场景](assets/Sences/ConveyorBeltSurface.usda) 和[薄壳实验入口](assets/Sences/experiments/ConveyorBeltDeformable.usda) 显式选择 `parcelModel=deformable`。重新创建场景后生效。物理求解使用 120 Hz。通常每个 60 Hz 动作保持两个物理步，冻结 AZ1 的每个 30 Hz 动作保持四步。
 
 纸箱外形为长 17、宽 10、高 12 cm，壁厚 3 mm，总质量按封口空箱估算为 100 g。六面共用棱边，346 个节点、688 个三角面同时用于碰撞和贴图。两指施力时，接触处可以局部凹陷，松手后有弹性恢复。88 个棱边节点连接到随箱自由运动的内限位，用于减小尖锐夹指穿墙的程度。薄壳承担 40 g，内限位承担 60 g，两者的合成质心与惯量按原箱设计。限位表面位于纸板中面向内 3.7 mm 处，计入静止接触距离后，距名义外表面的行程约 2 mm。各向同性等效杨氏模量为 30 MPa、泊松比 0.25。这些是仿真假设。瓦楞方向、封箱胶带的剥离、永久压溃与箱内货物尚未建模。[形变与材质生成器](scripts/prepare_longbox_deformable.py) · [内限位生成器](scripts/prepare_longbox_backing.py) · [PhysX 薄壳材质](https://docs.omniverse.nvidia.com/kit/docs/omni_physics/latest/dev_guide/deformables/deformable_bodies.html)
 
@@ -296,7 +365,7 @@ PhysX 中六面箱壁共用这只纸箱局部的柔顺接触材质。法向弹�
 
 另以一组冻结 AZ1 的 430 拍关节目标回放 1720 个物理步，按 0.75 mm 间距采样实际机器人碰撞表面。左指最深越过箱壁中面 1.24 mm，采样点均未越过名义内壁。最大局部内凹 1.11 mm，这次回放未翻面。
 
-先运行 `scripts/prepare_longbox_shell.py` 可以重建刚体壁板及总箱惯量，再运行 `scripts/prepare_longbox_deformable.py` 重建薄壳及内限位。诊断命令读取当前默认箱体。
+先运行 `scripts/prepare_longbox_shell.py` 可以重建刚体壁板及总箱惯量，再运行 `scripts/prepare_longbox_deformable.py` 重建薄壳及内限位。压箱诊断默认读取薄壳场景。
 
 ```bash
 source scripts/lab3_env.sh
@@ -373,7 +442,11 @@ assets/data/model/speed_rlt/
 
 [eval_az1_box_flip.py](scripts/eval_az1_box_flip.py) 通过原版 `dit_yuqi.serve_lemo.LemoPolicy` 加载 `assets/data/model/AZ1_1114g_scratch_gc14_onconv_nostill_1113jrecipe_big768x12/step_017000.pt` 和同目录的 `az1_variant.json`。从 OSS 下载的 5 个清单项均通过 SHA-256 校验。模型进程按 checkpoint 加载网络和归一化统计，执行双臂第五关节反向映射和夹爪 0–100 ↔ 0–70 映射。Isaac 进程使用任务 YAML、三路 640×400 RGB、14 维绝对关节目标和原版 SimBoard。两进程仅通过本机套接字通信。
 
-两个冻结 AZ1 入口共用 [box_flip_piper.yaml](simulation_rl_infra/rlinf/configs/env/box_flip_piper.yaml) 的 `az1_sim_control.arm_target_speed_deg_s`。默认 30°/s，在 30 Hz 下，左右臂的每个转轴目标每拍最多向新目标移动 1°。适配器对板端目标应用该限幅，然后将结果交给现有位置驱动。夹爪仍按模型给出的开度动作。运行汇总的 `arm_target_speed_limit_deg_s` 记录实际采用的上限。修改配置后重新启动评测。要回放旧设置，可填 `null`，此时使用动作布局的 0.15 rad/拍。
+[主场景](assets/Sences/ConveyorBelt.usd) 和两个冻结评估入口共用[单刚体纸箱](assets/objects/longbox/longbox_a10_simple.usda)。纸箱沿用进料带上的初始位姿、0.10 kg 质量和原有惯量，碰撞只用一个 17 × 10 × 12 cm 的长方体。相机继续渲染原网格、逐面 UV 和纸板 MDL 材质，使用原颜色、法线和 ORM 纹理。[冻结评估场景层](assets/Sences/ConveyorBeltAZ1.usda) 从主场景继承 120 Hz 物理步频，每个 30 Hz 关节目标保持四个物理步，位置求解迭代上限为 8。用 `--scene_usd assets/Sences/ConveyorBeltSurface.usda` 可选择可变形纸箱。
+
+在原先的 60 Hz 冻结评估中，进料带下方的固定面板承担了停住纸箱约 93% 的重量，种子 0 运行 30 秒全程没有台面接触。恢复主场景步频后，1117Li 冻结模型的种子 0 和 1 均在第 125 拍（4.17 秒）从进料带接触紫色接驳台，4.73 秒时已完全离带落稳。两轮带窗口评估各运行 900 拍，实际耗时分别为 30.011 秒和 30.008 秒，均未达到翻面成功条件。此前直接用 Isaac Sim 时间线播放原始运动学带面的对照中，纸箱首次接触台面约为 3.42 秒。
+
+两个冻结 AZ1 入口按 30 Hz 执行板端发布的关节目标。任务配置 [box_flip_piper.yaml](simulation_rl_infra/rlinf/configs/env/box_flip_piper.yaml) 默认将 `az1_sim_control.arm_target_speed_deg_s` 设为 `null`，沿用双臂动作布局原有的 0.15 rad/拍（约 8.59°/拍）。关节位置范围取自机器人资产，夹爪按模型开度执行。运行汇总的 `arm_target_speed_limit_deg_s` 记录仿真适配器的有效上限，默认约 257.8°/s。复现下述历史对照实验时，可显式配置 30°/s 并重启评估。
 
 此前用 17 × 10 × 12 cm、0.10 kg 的刚性对照箱复验 1117Li。种子 0 下，箱子先从台面上方 8.47 cm 自由落下。原设置在 6.80 秒时将箱体质心横向扫出接驳台，随后输送带接住箱子。固定相同的 430 拍板端目标，只调整目标限速，箱体水平峰速从 2.32 降至 0.47 m/s。分别用各自相机观测闭环执行 430 拍，水平峰速从 2.32 降至 0.39 m/s，箱臂接触期间各连杆法向力幅值之和的峰值从 147.5 降至 54.2 N，限速后的箱体质心全程留在台面范围内。另一种子（1）的两次闭环均留在台面，限速前后水平峰速为 0.19 和 0.16 m/s，法向力峰值为 70.3 和 38.9 N。四次闭环均未完成翻面。在当前尺寸的可变形薄壳上回放种子 0 原版的 430 拍目标，各运行 1720 个物理步，壳与内限位组合质心的水平峰速从 1.02 降至 0.48 m/s。该上限约束仿真中的关节目标。关节的实测速度和箱壁接触力取决于驱动、姿态和碰撞。
 
@@ -399,18 +472,27 @@ export PYTHONPATH="$PWD/third_party/DIT_Yuqi_az1/src:$PWD/../Speed-RLtoken/src:$
 
 提供训练好的 `--rl-token /path/to/best.pt` 后，入口按 token 内嵌摘要核对本地 DINOv2，并把冻结编码器输出写入回放的 `z_rl`。这两个 OSS 发布包仅含基础策略。正例测试分别验证了机器人触箱信号和落台成功信号。当前原始 AZ1 入口用于冻结评测和回放采集；在线 TD3 的持久 Learner、Actor 权重同步及速度 Critic 训练仍待接入。
 
-### 只用 DIT_Yuqi 的冻结策略和动作队列测试 1117Li
+### LEMO 冻结 SFT 策略翻包成功率（1117Li）
 
 [eval_az1_dit.py](scripts/eval_az1_dit.py) 从 DIT_Yuqi 的 `az1` 分支加载 `LemoPolicy` 和 `BoardMirror`，默认权重为原始发布包 `AZ1_1117Li_ft1114g_lag31_d1116/step_008000.pt`。本机检出目录为 `third_party/DIT_Yuqi_az1_1117`，提交为 `8a8d8d0`。可用 `--dit-repo` 选择其他兼容检出。入口直接向 Isaac 关节适配器发送板端拼接、限幅后的 14 维绝对目标。在执行前后计算冻结参数摘要，同时检查已加载模块，核验整个测试未导入 `speed_rltoken` 或 `dit_yuqi.rlt`。
 
 ```bash
 source scripts/lab3_env.sh
 OMNI_KIT_ACCEPT_EULA=yes OMP_NUM_THREADS=4 "$SIMRL_PYTHON" scripts/eval_az1_dit.py \
-  --device cuda:0 --viz none --steps 720 --seeds 0 1 2 --video \
-  --out "outputs/az1_baseline/1117Li_dit_only_$(date +%Y%m%d_%H%M%S)"
+  --device cuda:0 --viz none --episodes 100
 ```
 
-每个种子使用同一 USD 初态。为了与此前的冻结测试比较，模型使用 `speed=1.0`、连续夹爪、平滑窗口 7、RTC 20 和 30 Hz，仿真执行端应用任务配置的关节目标限速；按 65 ms 推理加 40 ms 网络模拟时延。每个种子单独保存三相机视频、逐拍关节目标与实测状态、箱体倾角和接触标记。运行汇总包含模型和源码路径、SHA-256、板端参数、任务成功与掉落结果。
+每轮最多 **30 秒仿真时间**（30 Hz，共 900 拍）。成功要求在同一个控制拍测得**白色面单朝上，且右侧出料带实际承托纸箱**。面单在箱体局部 +X 面，朝上容差为 30°。右侧出料带是接驳台旁 `SplitBeltConveyor` 的两条平行黑带 `Part_171` 和 `Part_045`，源带面路径配置在任务 YAML 的 `az1_sim_control.label_trial_target_belts`。箱心须在两条带面的整体水平轮廓内且高于带面。刚体纸箱按实测位姿计算旋转后的最低点，箱底到带面的间隙最多为 2 mm，且两条带对箱体的合计向上法向力至少达到箱重的一半（当前约 0.49 N）。对可选薄壳模型，用贴合目标带面的节点围住箱体及内限位质心投影来估计承托。纸箱可随带移动，第 900 拍仍可成功。达标前掉落记为失败，到时仍未达标记为超时。每轮结束后自动复位场景、双臂、动作队列和策略历史。
+
+每轮种子同时确定策略采样和纸箱起始位姿。纸箱在进料带的 USD 生成点附近沿带和横带各随机平移最多 5 cm，水平转角在 −180° 至 +180° 间采样，初始顶面从五个没有白色面单的箱面中等概率选择。按旋转后的纸箱尺寸将箱底放在带面上，完整投影距带边至少 5 mm，然后从静止释放。
+
+`--episodes 100` 使用种子 0 至 99，默认运行 3 轮。也可用 `--seeds 3 7 11` 复现对应的初态，或用 `--steps` 覆盖每轮步数。终端打印成功轮数、总轮数与成功率。默认结果目录为 `outputs/az1_baseline/dit_eval_*/`，`summary.json` 中的 `success_rate` 为成功轮数除以总轮数（0–1），`falls` 和 `timeouts` 分别统计掉落和超时。每轮的 `seed_*/result.json` 记录实测起始箱心位姿 `placement.center_pose_xyz_xyzw`、初始顶面、终止原因和仿真秒数。`steps.jsonl` 逐拍记录面单法线的竖直分量 `label_up_z`、箱心是否在目标带上方 `target_belt_center_over`、承托判定 `target_belt_support`，以及刚体箱底到带面的间隙 `target_belt_bottom_gap_m` 和实测向上法向力 `target_belt_up_force_N`。
+
+无窗口批量评测（`--viz none`）每个仿真进程最多运行 8 轮。每批校验模型参数摘要，进程异常退出时用相同种子重试该批一次。汇总前核对各批的模型、判据及参数一致，并按种子各计一次。已完成批次的回合保存在指定结果目录中。
+
+批量评测默认自动保存每个成功回合的 `seed_*/cameras.mp4`。视频由 FFmpeg 以 30 fps 编码，从左到右依次是头部、左腕、右腕视角。每个控制步结束后采一帧，最后一帧对应终止判定。超时和掉落回合的临时录像会自动清除。加 `--video` 可保留所有回合。每轮 `result.json` 和汇总 `summary.json` 的回合记录都包含 `video_path`，路径相对于本次运行的输出目录，未保留录像时为 `null`。
+
+模型使用 `speed=1.0`、连续夹爪、平滑窗口 7、RTC 20 和 30 Hz。推理和网络的模拟时延分别为 65 ms 和 40 ms。每个种子单独保存逐拍关节目标与实测状态、箱体倾角和接触标记。运行汇总还包含模型和源码路径、SHA-256 及板端参数。
 
 要在 Isaac Sim 里观察 1117Li 持续尝试，可在仓库根目录运行
 
@@ -423,6 +505,8 @@ OMNI_KIT_ACCEPT_EULA=yes OMP_NUM_THREADS=4 "$SIMRL_PYTHON" scripts/eval_az1_dit.
 `--continuous` 启动时复位一次。此后，双臂以 30 Hz 执行队列中的关节目标，队列余量降到预取阈值时，模型使用最新的三路相机观测、关节状态及所需的历史头部图像生成下一段动作。只要当前箱子还在场内且未达到翻面成功条件，策略就一直尝试。成功或掉落时，仿真将该箱体放回 USD 定义的来料位作为下一件包裹，并重新计分。双臂保留当时的关节状态，动作队列和模型历史跨包裹延续。
 
 在视口里可暂停或继续播放，在启动终端按 `Ctrl+C` 结束。每次运行使用独立的 `outputs/az1_baseline/dit_continuous_*` 目录，`seed_0/progress.jsonl` 每 10 秒仿真时间及每次补料时记录推理请求数和箱子结果。种子默认为 0，可用 `--seeds 1` 等指定单个种子。需要保存整段三相机录像时加 `--video`。
+
+实时窗口以 1 倍速为目标。推理期间控制板继续消费已有动作，决策时采集三路 640 × 400 图像。控制与物理按固定步长执行，视口刷新频率根据每拍剩余时间调整。使用 `--continuous --steps 900` 可运行 30 秒仿真后自动退出。进度日志和回合结果中的 `wall_seconds` 是控制循环实际耗时，`realtime_factor` 等于仿真秒数除以实际秒数。批量评测和开启 `--video` 的连续播放每拍都渲染三路相机，实际运行倍速受显卡负载影响。
 
 ### 无权重工程测试
 
@@ -459,9 +543,11 @@ OMNI_KIT_ACCEPT_EULA=yes OMP_NUM_THREADS=4 "$SIMRL_PYTHON" scripts/eval_az1_dit.
 
 场景按 USD 中已有的 prim 分别注册刚体和形变体，按环境编号批量读写。刚体箱直接提供位姿，薄壳箱用节点拟合整箱位姿。局部复位和补箱同时恢复相应的壳节点及内限位。机器人关节读写走 `Articulation`。读取资产字段时，`as_torch` 直接使用 Tensor，遇到 Isaac Lab 的 `ProxyArray` 就取其共享的 `.torch` 视图。盒子观测、奖励和关节目标在仿真设备上计算，跨步保存的位姿和可修改的控制目标使用独立存储。实现见 [rigid_bodies.py](simulation_rl_infra/envs/scene/rigid_bodies.py) 和 [sim_tensors.py](simulation_rl_infra/sim_tensors.py)。
 
-传送带的六段水平带面各有一块不可见的平整碰撞板（`ConveyorProxy_*`）。构建场景时，从 USD 中原带面的碰撞网格和带速求出板的高度、长宽和朝向，在内存中替换原带面碰撞。每个物理步开始时，运行时将板放回安装位，给板设置该段 USD 指定的切向速度。PhysX GPU 使用禁用重力的 100 kg 动态板，Newton/Kamino 使用受控的运动学板。碰撞板与相邻固定机架之间的接触被过滤，板和货物、机器人之间保留接触。
+传送带的六段水平带面各有一块不可见的平整碰撞板（`ConveyorProxy_*`）。构建场景时，从 USD 中原带面的碰撞网格和带速求出板的高度、长宽和朝向，在内存中替换原带面碰撞。每个物理步开始时，运行时将板放回安装位，给板设置该段 USD 指定的切向速度。PhysX GPU 使用禁用重力的 100 kg 动态板，将所有环境中带板的位姿和速度各批量写入一次。Newton/Kamino 使用受控的运动学板。碰撞板与相邻固定机架之间的接触被过滤，板和货物、机器人之间保留接触。
 
-箱子的位移、转动和箱壁形变由求解器积分。带面靠接触摩擦输送箱子，箱子可以打滑或倾斜。离开带边或被提起时，最后一个带面接触点消失，带面对箱子的作用随即结束，箱子保有当时的速度。带速持续施加在板上，即使带上没有货物。`runtime.conveyors.status()` 返回每块板的路径、带面名和目标速度。实现见 [conveyor.py](simulation_rl_infra/envs/scene/conveyor.py)。
+进料宽带 `WideConveyor/Belts/Part_281` 在 USD 中通过 `simrl:dischargeRoller` 指向出口钢辊 `Rollers/Part_233/Collision`。加载时保留原钢辊外观，关闭其埋在皮带里的碰撞面，将平板的下游端缩短约 4 cm 至辊轴正上方。这里用横向胶囊形刚体模拟包胶端辊，中央是圆柱面，两侧为圆头。外半径由带顶到原辊轴的高度差求得，约 4 cm。每个物理步固定辊心和轴向，给端辊施加理想恒定角速度，大小为带速除以外半径。当前带速为 0.15 m/s，对应 3.75 rad/s，辊顶与平带同速，向下游转过圆弧后表面速度带有向下分量。台面和外露机架继续与纸箱碰撞。
+
+箱子的位移、转动和箱壁形变由求解器积分。带面和端辊靠接触摩擦输送箱子，箱子可以打滑、倾斜，也可以同时接触端辊与接驳台。离带时箱子保有当时的速度。`runtime.conveyors.status()` 返回每块板的路径、带面名和目标速度，配有端辊的带段同时报告辊路径和世界坐标系下的目标角速度（rad/s）。实现见 [conveyor.py](simulation_rl_infra/envs/scene/conveyor.py)。
 
 多环境位于 `/World/envs/env_i/ConveyorBelt`，当前场景自动间距约 26 m；`reset(env_ids=...)` 仅复位指定环境。LEMO 关闭 PhysX 快速物理复制、逐环境解析，保留场景克隆与 GPU 批量控制。
 
@@ -519,7 +605,7 @@ LEMO 遥操、脚本播放、AZ1 评测和 Speed-RLT 都从机器人 USD 的三�
 
 任务按 640×400 渲染原始宽高比的鱼眼图像。默认策略输入将整帧缩放至 224×224，输出形状为 `(B,224,224,3)`、类型为 `uint8`。AZ1 评测入口请求 640×400 图像。每个克隆环境读取本环境机器人上的相机。腕部视角随末端运动，重新创建场景即可加载更新后的资产。
 
-LEMO 标准 USD 可在 Isaac Sim 中通过 **File → Open** 单独打开，默认 prim 为 `/LEMO`。双臂保留源模型的 0.75 m 臂座中心距。两侧腕部外壳使用源包的 `camera_link.STL` 生成视觉和碰撞网格，随各自的 `arm_link6` 刚体运动。头部外壳已包含在底座 STL 中。六个相机安装及光学坐标系作为固定 Xform 随连杆运动，19 个动力学刚体的质量和惯量取自 URDF。右主动指沿用项目按录像拟合的仿真驱动，刚度 6000 N/m、阻尼 28 N·s/m、力上限 30 N。
+LEMO 标准 USD 可在 Isaac Sim 中通过 **File → Open** 单独打开，默认 prim 为 `/LEMO`。双臂保留源模型的 0.75 m 臂座中心距。两侧腕部外壳使用源包的 `camera_link.STL` 生成视觉和碰撞网格，随各自的 `arm_link6` 刚体运动。头部外壳已包含在底座 STL 中。六个相机安装及光学坐标系作为固定 Xform 随连杆运动，19 个动力学刚体的质量和惯量取自 URDF。两侧主动指的驱动力上限均来自 URDF，当前为 3 N。右主动指的刚度为 6000 N/m、阻尼为 28 N·s/m，取自项目先前的录像拟合。
 
 相机节点分别位于对应的 `head_camera_optical_frame`、`L_camera_optical_frame` 和 `R_camera_optical_frame` 下，在 Isaac Sim 视口可按表中的节点名选择。三台相机使用描述包的 1920×1200 OpenCV 鱼眼标定。头部光轴相对底座下倾 59°，双腕光轴相对对应的 `arm_link6` 下倾 28°。头部相机的近裁剪面设为 30 mm，以避开底座网格中的不透明镜片。网格、材质和相机参数均内嵌在该 USD 中。[源标定](assets/robots/galaxea/lemo_description/config/camera_metadata.yaml) · [资产验证结果](assets/robots/galaxea/lemo_description/usd/LEMO.validation.json)
 

@@ -116,6 +116,16 @@ class SurfaceContacts:
                                (0., 0., 0., 1.), report, False)
         return found
 
+    def supported_by_plates(self, paths):
+        nodes = as_torch(self.asset.data.nodal_pos_w)[self.index].cpu().numpy()
+        patches = list(self.moving.plate_top_points(nodes, self.gaps, GAP_TOLERANCE_M, paths))
+        if not patches:
+            return False
+        points = np.concatenate(patches)
+        return (surrounds_center(points, self.node_weights @ nodes[:, :2]) and
+                all(surrounds_center(points, as_torch(b.data.root_com_pose_w)[self.index, :2].cpu().numpy())
+                    for b in self.backing_assets))
+
     def read(self):
         nodes = as_torch(self.asset.data.nodal_pos_w)[self.index].cpu().numpy()
         if not np.isfinite(nodes).all():

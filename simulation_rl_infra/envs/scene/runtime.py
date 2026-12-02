@@ -16,6 +16,7 @@ import numpy as np
 import torch
 
 from simulation_rl_infra.physics_select import apply_physics_selection
+from simulation_rl_infra.robots import get_robot_asset
 from simulation_rl_infra.sim_tensors import as_torch
 from .rigid_bodies import SceneRigidBodies, configure_rigid_bodies
 from .catalog import TaskSceneSpec, scene_for_backend
@@ -120,6 +121,7 @@ class SceneRuntime:
         self.scene: Any = None
         self.robot: Any = None
         self.robots: dict[str, Any] = {}
+        self.gravity_feedforward_joint_ids: dict[str, torch.Tensor] = {}
         self._initial_robot_poses: dict[str, torch.Tensor] = {}
         self.auto_masses: dict[str, float] = {}
         self.conveyor_surfaces: list[ConveyorSurface] = []
@@ -207,8 +209,6 @@ class SceneRuntime:
         if view is not None:
             self.sim.set_camera_view(*view)
         if self.num_envs > 1 and type(self.sim.cfg.physics).__name__ == "PhysxCfg":
-            from simulation_rl_infra.robots import get_robot_asset
-
             if self.deformable_suffixes or any(not get_robot_asset(spawn.asset_id).physx_replication_compatible
                    for spawn in self.robot_spawns):
                 # 个别多物理资产无法可靠地套用源环境的快速 PhysX 复制模板。
@@ -246,7 +246,13 @@ class SceneRuntime:
         plates = SceneRigidBodies(self.scene, plate_bindings, self.env_roots, stage, self.device)
         self.bodies = SceneRigidBodies(self.scene, self._body_bindings, self.env_roots, stage, self.device)
         self.sim.reset()
-        self.conveyors.bind(plates)
+        for spawn in self.robot_spawns:
+            if spawn.arm_gravity_feedforward:
+                robot = self.robots[spawn.name]
+                asset = get_robot_asset(spawn.asset_id)
+                ids, _ = robot.find_joints(asset.left_arm_joints + asset.right_arm_joints, as_proxy=True)
+                self.gravity_feedforward_joint_ids[spawn.name] = ids.torch
+        self.conveyors.bind(plates, physx_sim_view=None if is_newton else self.physics_sim_view)
         self.conveyors.drive()
         self.bodies.validate()
         if self.sim.has_gui:
@@ -281,7 +287,6 @@ class SceneRuntime:
 
     def _prepare_robot_collisions(self, stage) -> None:
         """补齐所有克隆的碰撞过滤；USD spawner 可能已提前克隆了源机器人。"""
-        from simulation_rl_infra.robots import get_robot_asset
         from .robot_collisions import prepare_robot_collision_filters
 
         for spawn in self.robot_spawns:
@@ -322,15 +327,20 @@ class SceneRuntime:
         self.conveyors.drive(ids)
         self.scene.update(0.0)
 
-    def step(self, frames: int = 1) -> None:
+    def step(self, frames: int = 1, *, render: bool = True) -> None:
         """推进物理，并让场景把状态写回。"""
         if not self._opened:
             self.open()
         dt = self.sim.get_physics_dt()
         for _ in range(int(frames)):
+            for name, joint_ids in self.gravity_feedforward_joint_ids.items():
+                robot = self.robots[name]
+                # The generalized force tensor also includes base DoFs for floating robots.
+                gravity = as_torch(robot.data.gravity_compensation_forces)[:, -robot.num_joints:]
+                robot.actuators.target_command.set_effort_index(value=gravity, joint_ids=joint_ids, full_data=True)
             self.scene.write_data_to_sim()
-            self.conveyors.drive()
-            self.sim.step()
+            self.conveyors.drive_step()
+            self.sim.step(render=render)
             self.scene.update(dt)
 
     def close(self) -> None:
@@ -341,6 +351,7 @@ class SceneRuntime:
         self.scene = None
         self.robot = None
         self.robots = {}
+        self.gravity_feedforward_joint_ids.clear()
         self._initial_robot_poses = {}
         if self._owns_sim and self.sim is not None:
             from isaaclab.sim import SimulationContext

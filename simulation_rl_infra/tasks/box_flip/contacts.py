@@ -21,7 +21,8 @@ class BoxContacts:
         self.num_envs = env.num_envs
         for index, root in enumerate(runtime.env_roots):
             links = [path for robot in runtime.robots.values() for path in robot.root_view.link_paths[index]]
-            belts = [s.proxy_path for s in runtime.conveyor_surfaces if s.proxy_path.startswith(root + "/")]
+            belts = [path for s in runtime.conveyor_surfaces if s.proxy_path.startswith(root + "/")
+                     for path in (s.proxy_path, s.roller_path) if path]
             landing = [root + "/" + p for p in landing_paths]
             for path in landing:
                 prim = runtime.sim.stage.GetPrimAtPath(path)

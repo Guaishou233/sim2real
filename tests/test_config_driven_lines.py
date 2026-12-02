@@ -79,7 +79,7 @@ def test_late_newton_selection_uses_the_rigid_view_of_the_same_scene():
     sim = build_simulation_cfg(read_scene(spec.usd_path).physics, device="cuda:0")
     apply_physics_selection(SimpleNamespace(sim=sim), "newton", "newton")
     runtime = SceneRuntime(spec, simulation_cfg=sim)
-    assert Path(runtime.usd_path).name == "ConveyorBeltRigid.usda"
+    assert Path(runtime.usd_path).name == "ConveyorBeltBox.usda"
     assert runtime.simulation_cfg.dt == pytest.approx(1 / 60)
     assert not runtime.deformable_suffixes
     assert runtime.robot_spawns == spec.robot_spawns
