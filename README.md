@@ -351,7 +351,9 @@ PhysX 中六面箱壁共用这只纸箱局部的柔顺接触材质。法向弹�
 
 快递袋平放在进料带上，场景实例位于 `/ConveyorPlayback/Mailer`，缩放为 `(1, 1, 1)`。资产初始外尺寸沿自身 X、Y、Z 约为 **17.9 × 8.0 × 22.5 cm**。包裹总质量由 `Generate_a_SimReady` 上的 `omniphysics:mass` 指定，当前为 **0.30 kg**。配套 MuJoCo 刚体模型使用相同的尺寸和质量。遥操、策略和 RL 克隆主场景的 `/World`，继续使用任务配置选定的纸箱。[快递袋 USD](assets/objects/opaque_white_poly_mailer/isaac_opaque_white_poly_mailer.usd) · [MuJoCo 模型](assets/objects/opaque_white_poly_mailer/opaque_white_poly_mailer.xml)
 
-窄面着带时，先确认 Stage 里出现了进料宽带的动态碰撞板 `/World/ConveyorProxy_0`。找不到它时，重新打开主场景，允许运行场景脚本，并检查 Console 中的脚本加载错误。袋子在 120 Hz 下启用推测式连续碰撞检测（Speculative CCD），仿真网格分辨率为 8，碰撞源网格的目标三角面数为 1500，每步求解 40 次，最大穿透修正速度为 15 m/s。较粗的体积网格让窄边撞击时的接触更容易收敛，也降低了局部形变的空间精度。进料宽带中央的 Play 时间线实测中，窄侧面从 0.50 m 落下时，外观网格最深短暂进入带面约 12 mm；从 1.0 m 略倾斜着带时约 28 mm。两次袋子均回到带面并向下游移动。
+袋子采用整包的等效材料参数。杨氏模量为 **5 kPa**，弹性阻尼为 **0.05 s⁻¹**，使袋底在重力下局部压平并抑制着带回弹。在主场景的默认平放姿态下，播放至 1.5–2.0 s 时，袋底距带面 0–3 mm 部分的水平投影面积平均约 **93 cm²**（原配置约 24 cm²），整包高度约 **7.6 cm**，沿带速度约 0.15 m/s。这些参数按仿真落带表现选取。[PhysX 弹性阻尼定义](https://docs.omniverse.nvidia.com/kit/docs/omni_physics/latest/dev_guide/deformables/physx_deformable_schema.html#physxdeformablematerialapi)
+
+窄面着带时，先确认 Stage 里出现了进料宽带的动态碰撞板 `/World/ConveyorProxy_0`。找不到它时，重新打开主场景，允许运行场景脚本，并检查 Console 中的脚本加载错误。袋子在 120 Hz 下启用推测式连续碰撞检测（Speculative CCD），仿真网格分辨率为 8，碰撞源网格的目标三角面数为 1500，每步求解 40 次，最大穿透修正速度为 15 m/s。较粗的体积网格让窄边撞击时的接触更容易收敛，也降低了局部形变的空间精度。进料宽带中央的 Play 时间线实测中，窄侧面从 0.50 m 落下时，外观网格最深短暂进入带面约 0.7 mm；从 1.0 m 略倾斜着带时约 2.0 mm。两次袋子均回到带面并向下游移动。
 
 白色快递袋朝上的宽面（资产局部 +Y 侧）中央斜贴一张约 8.1 × 4.6 cm 的暖白色面单，印有两条条码和虚构分拣信息。面单烘焙在袋身的颜色贴图中，在 Isaac Sim 中随袋面弯曲。MuJoCo 刚体模型使用同一张贴图。
 
