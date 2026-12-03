@@ -1,0 +1,40 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    metersPerUnit = 1
+    upAxis = "Z"
+    timeCodesPerSecond = 60
+    subLayers = [@ConveyorBelt.usd@]
+)
+
+over "World"
+{
+    over "Object_point"
+    {
+        def "Parcel" (
+            prepend variantSets = "item"
+            variants = { string item = "box_18" }
+        )
+        {
+            custom bool simrl:taskParcel = true
+            variantSet "item" = {
+                "box_18" (references = @../objects/longbox/box_18.usd@) {}
+                "box_21" (references = @../objects/longbox/box_21.usd@) {}
+                "box_25_5" (references = @../objects/longbox/box_25_5.usd@) {}
+                "mailer_white" (references = @../objects/opaque_white_poly_mailer/isaac_opaque_white_poly_mailer.usd@) {
+                    float xformOp:rotateX = 90
+                    uniform token[] xformOpOrder = ["xformOp:rotateX"]
+                }
+                "mailer_green" (references = @../objects/opaque_white_poly_mailer/green_poly_mailer.usda@) {
+                    float xformOp:rotateX = 90
+                    uniform token[] xformOpOrder = ["xformOp:rotateX"]
+                }
+            }
+        }
+    }
+}
+
+def Xform "ConveyorPlayback" (prepend apiSchemas = ["OmniScriptingAPI"])
+{
+    uniform asset[] omni:scripting:scripts = [@./conveyor_playback.py@]
+}

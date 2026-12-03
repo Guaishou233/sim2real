@@ -16,14 +16,3 @@
     }
     subLayers = [@../ConveyorBeltSurface.usda@]
 )
-
-over "World"
-{
-    over "longbox_a10" (
-        variants = {
-            string parcelModel = "deformable"
-        }
-    )
-    {
-    }
-}

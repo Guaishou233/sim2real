@@ -291,7 +291,7 @@ def test_frozen_scene_shipping_barcode_uv_is_on_positive_x():
     from scripts.eval_az1_box_flip import ROOT
 
     stage = Usd.Stage.Open(str(ROOT / "assets/Sences/ConveyorBeltAZ1.usda"))
-    mesh = UsdGeom.Mesh(stage.GetPrimAtPath("/World/longbox_a10"))
+    mesh = UsdGeom.Mesh(stage.GetPrimAtPath("/World/Object_point/Parcel"))
     material, _ = UsdShade.MaterialBindingAPI(mesh).ComputeBoundMaterial()
     shader, _, _ = material.ComputeSurfaceSource("mdl")
     assert shader.GetInput("diffuse_texture").Get().path.endswith("Photo_Albedo.png")

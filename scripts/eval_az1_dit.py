@@ -314,6 +314,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--checkpoint", type=Path, default=DEFAULT_MODEL)
     parser.add_argument("--scene_usd", type=Path, help="Override the task scene USD")
+    parser.add_argument("--random-parcel", action="store_true",
+                        help="Draw one item and starting pose per launch and save them in trial.usda")
     parser.add_argument("--variant", type=Path)
     parser.add_argument("--dit-repo", type=Path, default=SOURCE)
     trials = parser.add_mutually_exclusive_group()
@@ -347,6 +349,14 @@ def main():
         args.out = Path(tempfile.mkdtemp(prefix="dit_continuous_" if args.continuous else "dit_eval_", dir=parent))
     else:
         args.out.mkdir(parents=True, exist_ok=False)
+    if args.random_parcel:
+        from simulation_rl_infra.envs.scene.catalog import load_task_config
+
+        base_scene = args.scene_usd or ROOT / load_task_config("box_flip")["az1_sim_control"]["scene_usd"]
+        args.scene_usd = args.out.resolve() / "trial.usda"
+        # The standalone USD bindings and Kit's USD runtime must load in separate processes.
+        subprocess.run([sys.executable, str(ROOT / "scripts/spawn_conveyor_item.py"), "--random-pose",
+                        "--scene", str(base_scene), "--out", str(args.scene_usd)], check=True)
     if args.visualizer == [] and len(args.seeds) > HEADLESS_BATCH_SIZE:
         run_headless_batches(args)
     else:
@@ -413,7 +423,7 @@ def evaluate(args):
                            board_div_cap_deg=model.mirror.div_cap, episodes=episodes)
             if not args.continuous:
                 counts = outcome_counts(episodes)
-                summary.update(success_criterion="shipping_label_up_on_right_conveyor", label_normal_local=[1, 0, 0],
+                summary.update(success_criterion="shipping_label_up_on_right_conveyor", label_normal_local=env.label_trial.label_normal_local,
                                target_belt_paths=env.reward_tracker.cfg.target_belt_paths,
                                target_belt_min_up_force_N=getattr(env.label_trial, "support_threshold_n", None),
                                label_up_min_z=env.reward_tracker.cfg.label_up_min_z,

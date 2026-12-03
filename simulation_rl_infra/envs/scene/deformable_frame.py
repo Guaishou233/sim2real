@@ -6,15 +6,16 @@ import torch
 from simulation_rl_infra.sim_tensors import as_torch
 
 
-def authored_surface_state(root, xforms):
+def authored_deformable_state(root, xforms):
     """Read the explicit simulation mesh before PhysX integrates its first step."""
     from pxr import Usd, UsdGeom
 
+    simulation_apis = {"OmniPhysicsSurfaceDeformableSimAPI", "OmniPhysicsVolumeDeformableSimAPI"}
     meshes = [p for p in Usd.PrimRange(root, Usd.TraverseInstanceProxies())
-              if "OmniPhysicsSurfaceDeformableSimAPI" in p.GetPrimTypeInfo().GetAppliedAPISchemas()]
+              if simulation_apis.intersection(p.GetPrimTypeInfo().GetAppliedAPISchemas())]
     if len(meshes) != 1:
-        raise ValueError(f"形变纸箱 {root.GetPath()} 需要一个已定义的表面模拟网格")
-    mesh = UsdGeom.Mesh(meshes[0])
+        raise ValueError(f"形变物品 {root.GetPath()} 需要一个已定义的模拟网格")
+    mesh = UsdGeom.PointBased(meshes[0])
     points = np.asarray(mesh.GetPointsAttr().Get(), dtype=np.float64)
     transform = np.asarray(xforms.GetLocalToWorldTransform(meshes[0]))
     # USD matrices use row vectors and store translation in the last row.

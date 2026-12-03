@@ -24,9 +24,11 @@ over "PhysicsScene"
 
 over "World"
 {
-    over "longbox_a10" (
-        variants = { string parcelModel = "deformable" }
-    ) {}
+    over "Object_point"
+    {
+        def "longbox_a10" (references = @../objects/longbox/longbox_a10_backed.usda@)
+        {
+            custom bool simrl:taskParcel = true
+        }
+    }
 }
-
-over "ConveyorPlayback" (active = false) {}

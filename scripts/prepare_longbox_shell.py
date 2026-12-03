@@ -80,16 +80,10 @@ def prepare() -> None:
             spans[axis] = inner[axis]
 
     scene = Usd.Stage.OpenMasked(
-        str(ASSETS / "Sences/ConveyorBelt.usd"),
-        Usd.StagePopulationMask([Sdf.Path("/World/longbox_a10")]),
+        str(ASSETS / "Sences/ConveyorBeltRigid.usda"),
+        Usd.StagePopulationMask([Sdf.Path("/World/Object_point/longbox_a10")]),
     )
-    parcel = scene.GetPrimAtPath("/World/longbox_a10")
-    # Rebuilding the historical hollow reference should only author mass properties in that variant.
-    with Usd.EditContext(scene, scene.GetSessionLayer()):
-        models = parcel.GetVariantSet("parcelModel")
-        if "rigid" not in models.GetVariantNames():
-            raise ValueError("Task scene is missing the rigid parcel model")
-        models.SetVariantSelection("rigid")
+    parcel = scene.GetPrimAtPath("/World/Object_point/longbox_a10")
     mass_api = UsdPhysics.MassAPI(parcel)
     mass = mass_api.GetMassAttr().Get()
     # Uniform wall mass: subtract the central void's inertia at the same density.
@@ -99,10 +93,9 @@ def prepare() -> None:
 
     shell_density = mass / (outer.prod() - inner.prod())
     inertia = shell_density * (unit_density_inertia(outer) - unit_density_inertia(inner))
-    with models.GetVariantEditContext():
-        mass_api.CreateCenterOfMassAttr(Gf.Vec3f(*center))
-        mass_api.CreateDiagonalInertiaAttr(Gf.Vec3f(*inertia))
-        mass_api.CreatePrincipalAxesAttr(Gf.Quatf.GetIdentity())
+    mass_api.CreateCenterOfMassAttr(Gf.Vec3f(*center))
+    mass_api.CreateDiagonalInertiaAttr(Gf.Vec3f(*inertia))
+    mass_api.CreatePrincipalAxesAttr(Gf.Quatf.GetIdentity())
     if mesh_layer.ExportToString() != original_spec:
         mesh_layer.Save()
     scene.GetRootLayer().Save()

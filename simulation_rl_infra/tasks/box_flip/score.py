@@ -1,6 +1,6 @@
 """传送带快递盒的翻面判定。不启动仿真。
 
-任务盒子从当前 USD 的 ``longbox`` 动态刚体或形变体读取，数量和路径以场景为准。
+任务物品从 USD 标记的包裹子树或已有的 longbox 子树读取。
 翻成侧面或扣过来之后，盒体 +Z 在世界 Z 上的分量会降到 0.5 以下。
 """
 
@@ -14,12 +14,17 @@ def scene_box_paths(scene_root: str, usd_path: str | None = None) -> tuple[str, 
 
     默认 prim ``/World`` 被引用到 ``{ENV_REGEX_NS}/ConveyorBelt`` 之后，
     ``/World/longbox_a10`` 实际位于 ``<scene_root>/longbox_a10``。
-    识别 longbox 或 longbox_* 节点及其子树中的动态刚体和形变体。
+    识别 simrl:taskParcel 标记或 longbox 名称下的动态刚体和形变体。
     ``scene_root=""`` 返回带前导斜杠的相对路径，供多个环境复用同一份名册。
     """
     from pxr import Usd
     from simulation_rl_infra.envs.scene.read import dynamic_body_prims, resolve_scene_usd
 
+    if usd_path is None:
+        from simulation_rl_infra.envs.scene.catalog import resolve_task_scene, scene_for_backend
+
+        spec = resolve_task_scene("box_flip")
+        usd_path = scene_for_backend(spec, spec.physics.backend).usd_path
     source = str(resolve_scene_usd(usd_path))
     stage = Usd.Stage.Open(source)
     root = stage.GetDefaultPrim()
@@ -32,7 +37,7 @@ def scene_box_paths(scene_root: str, usd_path: str | None = None) -> tuple[str, 
         owner = prim
         while owner and owner != root:
             name = owner.GetName()
-            if name == "longbox" or name.startswith("longbox_"):
+            if owner.GetAttribute("simrl:taskParcel").Get() or name == "longbox" or name.startswith("longbox_"):
                 relative = prim.GetPath().MakeRelativePath(root.GetPath())
                 paths.append(f"{scene_root.rstrip('/')}/{relative}")
                 break

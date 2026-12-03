@@ -6,7 +6,7 @@
     metersPerUnit = 1
     upAxis = "Z"
     timeCodesPerSecond = 60
-    subLayers = [@ConveyorBelt.usd@]
+    subLayers = [@ConveyorBeltParcels.usda@]
 )
 
 over "PhysicsScene"

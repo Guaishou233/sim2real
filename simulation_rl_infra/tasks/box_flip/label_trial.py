@@ -1,4 +1,4 @@
-"""Place a photo-textured longbox on its infeed plate for a single frozen-policy trial."""
+"""Place and score one labeled parcel in a frozen-policy trial."""
 import math
 
 import numpy as np
@@ -72,6 +72,38 @@ def sample_placement(seed, plate, half_size):
     return center, rotation, placement
 
 
+class _VolumeLabel:
+    """Track a waybill on the authored boundary triangles of a volume deformable."""
+
+    def __init__(self, mesh, view, reference):
+        indices = np.asarray(mesh.GetPrim().GetAttribute("simrl:labelTriangles").Get())
+        if indices.ndim != 2 or indices.shape[1] != 3 or not len(indices):
+            raise ValueError(f"Missing label triangles on {mesh.GetPath()}")
+        self.triangles = torch.as_tensor(indices.copy(), dtype=torch.long, device=reference.device)
+        self.view = view
+        patch = np.asarray(mesh.GetPointsAttr().Get())[indices]
+        normal = np.cross(patch[:, 1] - patch[:, 0], patch[:, 2] - patch[:, 0]).sum(0)
+        self.rest_normal = reference.new_tensor(normal / np.linalg.norm(normal))
+
+    def orientation(self, body_quat, at_spawn):
+        import warp as wp
+        from isaaclab.utils.math import matrix_from_quat, quat_from_matrix
+        from torch.nn.functional import normalize
+
+        axes = matrix_from_quat(body_quat)
+        if at_spawn:
+            normal = axes @ self.rest_normal
+        else:
+            patch = wp.to_torch(self.view.get_collision_nodal_positions())[:, self.triangles]
+            normal = normalize(torch.cross(patch[:, :, 1] - patch[:, :, 0],
+                                           patch[:, :, 2] - patch[:, :, 0], dim=-1).sum(1))
+        # Report a frame whose +X is the measured label normal, as expected by the reward.
+        tangent = axes[:, :, 2]
+        tangent = torch.where((tangent * normal).sum(1, keepdim=True).abs() > .95, axes[:, :, 0], tangent)
+        y = normalize(torch.cross(tangent, normal, dim=-1))
+        return quat_from_matrix(torch.stack((normal, y, torch.cross(normal, y, dim=-1)), dim=2))
+
+
 class LabelFaceTrial:
     def __init__(self, env):
         if env.num_envs != 1 or len(env.box_suffixes) != 1:
@@ -86,20 +118,37 @@ class LabelFaceTrial:
         cache = UsdGeom.BBoxCache(Usd.TimeCode.Default(), ["default", "guide", "proxy", "render"], False, True)
         mesh_rotation = Rotation.identity()
         mesh_origin = np.zeros(3)
+        self.item = None
+        owner = prim
+        while owner and str(owner.GetPath()) != root:
+            if owner.GetAttribute("simrl:taskParcel").Get():
+                self.item = owner.GetVariantSet("item").GetVariantSelection() or owner.GetName()
+                self.spawn_point = str(owner.GetParent().GetPath())
+                break
+            owner = owner.GetParent()
+        self.volume_label = None
+        self.label_normal_local = [1, 0, 0]
         if box in self.bodies.deformables:
-            # This variant may translate and rotate its labeled SimMesh relative to its fitted body frame.
-            mesh, = [p for p in Usd.PrimRange(prim) if "OmniPhysicsSurfaceDeformableSimAPI"
-                     in p.GetPrimTypeInfo().GetAppliedAPISchemas()]
-            transform, _ = UsdGeom.XformCache().ComputeRelativeTransform(mesh, prim)
-            mesh_rotation = Rotation.from_matrix(np.asarray(transform.ExtractRotationMatrix()).T)
-            mesh_origin = np.asarray(transform.ExtractTranslation())
-            points = np.asarray(UsdGeom.Mesh(mesh).GetPointsAttr().Get())
-            rest_offset = mesh.GetAttribute("physxCollision:restOffset").Get() or 0.
-            low, high = points.min(0) - rest_offset, points.max(0) + rest_offset
+            collision = stage.GetPrimAtPath(self.bodies.assets[box].root_view.collision_mesh_prim_paths[0])
+            if collision.IsA(UsdGeom.TetMesh):
+                self.volume_label = _VolumeLabel(UsdGeom.TetMesh(collision), self.bodies.assets[box].root_view,
+                                                 self.bodies.initial_poses)
+                self.label_normal_local = [0, 1, 0]
+                center = np.zeros(3)
+            else:
+                mesh, = [p for p in Usd.PrimRange(prim) if "OmniPhysicsSurfaceDeformableSimAPI"
+                         in p.GetPrimTypeInfo().GetAppliedAPISchemas()]
+                transform, _ = UsdGeom.XformCache().ComputeRelativeTransform(mesh, prim)
+                mesh_rotation = Rotation.from_matrix(np.asarray(transform.ExtractRotationMatrix()).T)
+                mesh_origin = np.asarray(transform.ExtractTranslation())
+                points = np.asarray(UsdGeom.Mesh(mesh).GetPointsAttr().Get())
+                rest_offset = mesh.GetAttribute("physxCollision:restOffset").Get() or 0.
+                low, high = points.min(0) - rest_offset, points.max(0) + rest_offset
         else:
             low, high = _collision_bounds(prim, cache)
-        self.half_size = (high - low) / 2
-        center = mesh_origin + mesh_rotation.apply((low + high) / 2)
+        if self.volume_label is None:
+            self.half_size = (high - low) / 2
+            center = mesh_origin + mesh_rotation.apply((low + high) / 2)
         self.frames = {box: (center, mesh_rotation)}
         for suffix in env.runtime.parcel_supports.get(box, ()):
             # The backing's centered cuboid and attachment anchors share the carton's intrinsic axes.
@@ -110,7 +159,7 @@ class LabelFaceTrial:
         self.local_quat = reference.new_tensor(mesh_rotation.as_quat()).reshape(1, 4)
         self.indices = {suffix: list(self.bodies.assets).index(suffix) for suffix in self.frames}
         anchor = reference[self.indices[box], :3].cpu().numpy()
-        self.plate = _infeed_plate(self.runtime, anchor)
+        self.plate = _infeed_plate(self.runtime, anchor) if self.item is None else None
         named = {s.prim_path: s for s in self.runtime.conveyor_surfaces}
         targets = [named[f"{root}/{path}"] for path in env.reward_tracker.cfg.target_belt_paths]
         self.target_proxies = [s.proxy_path for s in targets]
@@ -156,6 +205,8 @@ class LabelFaceTrial:
         return flags
 
     def reset(self, seed):
+        if self.item is not None:
+            return dict(item=self.item, spawn_point=self.spawn_point)
         center, orientation, placement = sample_placement(seed, self.plate, self.half_size)
         poses = self.bodies.initial_poses.clone()
         selected = torch.zeros(len(poses), dtype=torch.bool, device=poses.device)
@@ -169,9 +220,12 @@ class LabelFaceTrial:
         self.runtime.scene.update(0.0)
         return placement
 
-    def pose(self):
+    def pose(self, *, at_spawn=False):
         from isaaclab.utils.math import quat_apply, quat_mul
 
         body = self.bodies.pose(self.box)
+        if self.volume_label is not None:
+            quat = self.volume_label.orientation(body[:, 3:], at_spawn)
+            return torch.cat((body[:, :3], quat), dim=-1)
         center = body[:, :3] + quat_apply(body[:, 3:], self.local_center)
         return torch.cat((center, quat_mul(body[:, 3:], self.local_quat)), dim=-1)

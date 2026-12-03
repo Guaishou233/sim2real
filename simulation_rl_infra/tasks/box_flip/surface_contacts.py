@@ -34,7 +34,11 @@ def surrounds_center(points_xy, center_xy):
 class SurfaceContacts:
     """Check a deformed shell against the live rigid collision geometry in its scene."""
 
+    volume = False
+
     def __init__(self, runtime, suffix, env_index, links, belts, landing):
+        from pxr import UsdGeom
+
         from omni.physx import get_physx_scene_query_interface
 
         from .moving_colliders import MovingColliders
@@ -57,20 +61,33 @@ class SurfaceContacts:
                      for path in self.belts | self.landing}
         self.ray_length = max(self.gaps.values()) + 2 * GAP_TOLERANCE_M
         self.shell_margin = max(shell_rest, 0.0) + GAP_TOLERANCE_M
-        raw_triangles = view.get_simulation_element_indices()
-        self.faces = raw_triangles.numpy()[env_index]
-        if self.faces.shape[-1] != 3:
-            raise ValueError("box shell contact estimation requires a triangular surface mesh")
-        nodes = runtime.bodies.deformables[suffix].initial_state[env_index, :, :3].cpu().numpy()
-        triangles = nodes[self.faces]
-        areas = np.linalg.norm(np.cross(triangles[:, 1] - triangles[:, 0],
-                                        triangles[:, 2] - triangles[:, 0]), axis=1) / 2
-        if areas.sum() <= 0:
-            raise ValueError(f"zero-area rest mesh for {self.shell_path}")
-        # Uniform cardboard sheet: each triangle contributes one third of its
-        # rest mass at each vertex. The USD body origin need not be its COM.
-        self.node_weights = np.bincount(self.faces.ravel(), weights=np.repeat(areas, 3),
-                                        minlength=len(nodes)) / (3 * areas.sum())
+        collision = stage.GetPrimAtPath(self.shell_path)
+        self.volume = collision.IsA(UsdGeom.TetMesh)
+        if self.volume:
+            mesh = UsdGeom.TetMesh(collision)
+            self.faces = np.asarray(mesh.GetSurfaceFaceVertexIndicesAttr().Get())
+            self.surface_ids = np.unique(self.faces)
+            nodes = np.asarray(mesh.GetPointsAttr().Get(), dtype=float)
+            elements = np.asarray(mesh.GetTetVertexIndicesAttr().Get())
+            tetrahedra = nodes[elements]
+            measures = np.abs(np.linalg.det(tetrahedra[:, 1:] - tetrahedra[:, :1])) / 6
+        else:
+            self.faces = view.get_simulation_element_indices().numpy()[env_index]
+            nodes = runtime.bodies.deformables[suffix].initial_state[env_index, :, :3].cpu().numpy()
+            elements = self.faces
+            triangles = nodes[elements]
+            measures = np.linalg.norm(np.cross(triangles[:, 1] - triangles[:, 0],
+                                               triangles[:, 2] - triangles[:, 0]), axis=1) / 2
+        # Uniform density in the volume, or uniform areal density for a sheet.
+        if measures.sum() <= 0:
+            raise ValueError(f"Empty deformable contact mesh for {self.shell_path}")
+        per_node = np.repeat(measures / (elements.shape[1] * measures.sum()), elements.shape[1])
+        self.node_weights = np.bincount(elements.ravel(), weights=per_node, minlength=len(nodes))
+
+    def _nodes(self):
+        if self.volume:
+            return self.asset.root_view.get_collision_nodal_positions().numpy()[self.index]
+        return as_torch(self.asset.data.nodal_pos_w)[self.index].cpu().numpy()
 
     def _support_at(self, node):
         # Find the nearest physical surface below this node. An intervening
@@ -117,8 +134,9 @@ class SurfaceContacts:
         return found
 
     def supported_by_plates(self, paths):
-        nodes = as_torch(self.asset.data.nodal_pos_w)[self.index].cpu().numpy()
-        patches = list(self.moving.plate_top_points(nodes, self.gaps, GAP_TOLERANCE_M, paths))
+        nodes = self._nodes()
+        surface = nodes[self.surface_ids] if self.volume else nodes
+        patches = list(self.moving.plate_top_points(surface, self.gaps, GAP_TOLERANCE_M, paths))
         if not patches:
             return False
         points = np.concatenate(patches)
@@ -127,17 +145,18 @@ class SurfaceContacts:
                     for b in self.backing_assets))
 
     def read(self):
-        nodes = as_torch(self.asset.data.nodal_pos_w)[self.index].cpu().numpy()
+        nodes = self._nodes()
         if not np.isfinite(nodes).all():
             raise RuntimeError(f"nonfinite surface nodes while scoring {self.shell_path}")
         robot = self.moving.near_link(nodes, self.faces, self.shell_margin)
-        belt = self.moving.belt_contact(nodes, self.gaps, GAP_TOLERANCE_M)
+        surface = nodes[self.surface_ids] if self.volume else nodes
+        belt = self.moving.belt_contact(surface, self.gaps, GAP_TOLERANCE_M)
         worktop_points = []
         # Surface contact alone does not establish a landing. Require the
         # projected center inside the footprint supported by the named worktop.
-        height_order = np.argsort(nodes[:, 2])
-        for start in range(0, len(nodes), 32):
-            patch = nodes[height_order[start:start + 32]]
+        height_order = np.argsort(surface[:, 2])
+        for start in range(0, len(surface), 32):
+            patch = surface[height_order[start:start + 32]]
             if not self._near_supports(patch):
                 continue
             for node in patch:

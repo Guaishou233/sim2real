@@ -21,20 +21,15 @@ def test_rotate_vector_preserves_public_quaternion_convention():
     assert rotate_vector((half, 0, 0, half), (1, 0, 0)) == pytest.approx((0, 1, 0))
 
 
-def test_mailer_playback_composes_only_in_the_standalone_scene():
+def test_editable_warehouse_has_an_empty_item_marker():
     source = resolve_scene_usd(None)
     stage = Usd.Stage.Open(str(source))
-    playback = stage.GetPrimAtPath("/ConveyorPlayback")
-    script, = playback.GetAttribute("omni:scripting:scripts").Get()
+    marker = stage.GetPrimAtPath("/World/Object_point")
+    assert marker.IsA(UsdGeom.Xform) and not marker.GetChildren()
+    assert not stage.GetPrimAtPath("/ConveyorPlayback/Mailer")
+    playback = Usd.Stage.Open(str(source.with_name("ConveyorBeltParcels.usda")))
+    script, = playback.GetPrimAtPath("/ConveyorPlayback").GetAttribute("omni:scripting:scripts").Get()
     assert script.resolvedPath == str(source.with_name("conveyor_playback.py"))
-    bag = stage.GetPrimAtPath("/ConveyorPlayback/Mailer/Generate_a_SimReady")
-    assert bag.GetAttribute("omniphysics:deformableBodyEnabled").Get()
-    assert bag.GetAttribute("omniphysics:mass").Get() == pytest.approx(0.30)
-    assert bag.GetAttribute("physxDeformableBody:enableSpeculativeCCD").Get()
-    assert not playback.GetPath().HasPrefix(stage.GetDefaultPrim().GetPath())
-    for name in ("ConveyorBeltAZ1", "ConveyorBeltBox", "ConveyorBeltRigid", "ConveyorBeltSurface"):
-        carton_stage = Usd.Stage.Open(str(source.with_name(name + ".usda")))
-        assert not carton_stage.GetPrimAtPath(bag.GetPath())
 
 
 def test_plates_match_the_collision_geometry_and_authored_velocity():

@@ -1,0 +1,21 @@
+#usda 1.0
+(
+    defaultPrim = "root"
+    metersPerUnit = 1
+    upAxis = "Z"
+    subLayers = [@isaac_opaque_white_poly_mailer.usd@]
+)
+
+over "root"
+{
+    over "Looks"
+    {
+        over "Material_001"
+        {
+            over "Shader"
+            {
+                asset inputs:diffuse_texture = @textures/green_mailer_albedo.jpg@
+            }
+        }
+    }
+}

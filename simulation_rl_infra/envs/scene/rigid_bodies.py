@@ -43,7 +43,7 @@ class SceneRigidBodies:
     def __init__(self, scene, bindings, roots, stage, device):
         import numpy as np
         from pxr import Usd, UsdGeom
-        from .deformable_frame import authored_surface_state
+        from .deformable_frame import authored_deformable_state
 
         self.assets = {suffix: scene[name] for suffix, name in bindings.items()}
         self.deformables = {}
@@ -53,7 +53,7 @@ class SceneRigidBodies:
         xforms = UsdGeom.XformCache(Usd.TimeCode.Default())
         self._initial_nodes = {
             suffix: torch.as_tensor(np.stack([
-                authored_surface_state(stage.GetPrimAtPath(root + suffix), xforms) for root in roots
+                authored_deformable_state(stage.GetPrimAtPath(root + suffix), xforms) for root in roots
             ]), device=device, dtype=torch.float32)
             for suffix, name in bindings.items() if name in scene.deformable_objects
         }

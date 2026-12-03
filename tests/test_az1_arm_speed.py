@@ -58,12 +58,11 @@ def test_frozen_and_main_scenes_use_one_box_collider_and_original_textures(monke
     args.scene_usd = scenes / "ConveyorBeltSurface.usda"
     assert make_env(args).usd_path == str(args.scene_usd)
     original = Usd.Stage.Open(str(args.scene_usd))
-    path = "/World/longbox_a10"
-    original_mesh = UsdGeom.Mesh(original.GetPrimAtPath(path + "/Shell/SimMesh"))
-    original_frame = original_mesh.ComputeLocalToWorldTransform(0)
+    path = "/World/Object_point/Parcel"
+    original_mesh = UsdGeom.Mesh(original.GetPrimAtPath("/World/Object_point/longbox_a10/Shell/SimMesh"))
     original_look, _ = UsdShade.MaterialBindingAPI(original_mesh).ComputeBoundMaterial()
     original_shader = original_look.ComputeSurfaceSource("mdl")[0]
-    for filename in (cfg.usd_path, str(scenes / "ConveyorBelt.usd")):
+    for filename in (cfg.usd_path, str(scenes / "ConveyorBeltParcels.usda")):
         stage = Usd.Stage.Open(filename)
         assert not stage.GetCompositionErrors()
         body = stage.GetPrimAtPath(path)
@@ -71,17 +70,18 @@ def test_frozen_and_main_scenes_use_one_box_collider_and_original_textures(monke
         assert [p for p in prims if p.HasAPI(UsdPhysics.RigidBodyAPI)] == [body]
         assert not any(is_deformable_body(p) for p in prims)
         assert scene_box_paths("/World", filename) == (path,)
-        assert UsdPhysics.MassAPI(body).GetMassAttr().Get() == pytest.approx(0.10)
+        assert UsdPhysics.MassAPI(body).GetMassAttr().Get() == pytest.approx(0.05)
         collider, = (p for p in prims if p.HasAPI(UsdPhysics.CollisionAPI))
         assert collider.IsA(UsdGeom.Cube)
         assert UsdPhysics.CollisionAPI(collider).GetCollisionEnabledAttr().Get()
         assert UsdGeom.Cube(collider).GetSizeAttr().Get() == 1
-        assert tuple(collider.GetAttribute("xformOp:scale").Get()) == pytest.approx((0.10, 0.17, 0.12))
+        assert tuple(collider.GetAttribute("xformOp:scale").Get()) == pytest.approx((0.10, 0.18, 0.12))
 
         mesh = UsdGeom.Mesh(body)
         assert mesh.ComputeVisibility() == UsdGeom.Tokens.inherited
-        assert Gf.IsClose(mesh.ComputeLocalToWorldTransform(0), original_frame, 1e-7)
-        for name in ("points", "faceVertexCounts", "faceVertexIndices", "primvars:st"):
+        marker = UsdGeom.Xformable(body.GetParent())
+        assert Gf.IsClose(mesh.ComputeLocalToWorldTransform(0), marker.ComputeLocalToWorldTransform(0), 1e-7)
+        for name in ("faceVertexCounts", "faceVertexIndices", "primvars:st"):
             assert body.GetAttribute(name).Get() == original_mesh.GetPrim().GetAttribute(name).Get()
         assert UsdGeom.PrimvarsAPI(mesh).GetPrimvar("st").GetInterpolation() == UsdGeom.Tokens.faceVarying
         look, _ = UsdShade.MaterialBindingAPI(mesh).ComputeBoundMaterial()

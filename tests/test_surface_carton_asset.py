@@ -15,7 +15,7 @@ def test_surface_entrypoints_select_one_deformable_parcel():
     paths = (DEFORMABLE_SCENE, DEFORMABLE_SCENE.parent / "experiments/ConveyorBeltDeformable.usda")
     for path in paths:
         stage = Usd.Stage.Open(str(path))
-        root = stage.GetPrimAtPath("/World/longbox_a10")
+        root = stage.GetPrimAtPath("/World/Object_point/longbox_a10")
         assert not stage.GetCompositionErrors()
         assert scene_box_paths("/World", str(path)) == (str(root.GetPath()) + "/Shell",)
         assert is_deformable_body(root.GetChild("Shell"))
@@ -24,7 +24,7 @@ def test_surface_entrypoints_select_one_deformable_parcel():
 
 def test_rigid_reference_selects_only_the_six_walls():
     stage = Usd.Stage.Open(str(RIGID_SCENE))
-    root = stage.GetPrimAtPath("/World/longbox_a10")
+    root = stage.GetPrimAtPath("/World/Object_point/longbox_a10")
     assert scene_box_paths("/World", str(RIGID_SCENE)) == (str(root.GetPath()),)
     prims = list(Usd.PrimRange(root, Usd.TraverseInstanceProxies()))
     assert [p for p in prims if p.HasAPI(UsdPhysics.RigidBodyAPI)] == [root]
@@ -38,7 +38,7 @@ def test_surface_and_rigid_variants_share_the_warehouse_pose_and_inertia():
     rigid = Usd.Stage.Open(str(RIGID_SCENE))
     path = DEFORMABLE_SCENE
     surface = Usd.Stage.Open(str(path))
-    root = "/World/longbox_a10"
+    root = "/World/Object_point/longbox_a10"
     shell, = scene_box_paths("/World", str(path))
     assert shell == root + "/Shell"
     assert rigid.GetPrimAtPath(root).HasAPI(UsdPhysics.RigidBodyAPI)
@@ -98,7 +98,7 @@ def test_surface_and_rigid_variants_share_the_warehouse_pose_and_inertia():
 
 def test_shell_collision_and_render_share_a_closed_textured_mesh():
     stage = Usd.Stage.Open(str(DEFORMABLE_SCENE))
-    box = stage.GetPrimAtPath("/World/longbox_a10/Shell")
+    box = stage.GetPrimAtPath("/World/Object_point/longbox_a10/Shell")
     mesh, = [UsdGeom.Mesh(p) for p in Usd.PrimRange(box) if p.IsA(UsdGeom.Mesh)]
     assert mesh.GetPrim().HasAPI(UsdPhysics.CollisionAPI)
     assert mesh.GetPurposeAttr().Get() == UsdGeom.Tokens.default_

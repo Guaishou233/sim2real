@@ -138,7 +138,7 @@ def test_parcel_mass_properties_match_the_cardboard_shell() -> None:
 def test_zero_mass_boxes_go_to_the_parser() -> None:
     stage = Usd.Stage.Open(str(RIGID_SCENE))
     stage.SetEditTarget(stage.GetSessionLayer())
-    prim = stage.GetPrimAtPath("/World/longbox_a10")
+    prim = stage.GetPrimAtPath("/World/Object_point/longbox_a10")
     UsdPhysics.MassAPI(prim).GetMassAttr().Set(0.0)
     assert str(prim.GetPath()) in auto_compute_mass_bodies(stage)
 
@@ -176,7 +176,7 @@ def test_usd_physics_scene_is_translated() -> None:
 def test_scene_prim_paths_are_remapped() -> None:
     root = env_scene_root(0)
     assert root == "/World/envs/env_0/ConveyorBelt"
-    assert remap_scene_prim("/World/longbox_a10") == f"{root}/longbox_a10"
+    assert remap_scene_prim("/World/Object_point/longbox_a10") == f"{root}/Object_point/longbox_a10"
     assert remap_scene_prim("/World") == root
     assert remap_scene_prim("") == ""
     assert remap_scene_prim("/Other/thing") == "/Other/thing"

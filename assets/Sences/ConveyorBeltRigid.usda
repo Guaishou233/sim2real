@@ -9,12 +9,20 @@
 
 over "World"
 {
-    over "longbox_a10" (
-        variants = {
-            string parcelModel = "rigid"
-        }
-    )
+    over "Object_point"
     {
+        def "longbox_a10" (
+            references = @../objects/longbox/longbox_a10.usd@
+            variants = { string PhysicsVariant = "RigidBody" }
+        )
+        {
+            custom bool simrl:taskParcel = true
+            uniform token[] xformOpOrder = []
+            float physics:mass = 0.1
+            point3f physics:centerOfMass = (0.000025775284, -0.00032328814, 0.0606086)
+            float3 physics:diagonalInertia = (0.00053746137, 0.00033642628, 0.0004883561)
+            quatf physics:principalAxes = (1, 0, 0, 0)
+        }
     }
 }
 

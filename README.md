@@ -10,8 +10,8 @@
 | --- | --- |
 | 场景 | [ConveyorBelt.usd](assets/Sences/ConveyorBelt.usd)，机器人在运行时挂载 |
 | 默认机器人 | `lemo_bi`，一个双臂实例，左右臂座中心距当前配置为 `0.5 m` |
-| 生成点 | USD 中的 `/World/robopoint`；继承位置和绕 Z 轴 130° 的朝向 |
-| 任务物体 | 17 × 10 × 12 cm、0.10 kg 的单刚体纸箱。一个长方体负责碰撞，原纸箱网格和贴图负责渲染 |
+| 机器人生成点 | USD 中的 `/World/robopoint`；继承位置和绕 Z 轴 130° 的朝向 |
+| 任务物体 | 每份环境在 USD 的 `/World/Object_point` 放一件物品。可选三种尺寸的纸箱、白色或绿色软袋，默认是 18 × 10 × 12 cm 的 50 g 纸箱 |
 | 动作 | 默认 14 维绝对关节目标，关节单位为度、夹爪开度为 0–100 |
 | 遥操 | 默认键盘控制仿真；显式启用真机模式后按机型选择主臂工作站，也支持本地 ROS 2 反馈 |
 | 强化学习 | RLinf Online PPO：MLP 箱体状态策略、Speed-RLT 视觉修正策略 |
@@ -339,27 +339,51 @@ Newton 在场景克隆期间构建物理模型，因此在克隆前为每段传�
 
 ### 六面箱壁刚体对照场景
 
-[刚体对照场景](assets/Sences/ConveyorBeltRigid.usda) 在同一仓库选取 `parcelModel=rigid`，沿用 60 Hz 物理步频。它用于复现六面箱壁对照试验。Newton/Kamino 默认通过任务 YAML 选择与冻结评估相同的单碰撞体纸箱。顶盖、底板和四块侧板在 `RigidBody` 变体中组成一个刚体，六块板只在边缘相接。外尺寸按长 × 宽 × 高为 **17 × 10 × 12 cm**，沿箱体局部 X、Y、Z 分别为 0.10、0.17、0.12 m。按 3 mm 壁厚，内腔长 × 宽 × 高为 16.4 × 9.4 × 11.4 cm。空箱质量沿用 **0.10 kg** 的估算值，原估算参考一款外尺寸 25.6 × 15.6 × 16.0 cm 的单层瓦楞纸箱。质量均匀分配在六面箱壁上，质心位于箱体中心。PhysX 和 Newton 共用局部 X、Y、Z 三轴惯量，分别为 0.00053746、0.00033643、0.00048836 kg·m²。箱壁生成脚本按目标尺寸调整 CAD 箱皮和贴花，重建六面碰撞体，并按任务 USD 的 `physics:mass` 重算惯量。[参考纸箱规格](https://www.enviropack.de/faltkarton-250-x-150-x-150-mm-1-wellig.html) · [箱壁生成脚本](scripts/prepare_longbox_shell.py) · [纸板材质](materials/physics/physics_cardboard.usda)
+[刚体对照场景](assets/Sences/ConveyorBeltRigid.usda) 在物品生成点引用六面箱壁资产，沿用 60 Hz 物理步频。它用于复现六面箱壁对照试验。Newton/Kamino 默认通过任务 YAML 选择与冻结评估相同的单碰撞体纸箱。顶盖、底板和四块侧板在 `RigidBody` 变体中组成一个刚体，六块板只在边缘相接。外尺寸按长 × 宽 × 高为 **17 × 10 × 12 cm**，沿箱体局部 X、Y、Z 分别为 0.10、0.17、0.12 m。按 3 mm 壁厚，内腔长 × 宽 × 高为 16.4 × 9.4 × 11.4 cm。空箱质量沿用 **0.10 kg** 的估算值，原估算参考一款外尺寸 25.6 × 15.6 × 16.0 cm 的单层瓦楞纸箱。质量均匀分配在六面箱壁上，质心位于箱体中心。PhysX 和 Newton 共用局部 X、Y、Z 三轴惯量，分别为 0.00053746、0.00033643、0.00048836 kg·m²。箱壁生成脚本按目标尺寸调整 CAD 箱皮和贴花，重建六面碰撞体，并按任务 USD 的 `physics:mass` 重算惯量。[参考纸箱规格](https://www.enviropack.de/faltkarton-250-x-150-x-150-mm-1-wellig.html) · [箱壁生成脚本](scripts/prepare_longbox_shell.py) · [纸板材质](materials/physics/physics_cardboard.usda)
 
 PhysX 中六面箱壁共用这只纸箱局部的柔顺接触材质。法向弹簧刚度取 160,000 N/m，阻尼取 85 N·s/m，用来减小手指将空箱压在台面时的高频振动。这两个数来自旧尺寸箱体的仿真压箱对照，实际纸板的抗压曲线仍待测量。六面箱壁保持刚性，折痕和永久压溃超出本模型范围。上述压箱对照在默认 PhysX GPU 后端完成。[PhysX 材质参数定义](https://docs.omniverse.nvidia.com/kit/docs/omni_usd_schema_physics/latest/physxschema/class_physx_schema_physx_material_a_p_i.html)
 
 进料皮带面比接驳台面高约 3.7 cm。左臂将纸箱压在原 CAD 薄板上时，PhysX 可对紧邻的板面报告厘米级穿透，在单个物理步将箱子向上推出。任务场景按原 CAD 的上表面、弧形缺口和下缘高度重建一个封闭的台面碰撞网格，台面静、动摩擦系数均为 0.15。台面接触评分仍读取 `TransferTable/Worktop/Part_250/Collision`。[台面碰撞网格生成脚本](scripts/prepare_transfer_worktop_collision.py)
 
-### 可选的白色快递袋
+### 在传送带生成一件物品
 
-在项目的 Isaac Sim 6.2 环境中直接打开主场景，点击 **Play** 即可看到白色快递袋从进料宽带随带向下游移动。如果 Isaac Sim 弹出场景脚本确认框，允许本场景运行 `conveyor_playback.py`。脚本在当前会话中创建六块动态碰撞板和一个端辊，每个物理步复用项目的带板驱动，快递袋靠接触摩擦输送。点击 **Stop** 后再次播放会从初始位置开始。[主场景](assets/Sences/ConveyorBelt.usd) · [播放脚本](assets/Sences/conveyor_playback.py)
+仓库 USD 的 `/World/Object_point` 是物品生成点。在 Isaac Sim 中移动或旋转这个 Xform，下一次创建场景时物品会随点位移动或旋转。遥操、脚本、RL 和冻结模型评测通过 USD 组合层在点位下引用一件物品。直接在 Isaac Sim 打开物品场景层，可在 `/World/Object_point/Parcel` 的 `item` 变体中切换物品，再按 **Play** 播放。[仓库 USD](assets/Sences/ConveyorBelt.usd) · [物品场景层](assets/Sences/ConveyorBeltParcels.usda)
 
-快递袋平放在进料带上，场景实例位于 `/ConveyorPlayback/Mailer`，缩放为 `(1, 1, 1)`。资产初始外尺寸沿自身 X、Y、Z 约为 **17.9 × 8.0 × 22.5 cm**。包裹总质量由 `Generate_a_SimReady` 上的 `omniphysics:mass` 指定，当前为 **0.30 kg**。配套 MuJoCo 刚体模型使用相同的尺寸和质量。遥操、策略和 RL 克隆主场景的 `/World`，继续使用任务配置选定的纸箱。[快递袋 USD](assets/objects/opaque_white_poly_mailer/isaac_opaque_white_poly_mailer.usd) · [MuJoCo 模型](assets/objects/opaque_white_poly_mailer/opaque_white_poly_mailer.xml)
+| 物品变体 | 长 × 宽 × 高 | 质量 |
+| --- | --- | --- |
+| `box_18`（默认） | 18 × 10 × 12 cm | 50 g |
+| `box_21` | 21 × 11 × 14 cm | 60 g |
+| `box_25_5` | 25.5 × 15 × 18.5 cm | 100 g |
+| `mailer_white`、`mailer_green` | 平放时约 22.5 × 17.9 × 8.0 cm | 各 50 g |
 
-袋子采用整包的等效材料参数。杨氏模量为 **5 kPa**，弹性阻尼为 **0.05 s⁻¹**，使袋底在重力下局部压平并抑制着带回弹。在主场景的默认平放姿态下，播放至 1.5–2.0 s 时，袋底距带面 0–3 mm 部分的水平投影面积平均约 **93 cm²**（原配置约 24 cm²），整包高度约 **7.6 cm**，沿带速度约 0.15 m/s。这些参数按仿真落带表现选取。[PhysX 弹性阻尼定义](https://docs.omniverse.nvidia.com/kit/docs/omni_physics/latest/dev_guide/deformables/physx_deformable_schema.html#physxdeformablematerialapi)
+纸箱的渲染网格和长方体碰撞使用同一外尺寸，沿用纸板纹理和面单。质心在箱体中心，转动惯量按 3 mm 均匀箱壁及表中质量计算。两色软袋共用 PhysX GPU 体积形变网格、5 kPa 杨氏模量和原袋型，初始平放，宽面保留条码面单。白袋配套的 MuJoCo 刚体模型也使用 50 g。[白袋 USD](assets/objects/opaque_white_poly_mailer/isaac_opaque_white_poly_mailer.usd) · [绿袋 USD](assets/objects/opaque_white_poly_mailer/green_poly_mailer.usda)
 
-窄面着带时，先确认 Stage 里出现了进料宽带的动态碰撞板 `/World/ConveyorProxy_0`。找不到它时，重新打开主场景，允许运行场景脚本，并检查 Console 中的脚本加载错误。袋子在 120 Hz 下启用推测式连续碰撞检测（Speculative CCD），仿真网格分辨率为 8，碰撞源网格的目标三角面数为 1500，每步求解 40 次，最大穿透修正速度为 15 m/s。较粗的体积网格让窄边撞击时的接触更容易收敛，也降低了局部形变的空间精度。进料宽带中央的 Play 时间线实测中，窄侧面从 0.50 m 落下时，外观网格最深短暂进入带面约 0.7 mm；从 1.0 m 略倾斜着带时约 2.0 mm。两次袋子均回到带面并向下游移动。
+**随机物品、随机位姿的单回合模型测试**。在仓库根目录的桌面终端运行下面的命令。
 
-白色快递袋朝上的宽面（资产局部 +Y 侧）中央斜贴一张约 8.1 × 4.6 cm 的暖白色面单，印有两条条码和虚构分拣信息。面单烘焙在袋身的颜色贴图中，在 Isaac Sim 中随袋面弯曲。MuJoCo 刚体模型使用同一张贴图。
+```bash
+./scripts/eval_random_parcel.sh
+```
+
+每次启动都从表中五种物品等概率抽一件，用 1117Li 策略执行一轮，并打开 Isaac Sim 实时视口。加 `--video` 会保留成功、掉落和超时回合的录像。物品中心沿生成点的局部 X、Y 轴各偏移 −5 至 +5 cm，释放高度沿用生成点，绕竖轴的朝向从 −180° 至 +180° 均匀采样。纸箱随机选择六个面之一朝上，软袋随机选择一个宽面朝上。相邻两次可能抽到同款。策略种子固定为 0。
+
+本次抽样的物品和位姿保存在结果目录的 `trial.usda`。要重测同一初态，给 `scripts/eval_az1_dit.py` 传入 `--scene_usd /path/to/trial.usda --episodes 1 --viz kit`。下面的示例先按指定种子生成场景，再运行评测。
+
+```bash
+source scripts/lab3_env.sh
+trial_dir=$(mktemp -d)
+"$SIMRL_PYTHON" scripts/spawn_conveyor_item.py --item random --seed 42 \
+  --scene assets/Sences/ConveyorBeltAZ1.usda --out "$trial_dir/trial.usda"
+OMNI_KIT_ACCEPT_EULA=yes "$SIMRL_PYTHON" scripts/eval_az1_dit.py \
+  --scene_usd "$trial_dir/trial.usda" --seeds 42 --device cuda:0 --viz none
+```
+
+将 `random` 换成表中的变体名可指定物品。生成脚本加 `--random-pose` 后，`--seed` 同时控制物品和位姿抽样。每个生成的 USD 文件固定一件物品及其释放位姿，复位时复用本次抽样。省略 `--scene` 时使用带有输送带播放脚本的物品场景层，可直接在 Isaac Sim 中打开。[生成脚本](scripts/spawn_conveyor_item.py)
+
+原 300 g 白袋曾在 120 Hz 播放中测得约 93 cm² 的袋底贴合范围和约 0.15 m/s 的沿带速度。当前两色 50 g 软袋沿用求解器每步 40 次迭代和推测式连续碰撞检测。PhysX 直接加载资产中分辨率 8 的仿真网格及配套碰撞网格，使旋转后的软袋也能按原节点复位、按原碰撞三角面跟踪面单。
 
 ### 可选的 PhysX GPU 可变形纸箱
 
-[薄壳场景](assets/Sences/ConveyorBeltSurface.usda) 和[薄壳实验入口](assets/Sences/experiments/ConveyorBeltDeformable.usda) 显式选择 `parcelModel=deformable`。重新创建场景后生效。物理求解使用 120 Hz。通常每个 60 Hz 动作保持两个物理步，冻结 AZ1 的每个 30 Hz 动作保持四步。
+[薄壳场景](assets/Sences/ConveyorBeltSurface.usda) 和[薄壳实验入口](assets/Sences/experiments/ConveyorBeltDeformable.usda) 在物品点引用带内限位的薄壳资产。重新创建场景后生效。物理求解使用 120 Hz。通常每个 60 Hz 动作保持两个物理步，冻结 AZ1 的每个 30 Hz 动作保持四步。
 
 纸箱外形为长 17、宽 10、高 12 cm，壁厚 3 mm，总质量按封口空箱估算为 100 g。六面共用棱边，346 个节点、688 个三角面同时用于碰撞和贴图。两指施力时，接触处可以局部凹陷，松手后有弹性恢复。88 个棱边节点连接到随箱自由运动的内限位，用于减小尖锐夹指穿墙的程度。薄壳承担 40 g，内限位承担 60 g，两者的合成质心与惯量按原箱设计。限位表面位于纸板中面向内 3.7 mm 处，计入静止接触距离后，距名义外表面的行程约 2 mm。各向同性等效杨氏模量为 30 MPa、泊松比 0.25。这些是仿真假设。瓦楞方向、封箱胶带的剥离、永久压溃与箱内货物尚未建模。[形变与材质生成器](scripts/prepare_longbox_deformable.py) · [内限位生成器](scripts/prepare_longbox_backing.py) · [PhysX 薄壳材质](https://docs.omniverse.nvidia.com/kit/docs/omni_physics/latest/dev_guide/deformables/deformable_bodies.html)
 
@@ -444,7 +468,7 @@ assets/data/model/speed_rlt/
 
 [eval_az1_box_flip.py](scripts/eval_az1_box_flip.py) 通过原版 `dit_yuqi.serve_lemo.LemoPolicy` 加载 `assets/data/model/AZ1_1114g_scratch_gc14_onconv_nostill_1113jrecipe_big768x12/step_017000.pt` 和同目录的 `az1_variant.json`。从 OSS 下载的 5 个清单项均通过 SHA-256 校验。模型进程按 checkpoint 加载网络和归一化统计，执行双臂第五关节反向映射和夹爪 0–100 ↔ 0–70 映射。Isaac 进程使用任务 YAML、三路 640×400 RGB、14 维绝对关节目标和原版 SimBoard。两进程仅通过本机套接字通信。
 
-[主场景](assets/Sences/ConveyorBelt.usd) 和两个冻结评估入口共用[单刚体纸箱](assets/objects/longbox/longbox_a10_simple.usda)。纸箱沿用进料带上的初始位姿、0.10 kg 质量和原有惯量，碰撞只用一个 17 × 10 × 12 cm 的长方体。相机继续渲染原网格、逐面 UV 和纸板 MDL 材质，使用原颜色、法线和 ORM 纹理。[冻结评估场景层](assets/Sences/ConveyorBeltAZ1.usda) 从主场景继承 120 Hz 物理步频，每个 30 Hz 关节目标保持四个物理步，位置求解迭代上限为 8。用 `--scene_usd assets/Sences/ConveyorBeltSurface.usda` 可选择可变形纸箱。
+两个冻结评测入口默认从物品生成点释放 18 × 10 × 12 cm、50 g 的纸箱。可通过上面的单件抽样命令切换物品。[冻结评估场景层](assets/Sences/ConveyorBeltAZ1.usda) 从主场景继承 120 Hz 物理步频，每个 30 Hz 关节目标保持四个物理步，位置求解迭代上限为 8。用 `--scene_usd assets/Sences/ConveyorBeltSurface.usda` 可选择可变形纸箱。
 
 在原先的 60 Hz 冻结评估中，进料带下方的固定面板承担了停住纸箱约 93% 的重量，种子 0 运行 30 秒全程没有台面接触。恢复主场景步频后，1117Li 冻结模型的种子 0 和 1 均在第 125 拍（4.17 秒）从进料带接触紫色接驳台，4.73 秒时已完全离带落稳。两轮带窗口评估各运行 900 拍，实际耗时分别为 30.011 秒和 30.008 秒，均未达到翻面成功条件。此前直接用 Isaac Sim 时间线播放原始运动学带面的对照中，纸箱首次接触台面约为 3.42 秒。
 
@@ -484,11 +508,11 @@ OMNI_KIT_ACCEPT_EULA=yes OMP_NUM_THREADS=4 "$SIMRL_PYTHON" scripts/eval_az1_dit.
   --device cuda:0 --viz none --episodes 100
 ```
 
-每轮最多 **30 秒仿真时间**（30 Hz，共 900 拍）。成功要求在同一个控制拍测得**白色面单朝上，且右侧出料带实际承托纸箱**。面单在箱体局部 +X 面，朝上容差为 30°。右侧出料带是接驳台旁 `SplitBeltConveyor` 的两条平行黑带 `Part_171` 和 `Part_045`，源带面路径配置在任务 YAML 的 `az1_sim_control.label_trial_target_belts`。箱心须在两条带面的整体水平轮廓内且高于带面。刚体纸箱按实测位姿计算旋转后的最低点，箱底到带面的间隙最多为 2 mm，且两条带对箱体的合计向上法向力至少达到箱重的一半（当前约 0.49 N）。对可选薄壳模型，用贴合目标带面的节点围住箱体及内限位质心投影来估计承托。纸箱可随带移动，第 900 拍仍可成功。达标前掉落记为失败，到时仍未达标记为超时。每轮结束后自动复位场景、双臂、动作队列和策略历史。
+每轮最多 **30 秒仿真时间**（30 Hz，共 900 拍）。成功要求在同一个控制拍测得**白色面单朝上，且右侧出料带实际承托物品**。面单在箱体局部 +X 面，朝上容差为 30°。右侧出料带是接驳台旁 `SplitBeltConveyor` 的两条平行黑带 `Part_171` 和 `Part_045`，源带面路径配置在任务 YAML 的 `az1_sim_control.label_trial_target_belts`。箱心须在两条带面的整体水平轮廓内且高于带面。刚体纸箱按实测位姿计算旋转后的最低点，箱底到带面的间隙最多为 2 mm，且两条带对箱体的合计向上法向力至少达到箱重的一半（50 g 纸箱约 0.245 N）。对可选薄壳模型，用贴合目标带面的节点围住箱体及内限位质心投影来估计承托。纸箱可随带移动，第 900 拍仍可成功。达标前掉落记为失败，到时仍未达标记为超时。每轮结束后自动复位场景、双臂、动作队列和策略历史。
 
-每轮种子同时确定策略采样和纸箱起始位姿。纸箱在进料带的 USD 生成点附近沿带和横带各随机平移最多 5 cm，水平转角在 −180° 至 +180° 间采样，初始顶面从五个没有白色面单的箱面中等概率选择。按旋转后的纸箱尺寸将箱底放在带面上，完整投影距带边至少 5 mm，然后从静止释放。
+五种物品都从生成点的位姿释放。纸箱的白色面单在局部 +X 面，软袋面单在局部 +Y 宽面，评测用该区域 40 个碰撞三角面的面积加权法线估计弯曲后的朝向。软袋承托由碰撞表面的接触区域和体积质心投影估计。物品抽样用生成脚本的种子，策略采样用评测入口的种子。
 
-`--episodes 100` 使用种子 0 至 99，默认运行 3 轮。也可用 `--seeds 3 7 11` 复现对应的初态，或用 `--steps` 覆盖每轮步数。终端打印成功轮数、总轮数与成功率。默认结果目录为 `outputs/az1_baseline/dit_eval_*/`，`summary.json` 中的 `success_rate` 为成功轮数除以总轮数（0–1），`falls` 和 `timeouts` 分别统计掉落和超时。每轮的 `seed_*/result.json` 记录实测起始箱心位姿 `placement.center_pose_xyz_xyzw`、初始顶面、终止原因和仿真秒数。`steps.jsonl` 逐拍记录面单法线的竖直分量 `label_up_z`、箱心是否在目标带上方 `target_belt_center_over`、承托判定 `target_belt_support`，以及刚体箱底到带面的间隙 `target_belt_bottom_gap_m` 和实测向上法向力 `target_belt_up_force_N`。
+`--episodes 100` 使用种子 0 至 99，默认运行 3 轮。也可用 `--seeds 3 7 11` 复现对应的初态，或用 `--steps` 覆盖每轮步数。终端打印成功轮数、总轮数与成功率。默认结果目录为 `outputs/az1_baseline/dit_eval_*/`，`summary.json` 中的 `success_rate` 为成功轮数除以总轮数（0–1），`falls` 和 `timeouts` 分别统计掉落和超时。每轮的 `seed_*/result.json` 记录实测起始箱心位姿 `placement.center_pose_xyz_xyzw`、物品变体与生成点、终止原因和仿真秒数。`steps.jsonl` 逐拍记录面单法线的竖直分量 `label_up_z`、箱心是否在目标带上方 `target_belt_center_over`、承托判定 `target_belt_support`，以及刚体箱底到带面的间隙 `target_belt_bottom_gap_m` 和实测向上法向力 `target_belt_up_force_N`。
 
 无窗口批量评测（`--viz none`）每个仿真进程最多运行 8 轮。每批校验模型参数摘要，进程异常退出时用相同种子重试该批一次。汇总前核对各批的模型、判据及参数一致，并按种子各计一次。已完成批次的回合保存在指定结果目录中。
 

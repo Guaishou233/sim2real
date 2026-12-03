@@ -20,6 +20,7 @@ scene:
   # PhysX 与冻结评估使用主场景物理步频。Newton/Kamino 使用 60 Hz 场景层。
   usd: assets/Sences/ConveyorBelt.usd
   usd_by_backend:
+    physx: assets/Sences/ConveyorBeltParcels.usda
     newton: assets/Sences/ConveyorBeltBox.usda
   prim: /World
   # USD 里没有机械臂；robot 段由 Asset Adapter 挂到 InteractiveScene。

@@ -73,7 +73,7 @@ def test_backing_is_registered_with_its_owner_and_never_scored_as_a_second_box()
     from simulation_rl_infra.envs.scene.rigid_bodies import configure_rigid_bodies
 
     scene = Path(__file__).resolve().parents[1] / "assets/Sences/experiments/ConveyorBeltDeformable.usda"
-    shell, core = "/longbox_a10/Shell", "/longbox_a10/Backing"
+    shell, core = "/Object_point/longbox_a10/Shell", "/Object_point/longbox_a10/Backing"
     cfg = SimpleNamespace(stage=SimpleNamespace(prim_path="/World/envs/env_.*/ConveyorBelt"))
     bindings, supports = configure_rigid_bodies(cfg, scene)
     assert scene_box_paths("", str(scene)) == (shell,)

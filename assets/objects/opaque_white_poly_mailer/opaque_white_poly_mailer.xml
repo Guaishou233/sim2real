@@ -8,7 +8,7 @@
   <worldbody>
     <body name="generate_a_simready_001">
       <freejoint/>
-      <geom name="generate_a_simready_001" type="mesh" mesh="generate_a_simready_001" material="bag" mass="0.30" friction="1.2 0.005 0.0001"/>
+      <geom name="generate_a_simready_001" type="mesh" mesh="generate_a_simready_001" material="bag" mass="0.05" friction="1.2 0.005 0.0001"/>
     </body>
   </worldbody>
 </mujoco>

@@ -91,7 +91,7 @@ def experiment(asset, force_n, tool_shape, physics_hz=None, radius_m=0.015, scen
     if scene_path:
         # The conveyor task places the parcel and the physics scene at these USD paths.
         # Load only their dependency graphs, including the physical backing and attachments.
-        mask = Usd.StagePopulationMask([Sdf.Path("/World/longbox_a10"), Sdf.Path("/PhysicsScene")])
+        mask = Usd.StagePopulationMask([Sdf.Path("/World/Object_point/longbox_a10"), Sdf.Path("/PhysicsScene")])
         source = Usd.Stage.OpenMasked(str(source_path), mask)
     else:
         source = Usd.Stage.Open(str(source_path))

@@ -24,8 +24,8 @@ def prepare():
     center = (low + high) / 2
 
     scene = Usd.Stage.OpenMasked(str(ASSETS / "Sences" / "ConveyorBeltRigid.usda"),
-                                Usd.StagePopulationMask([Sdf.Path("/World/longbox_a10")]))
-    original = UsdPhysics.MassAPI(scene.GetPrimAtPath("/World/longbox_a10"))
+                                Usd.StagePopulationMask([Sdf.Path("/World/Object_point/longbox_a10")]))
+    original = UsdPhysics.MassAPI(scene.GetPrimAtPath("/World/Object_point/longbox_a10"))
     mass = original.GetMassAttr().Get()
     shell_mass = mass * SURFACE_MASS_FRACTION
     core_mass = mass - shell_mass

@@ -131,9 +131,10 @@ class BoxFlipEnv:
         info = {}
         if self.label_trial is not None:
             info["placement"] = self.label_trial.reset(seed)
-        poses = self._read_poses()
-        if self.label_trial is not None:
+            poses = self.label_trial.pose(at_spawn=True).unsqueeze(1)
             info["placement"]["center_pose_xyz_xyzw"] = poses[0, 0].tolist()
+        else:
+            poses = self._read_poses()
         self.reward_tracker.reset(poses, indices)
         self._last_obs = self._observe(poses)
         return self._last_obs, info

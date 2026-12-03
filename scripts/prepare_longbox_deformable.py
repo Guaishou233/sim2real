@@ -103,8 +103,8 @@ def prepare():
     points, triangles = surface_grid(low, high)
 
     scene = Usd.Stage.OpenMasked(str(ASSETS / "Sences" / "ConveyorBeltRigid.usda"),
-                                 Usd.StagePopulationMask([Sdf.Path("/World/longbox_a10")]))
-    mass = scene.GetPrimAtPath("/World/longbox_a10").GetAttribute("physics:mass").Get()
+                                 Usd.StagePopulationMask([Sdf.Path("/World/Object_point/longbox_a10")]))
+    mass = scene.GetPrimAtPath("/World/Object_point/longbox_a10").GetAttribute("physics:mass").Get()
     if not mass or mass <= 0:
         raise ValueError("Expected a positive parcel mass in the task USD")
 
