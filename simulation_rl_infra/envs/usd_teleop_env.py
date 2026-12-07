@@ -39,6 +39,7 @@ class UsdTeleopCfg:
     physics_parser: str = "physx"
     scene_asset_name: str = DEFAULT_SCENE_ASSET_NAME
     control_hz: float | None = None
+    show_deformable_collision: bool = False
 
 
 class UsdTeleopEnv:
@@ -46,6 +47,8 @@ class UsdTeleopEnv:
 
     def __init__(self, cfg: UsdTeleopCfg, seed: int | None = None) -> None:
         del seed
+        if cfg.show_deformable_collision and cfg.physics_backend != "physx":
+            raise ValueError("实时软体碰撞网格需要 PhysX 后端")
         self.cfg = cfg
         spec = TaskSceneSpec(task=cfg.task_name, robot=cfg.robot, usd_path=cfg.usd_path,
                              asset_name=cfg.scene_asset_name,
@@ -66,6 +69,7 @@ class UsdTeleopEnv:
         self.action_space = gym.spaces.Box(low=-np.inf, high=np.inf, shape=shape, dtype=np.float32)
         self.parsed_masses = {}
         self._closed = False
+        self._deformable_collision_view = None
 
     @property
     def device(self):
@@ -86,9 +90,15 @@ class UsdTeleopEnv:
         if self.action_adapter is None:
             self.action_adapter = self.action_spec.bind(self.runtime.robots)
         self.action_adapter.reset(env_ids)
+        if self.cfg.show_deformable_collision and self._deformable_collision_view is None:
+            from .scene.deformable_collision_view import DeformableCollisionView
+
+            self._deformable_collision_view = DeformableCollisionView(self.runtime)
         return self._observe(), {}
 
     def _observe(self):
+        if self._deformable_collision_view is not None:
+            self._deformable_collision_view.update()
         policy = {"joint_state": self.action_adapter.observe()}
         policy.update(read_cameras(self.runtime, self.cfg.cameras))
         return {"policy": policy}
@@ -105,5 +115,8 @@ class UsdTeleopEnv:
     def close(self):
         if not self._closed:
             self._closed = True
+            if self._deformable_collision_view is not None:
+                self._deformable_collision_view.close()
+                self._deformable_collision_view = None
             self.action_adapter = None
             self.runtime.close()

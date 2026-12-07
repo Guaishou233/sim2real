@@ -72,6 +72,40 @@ def sample_placement(seed, plate, half_size):
     return center, rotation, placement
 
 
+def line_placement(trial, plate, half_size, marker_xyz):
+    """Release at marker height with the carton's local Y axis along belt travel."""
+    surface, origin, axes, plate_half, _ = plate
+    offset = float(trial["offset_m"])
+    face = trial["top_face"]
+    heading = trial["heading_sign"]
+    if not math.isfinite(offset) or heading not in (-1, 1) or face not in ("+X", "-X", "+Z", "-Z"):
+        raise ValueError(f"Invalid line placement {trial}")
+    flow = np.asarray(surface.velocity, dtype=float)
+    flow /= np.linalg.norm(flow)
+    up = np.array([0., 0., 1.])
+    across = np.cross(up, flow)
+    y_axis = heading * flow
+    if face.endswith("Z"):
+        z_axis = up if face == "+Z" else -up
+        x_axis = np.cross(y_axis, z_axis)
+    else:
+        x_axis = up if face == "+X" else -up
+        z_axis = np.cross(x_axis, y_axis)
+    matrix = np.column_stack((x_axis, y_axis, z_axis))
+    center = marker_xyz + offset * across
+    footprint = np.abs(axes @ matrix[:2]) @ half_size
+    clearance = np.min(plate_half - np.abs(axes @ (center[:2] - origin)) - footprint)
+    gap = center[2] - np.abs(matrix[2]) @ half_size - surface.top_z
+    if clearance < 0 or gap < 0:
+        raise ValueError(f"Carton starts outside or below infeed at {trial}, clearance={clearance}, gap={gap}")
+    placement = dict(offset_m=offset, top_face=face, heading_sign=heading, belt=surface.prim_path,
+                     flow_direction_world=flow.tolist(), across_direction_world=across.tolist(),
+                     marker_xyz_m=marker_xyz.tolist(), box_size_local_xyz_m=(2 * half_size).tolist(),
+                     edge_clearance_m=float(clearance), release_bottom_gap_m=float(gap),
+                     requested_center_xyz_m=center.tolist())
+    return center, Rotation.from_matrix(matrix), placement
+
+
 class _VolumeLabel:
     """Track a waybill on the authored boundary triangles of a volume deformable."""
 
@@ -177,6 +211,7 @@ class LabelFaceTrial:
             if self.support_view.sensor_count != 1 or self.support_view.filter_count != len(targets):
                 raise RuntimeError(f"Missing target belt contact pairs for {root + box}")
             mass, = self.bodies.assets[box].root_view.get_masses().numpy().reshape(-1)
+            self.mass_kg = float(mass)
             self.support_threshold_n = float(mass) * abs(self.runtime.sim.cfg.gravity[2]) * MIN_BELT_WEIGHT_FRACTION
             if self.support_threshold_n <= 0:
                 raise ValueError("Target belt scoring requires positive parcel weight")
@@ -204,10 +239,20 @@ class LabelFaceTrial:
         flags["target_belt_support"] = inside & supported
         return flags
 
-    def reset(self, seed):
-        if self.item is not None:
+    def reset(self, seed, line_trial=None):
+        if line_trial is not None:
+            if (self.item != "box_21" or not np.allclose(2 * self.half_size, (.11, .21, .14), atol=1e-5)
+                    or not math.isclose(self.mass_kg, .06, abs_tol=1e-5)):
+                raise ValueError("Box-line trials require the rigid 21 × 11 × 14 cm, 60 g carton")
+            marker = self.runtime.sim.stage.GetPrimAtPath(self.spawn_point)
+            marker_xyz = np.array(UsdGeom.Xformable(marker).ComputeLocalToWorldTransform(0).ExtractTranslation())
+            plate = _infeed_plate(self.runtime, marker_xyz)
+            center, orientation, placement = line_placement(line_trial, plate, self.half_size, marker_xyz)
+            placement.update(item=self.item, spawn_point=self.spawn_point, mass_kg=self.mass_kg)
+        elif self.item is not None:
             return dict(item=self.item, spawn_point=self.spawn_point)
-        center, orientation, placement = sample_placement(seed, self.plate, self.half_size)
+        else:
+            center, orientation, placement = sample_placement(seed, self.plate, self.half_size)
         poses = self.bodies.initial_poses.clone()
         selected = torch.zeros(len(poses), dtype=torch.bool, device=poses.device)
         for suffix, (local_center, local_orientation) in self.frames.items():
@@ -218,6 +263,11 @@ class LabelFaceTrial:
             selected[index] = True
         self.bodies.write(selected, poses=poses, velocities=poses.new_zeros((len(poses), 6)))
         self.runtime.scene.update(0.0)
+        if line_trial is not None:
+            measured = self.pose(at_spawn=True)[0].cpu().numpy()
+            if (not np.allclose(center, measured[:3], atol=1e-5, rtol=0)
+                    or abs(float(orientation.as_quat() @ measured[3:])) < 1 - 1e-6):
+                raise RuntimeError(f"Carton release did not reach requested pose: {measured}")
         return placement
 
     def pose(self, *, at_spawn=False):

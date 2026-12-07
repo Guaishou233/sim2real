@@ -53,6 +53,8 @@ parser.add_argument("--teleop-mode", choices=["real_robot", "keyboard"], default
 parser.add_argument("--teleop-station", metavar="NAME", help="real_robot 模式按机型选择主臂；local 使用当前 ROS 环境")
 parser.add_argument("--check", action="store_true", help="真实主臂短时验证，读取反馈并步进仿真后自动断开")
 parser.add_argument("--log-joints", action="store_true", help="每两秒输出一次遥操目标和仿真实测关节值")
+parser.add_argument("--show-deformable-collision", action="store_true",
+                    help="在遥操主视口叠加 PhysX 软体碰撞表面的实时线框")
 parser.add_argument(
     "--scene_usd",
     default="",
@@ -118,6 +120,8 @@ if args.policy != "scripted":
           f"来源={station.get('ssh_host', 'local')}", flush=True)
 if args.check and teleop_settings.get("mode") != "real_robot":
     parser.error("--check 只适用于真实主臂遥操")
+if args.show_deformable_collision and (args.policy != "teleop" or args.check or "kit" not in (args.visualizer or [])):
+    parser.error("--show-deformable-collision 需要遥操模式和 --viz kit")
 if args.check:
     os.environ["HEADLESS"] = "1"
 
@@ -264,6 +268,7 @@ def main() -> int:
     with ExitStack() as cleanup:
         if teleop:
             cfg = build_teleop_cfg(args.task, args.robot, usd_path=args.scene_usd or None)
+            cfg.show_deformable_collision = args.show_deformable_collision
             env = make_teleop_env(cfg, seed=args.seed)
             env_id = env.usd_path
         else:

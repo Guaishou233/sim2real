@@ -64,6 +64,7 @@ class BoxContacts:
 
     def read(self):
         result = []
+        worktop_forces = []
         for i, rigid in enumerate(self.views):
             if rigid is None:
                 flags = torch.tensor((*self.surfaces[i].read(), True), device=self.runtime.device)
@@ -72,12 +73,17 @@ class BoxContacts:
                 flags = torch.zeros(5, dtype=torch.bool, device=self.runtime.device)
                 force_views = (rigid,)
             for view, end_links, end_belts in force_views:
-                active = (_normal_forces(view, self.dt).norm(dim=-1) > 1e-4).any(0)
+                forces = _normal_forces(view, self.dt)
+                active = (forces.norm(dim=-1) > 1e-4).any(0)
                 landed = active[end_belts:].any()
                 flags[:3] |= torch.stack((active[:end_links].any(), active[end_links:end_belts].any(), landed))
                 if rigid is not None:
                     flags[3] |= landed
+                    worktop_forces.append(forces[:, end_belts:, 2].sum())
             result.append(flags)
         masks = torch.stack(result).reshape(self.num_envs, -1, 5)
-        return dict(zip(("robot_contact", "belt_contact", "worktop_contact", "worktop_support",
-                         "contact_estimated"), masks.unbind(-1)))
+        flags = dict(zip(("robot_contact", "belt_contact", "worktop_contact", "worktop_support",
+                          "contact_estimated"), masks.unbind(-1)))
+        if len(worktop_forces) == len(self.views):
+            flags["worktop_up_force_N"] = torch.stack(worktop_forces).reshape(self.num_envs, -1)
+        return flags

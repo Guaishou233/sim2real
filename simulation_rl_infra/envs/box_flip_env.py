@@ -110,7 +110,7 @@ class BoxFlipEnv:
         return dict(self.runtime.auto_masses)
 
     def reset(self, env_ids=None, *, seed: int | None = None, options=None):
-        del options
+        line_trial = (options or {}).get("box_line_trial")
         indices = as_env_ids(env_ids, self.num_envs)
         if indices is not None:
             indices = [index for index in indices if 0 <= index < self.num_envs]
@@ -130,7 +130,7 @@ class BoxFlipEnv:
                 self.contacts = BoxContacts(self, self.reward_tracker.cfg.landing_surface_paths)
         info = {}
         if self.label_trial is not None:
-            info["placement"] = self.label_trial.reset(seed)
+            info["placement"] = self.label_trial.reset(seed, line_trial=line_trial)
             poses = self.label_trial.pose(at_spawn=True).unsqueeze(1)
             info["placement"]["center_pose_xyz_xyzw"] = poses[0, 0].tolist()
         else:

@@ -134,6 +134,11 @@ def test_attached_backing_forces_combine_with_release_and_keep_partial_force_lab
     flags = monitor.read()
     assert flags["worktop_contact"].item() and flags["worktop_support"].item()
     assert not flags["contact_estimated"].item()
+    assert flags["worktop_up_force_N"].item() == 3
+    # A side collision still registers as contact, but cannot carry the carton.
+    matrix[0, 2] = torch.tensor([3., 0., 0.])
+    flags = monitor.read()
+    assert flags["worktop_contact"].item() and flags["worktop_up_force_N"].item() == 0
 
 
 def test_shell_sees_discharge_arc_and_rounded_end():

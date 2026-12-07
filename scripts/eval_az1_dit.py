@@ -111,25 +111,68 @@ class DuoController:
         return chunk
 
 
-def run_episode(env, model, seed, limit, video_path=None, trace_path=None):
+def save_camera_images(policy, folder, prefix):
+    import cv2
+
+    paths = {}
+    for name in CAMERAS:
+        path = folder / f"{prefix}_{name}.png"
+        rgb = policy[name][0].cpu().numpy()
+        if not cv2.imwrite(str(path), cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)):
+            raise OSError(f"Failed to save camera image {path}")
+        paths[name] = path.name
+    return paths
+
+
+def record_runtime_worktop(env, path):
+    """Read top-face vertices from the cloned collision mesh in simulation world coordinates."""
+    from pxr import UsdGeom
+
+    root, = env.runtime.env_roots
+    robot_root, = env.runtime.robot_roots
+    relative_path, = env.reward_tracker.cfg.landing_surface_paths
+    stage = env.runtime.sim.stage
+    mesh = UsdGeom.Mesh(stage.GetPrimAtPath(f"{root}/{relative_path}"))
+    transform = np.asarray(mesh.ComputeLocalToWorldTransform(0))
+    points = np.asarray(mesh.GetPointsAttr().Get()) @ transform[:3, :3] + transform[3, :3]
+    if not np.all(np.asarray(mesh.GetFaceVertexCountsAttr().Get()) == 3):
+        raise ValueError(f"Expected a triangulated worktop at {mesh.GetPath()}")
+    triangles = points[np.asarray(mesh.GetFaceVertexIndicesAttr().Get()).reshape(-1, 3)]
+    top_z = float(points[:, 2].max())
+    top = triangles[np.all(np.abs(triangles[:, :, 2] - top_z) < 1e-5, axis=1)]
+    if not len(top):
+        raise ValueError(f"Missing worktop triangles at {mesh.GetPath()}")
+    paths = (root, env.label_trial.spawn_point, robot_root, robot_root.rsplit("/", 1)[0],
+             str(mesh.GetPath().GetParentPath()), str(mesh.GetPath()))
+    xforms = UsdGeom.XformCache()
+    geometry = dict(env_root=root, collision_prim=str(mesh.GetPath()), top_z_m=top_z,
+                    top_triangles_world_xyz_m=top.tolist(),
+                    collision_local_to_world_matrix_row_vectors=transform.tolist(),
+                    local_to_world_matrices_row_vectors={
+                        key: np.asarray(xforms.GetLocalToWorldTransform(stage.GetPrimAtPath(key))).tolist()
+                        for key in paths})
+    path.write_text(json.dumps(geometry, indent=2, allow_nan=False) + "\n")
+
+
+def run_episode(env, model, seed, limit, video_path=None, trace_path=None, *, line_trial=None):
     from simulation_rl_infra.robots import get_robot_asset
     from simulation_rl_infra.sim_tensors import as_torch
 
-    obs, reset_info = env.reset(seed=seed)
+    options = {"box_line_trial": line_trial} if line_trial is not None else None
+    obs, reset_info = env.reset(seed=seed, options=options)
+    if line_trial is not None:
+        geometry_path = trace_path.parent.parent / "runtime_worktop.json"
+        if not geometry_path.exists():
+            record_runtime_worktop(env, geometry_path)
     robot = env.runtime.robot
     asset = get_robot_asset(env.cfg.robot_asset_id)
     wrists = [robot.body_names.index(asset.ee_body(side)) for side in ("left", "right")]
     if len(env.box_suffixes) != 1:
         raise ValueError("This experiment scores a single box")
     if trace_path is not None:
-        import cv2
-
         link_names = [path.rsplit("/", 1)[-1] for articulation in env.runtime.robots.values()
                       for path in articulation.root_view.link_paths[0]]
-        for name in CAMERAS:
-            rgb = obs["policy"][name][0].cpu().numpy()
-            if not cv2.imwrite(str(trace_path.parent / f"initial_{name}.png"), cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)):
-                raise OSError(f"Failed to save initial camera {name}")
+        save_camera_images(obs["policy"], trace_path.parent, "initial")
     trace = []
     contacts = 0
     nearest_on_table = np.inf
@@ -187,7 +230,7 @@ def run_episode(env, model, seed, limit, video_path=None, trace_path=None):
                 if "label_up_z" in info:
                     trace[-1].update(box_quat_xyzw=pose[3:].tolist(), label_up_z=info["label_up_z"][0][0])
                     for key in ("target_belt_center_over", "target_belt_support", "target_belt_up_force_N",
-                                "target_belt_bottom_gap_m"):
+                                "target_belt_bottom_gap_m", "worktop_up_force_N"):
                         if key in info:
                             trace[-1][key] = info[key][0][0]
             clock.finish_tick()
@@ -200,6 +243,15 @@ def run_episode(env, model, seed, limit, video_path=None, trace_path=None):
         with trace_path.open("x") as stream:
             for row in trace:
                 stream.write(json.dumps(row, allow_nan=False) + "\n")
+    extra = {}
+    if line_trial is not None:
+        terminal = dict(center_pose_xyz_xyzw=pose.tolist())
+        for key in ("worktop_contact", "worktop_support", "worktop_up_force_N", "robot_contact",
+                    "belt_contact", "label_up_z", "target_belt_support", "target_belt_up_force_N"):
+            terminal[key] = info[key][0][0]
+        extra["terminal"] = terminal
+        extra["final_images"] = ({} if success else
+                                 save_camera_images(clock.rgb(env, obs), trace_path.parent, "final"))
     return dict(seed=seed, steps=k+1, sim_seconds=(k + 1) / HZ, success=success, fallen=fallen,
                 reason="success" if success else "fall" if fallen else "time_limit",
                 task_return=task_return, contact_estimated=info["contact_estimated"][0][0],
@@ -207,7 +259,7 @@ def run_episode(env, model, seed, limit, video_path=None, trace_path=None):
                 max_tilt_in_contact_deg=float(np.degrees(tilt_at_contact)),
                 closest_wrist_on_table_m=nearest_on_table if np.isfinite(nearest_on_table) else None,
                 requests=controller.requests, rtc_guided=controller.guided, lag_frames=controller.lag_hits,
-                board_splices=dict(controller.splices), **reset_info, **timing)
+                board_splices=dict(controller.splices), **reset_info, **timing, **extra)
 
 
 def run_continuous(env, model, seed, folder, video_path=None, limit=None):
@@ -321,6 +373,8 @@ def main():
     trials = parser.add_mutually_exclusive_group()
     trials.add_argument("--seeds", type=int, nargs="+", help="One independent trial per policy seed")
     trials.add_argument("--episodes", type=int, help="Run N independent trials using seeds 0 through N-1 (default: 3)")
+    trials.add_argument("--box-line-trials", type=Path,
+                        help="JSON list of box_21 trials with offset_m, top_face, heading_sign and seed")
     parser.add_argument("--steps", type=int,
                         help=f"Control ticks (default: {EPISODE_SECONDS * HZ} per episode or unlimited in continuous mode)")
     parser.add_argument("--continuous", action="store_true",
@@ -329,6 +383,16 @@ def main():
     parser.add_argument("--video", action="store_true",
                         help="Also keep failed trial videos (default: successes only), or record continuous playback")
     args = parse_launcher_args(parser)
+    args.line_trials = None
+    if args.box_line_trials is not None:
+        if args.random_parcel or args.continuous:
+            parser.error("--box-line-trials requires a controlled single-box evaluation")
+        args.line_trials = json.loads(args.box_line_trials.read_text())
+        if not isinstance(args.line_trials, list) or not (1 <= len(args.line_trials) <= HEADLESS_BATCH_SIZE):
+            parser.error(f"Supply between 1 and {HEADLESS_BATCH_SIZE} trials per box-line process")
+        for trial in args.line_trials:
+            if not isinstance(trial, dict) or type(trial.get("seed")) is not int:
+                parser.error("Each box-line trial needs an integer seed")
     if not args.continuous and args.steps is None:
         args.steps = EPISODE_SECONDS * HZ
     if args.episodes is not None:
@@ -349,13 +413,14 @@ def main():
         args.out = Path(tempfile.mkdtemp(prefix="dit_continuous_" if args.continuous else "dit_eval_", dir=parent))
     else:
         args.out.mkdir(parents=True, exist_ok=False)
-    if args.random_parcel:
+    if args.random_parcel or args.line_trials is not None:
         from simulation_rl_infra.envs.scene.catalog import load_task_config
 
         base_scene = args.scene_usd or ROOT / load_task_config("box_flip")["az1_sim_control"]["scene_usd"]
         args.scene_usd = args.out.resolve() / "trial.usda"
         # The standalone USD bindings and Kit's USD runtime must load in separate processes.
-        subprocess.run([sys.executable, str(ROOT / "scripts/spawn_conveyor_item.py"), "--random-pose",
+        spawn_args = ["--item", "box_21"] if args.line_trials is not None else ["--random-pose"]
+        subprocess.run([sys.executable, str(ROOT / "scripts/spawn_conveyor_item.py"), *spawn_args,
                         "--scene", str(base_scene), "--out", str(args.scene_usd)], check=True)
     if args.visualizer == [] and len(args.seeds) > HEADLESS_BATCH_SIZE:
         run_headless_batches(args)
@@ -384,8 +449,10 @@ def evaluate(args):
             env = make_env(args, label_face_trials=not args.continuous)
             episodes = []
             try:
-                for seed in args.seeds:
-                    folder = args.out / f"seed_{seed}"
+                trials = ([(trial["seed"], f"trial_{i:03}", trial) for i, trial in enumerate(args.line_trials)]
+                          if args.line_trials is not None else [(seed, f"seed_{seed}", None) for seed in args.seeds])
+                for seed, name, line_trial in trials:
+                    folder = args.out / name
                     folder.mkdir()
                     video = folder / "cameras.mp4"
                     if args.continuous:
@@ -394,9 +461,10 @@ def evaluate(args):
                         # Record the scored trial itself. Publish only after ffmpeg closes the file.
                         with tempfile.TemporaryDirectory(dir=folder, prefix=".recording_") as temp_dir:
                             recording = Path(temp_dir) / video.name
-                            row = run_episode(env, model, seed, args.steps, recording, folder / "steps.jsonl")
+                            row = run_episode(env, model, seed, args.steps, recording, folder / "steps.jsonl",
+                                              line_trial=line_trial)
                             row["video_path"] = None
-                            if row["success"] or args.video:
+                            if row["success"] or args.video or line_trial is not None:
                                 recording.replace(video)
                                 row["video_path"] = str(video.relative_to(args.out))
                     episodes.append(row)

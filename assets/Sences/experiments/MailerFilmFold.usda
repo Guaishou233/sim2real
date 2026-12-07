@@ -1,0 +1,47 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    doc = "Worktop experiment for observing a fold in a loose film around a free soft insert."
+    metersPerUnit = 1
+    timeCodesPerSecond = 60
+    upAxis = "Z"
+    subLayers = [@MailerTopPinch.usda@]
+)
+
+over "World"
+{
+    over "Object_point"
+    {
+        over "Parcel" (
+            variants = { string item = "green_film" }
+        )
+        {
+            custom bool simrl:taskParcel = false
+
+            variantSet "item" = {
+                "green_film" (
+                    references = @../../objects/opaque_white_poly_mailer/isaac_loose_film_mailer.usd@
+                ) {
+                    float xformOp:rotateX = 90
+                    uniform token[] xformOpOrder = ["xformOp:rotateX"]
+
+                    over "Generate_a_SimReady"
+                    {
+                        custom bool simrl:taskParcel = true
+                    }
+
+                    over "Looks"
+                    {
+                        over "Material_001"
+                        {
+                            over "Shader"
+                            {
+                                asset inputs:diffuse_texture = @../../objects/opaque_white_poly_mailer/textures/green_mailer_albedo.jpg@
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

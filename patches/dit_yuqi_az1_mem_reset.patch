@@ -1,0 +1,46 @@
+diff --git a/src/dit_yuqi/serve_lemo.py b/src/dit_yuqi/serve_lemo.py
+index ad8cb33..22caf48 100644
+--- a/src/dit_yuqi/serve_lemo.py
++++ b/src/dit_yuqi/serve_lemo.py
+@@ -291,6 +291,7 @@ class LemoPolicy:
+         self.mirror.reset()
+         self.tracks = []
+         self.head_hist = []
++        self.state_hist = []
+ 
+     def note_latency(self, total_ms: float) -> None:
+         """Server time of one request: the mirror places that reply's splice at observation + server time + network;
+diff --git a/tests/test_memory.py b/tests/test_memory.py
+index 55c518c..9ac3797 100644
+--- a/tests/test_memory.py
++++ b/tests/test_memory.py
+@@ -59,6 +59,29 @@ def batch_for(policy, k_lag: int, k_state: int, head: int = IMG) -> dict:
+     return b
+ 
+ 
++def test_reset_drops_joint_history_when_episode_clock_restarts():
++    from dit_yuqi.serve_lemo import BoardMirror, LemoPolicy
++
++    policy = object.__new__(LemoPolicy)
++    policy.mirror = BoardMirror(30)
++    policy.state_lags_s = [31 / 30, 62 / 30]
++    policy.state_hist = []
++    state = np.ones(14, dtype=np.float32)
++    policy.state_history(0, 90 * state)
++    policy.state_history(31 / 30, 91 * state)
++    policy.reset()
++
++    delta, info = policy.state_history(0, state)
++    assert info["state_lag_ms"] == [None, None]
++    assert torch.count_nonzero(delta) == 0
++    delta, info = policy.state_history(31 / 30, 3 * state)
++    assert info["state_lag_ms"] == [1033, None]
++    np.testing.assert_array_equal(delta[0, 0].numpy(), 2 * state)
++    delta, info = policy.state_history(62 / 30, 7 * state)
++    assert info["state_lag_ms"] == [1033, 2067]
++    np.testing.assert_array_equal(delta[0].numpy(), np.stack([4 * state, 6 * state]))
++
++
+ def test_lags_state_history_and_stage_train_and_reload(tmp_path, cache_root, tiny_dinov2, monkeypatch):
+     monkeypatch.chdir(REPO)
+     over = conv_setup(tmp_path, cache_root)

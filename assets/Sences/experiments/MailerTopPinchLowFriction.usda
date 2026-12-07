@@ -1,0 +1,28 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    metersPerUnit = 1
+    subLayers = [@MailerTopPinch.usda@]
+    timeCodesPerSecond = 60
+    upAxis = "Z"
+)
+
+over "World"
+{
+    over "Object_point"
+    {
+        over "Parcel"
+        {
+            over "Generate_a_SimReady"
+            {
+                over "Physics"
+                {
+                    over "PhysicsMaterial"
+                    {
+                        float omniphysics:dynamicFriction = 0.5
+                    }
+                }
+            }
+        }
+    }
+}

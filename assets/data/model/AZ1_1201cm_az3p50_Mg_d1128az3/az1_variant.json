@@ -1,0 +1,40 @@
+{
+ "views": {
+  "head_cam": {
+   "size": 224,
+   "crop": null,
+   "undistort": null,
+   "mask": null,
+   "mask_fill": [
+    124,
+    116,
+    104
+   ]
+  },
+  "left_cam": {
+   "size": 224,
+   "crop": null,
+   "undistort": null,
+   "mask": null,
+   "mask_fill": [
+    124,
+    116,
+    104
+   ]
+  },
+  "right_cam": {
+   "size": 224,
+   "crop": null,
+   "undistort": null,
+   "mask": null,
+   "mask_fill": [
+    124,
+    116,
+    104
+   ]
+  }
+ },
+ "fps": 30.0,
+ "joint_map": "a1z",
+ "upsample": 1
+}

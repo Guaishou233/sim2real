@@ -6,7 +6,9 @@ import inspect
 import math
 from itertools import combinations
 from pathlib import Path
+from types import SimpleNamespace
 
+import numpy as np
 import pytest
 from pxr import Gf, Usd, UsdGeom, UsdPhysics, UsdShade
 
@@ -32,6 +34,7 @@ RIGID_SCENE = ROOT / "assets/Sences/ConveyorBeltRigid.usda"
 def test_teleop_cfg_points_at_the_conveyor_usd() -> None:
     cfg = build_teleop_cfg("box_flip", "piper")
     assert cfg.line == "teleop"
+    assert cfg.show_deformable_collision is False
     assert cfg.usd_path.endswith("assets/Sences/ConveyorBelt.usd")
     assert Path(cfg.usd_path).is_file()
     assert cfg.robot_prim_path == ""
@@ -52,6 +55,42 @@ def test_teleop_cfg_points_at_the_conveyor_usd() -> None:
     assert "mass_props=" not in scene_source
     assert "rigid_props=" not in scene_source
     assert "collision_props=" not in scene_source
+
+
+def test_mailer_wireframe_uses_collision_faces_and_tracks_live_world_nodes():
+    from simulation_rl_infra.envs.scene.deformable_collision_view import _CollisionSurfaces
+
+    stage = Usd.Stage.CreateInMemory()
+    asset_file = ROOT / "assets/objects/opaque_white_poly_mailer/isaac_opaque_white_poly_mailer.usd"
+    paths, start_positions = [], []
+    for i in range(2):
+        root = UsdGeom.Xform.Define(stage, f"/Bag{i}")
+        root.GetPrim().GetReferences().AddReference(str(asset_file))
+        root.AddTranslateOp().Set((4.0 + i * 20.0, -10.0, 0.8))
+        mesh = UsdGeom.TetMesh.Get(stage, f"/Bag{i}/Generate_a_SimReady/CollisionMesh")
+        paths.append(str(mesh.GetPath()))
+        world = mesh.ComputeLocalToWorldTransform(0)
+        start_positions.append([world.Transform(Gf.Vec3d(v)) for v in mesh.GetPointsAttr().Get()])
+    faces = np.asarray(mesh.GetSurfaceFaceVertexIndicesAttr().Get())
+    assert faces.ndim == 2 and faces.shape[0] > 0 and faces.shape[1] == 3
+    positions = np.array(start_positions, dtype=np.float32)
+    view = SimpleNamespace(collision_mesh_prim_paths=paths,
+                           get_collision_nodal_positions=lambda: SimpleNamespace(numpy=lambda: positions))
+
+    def polygon_mesh(points, colors, counts, indices, *, wireframe, **kwargs):
+        assert wireframe
+        np.testing.assert_array_equal(np.reshape(indices, (-1, 3)), faces)
+        np.testing.assert_array_equal(counts, np.full(len(faces), 3))
+        return SimpleNamespace(positions=points)
+
+    surface = _CollisionSurfaces(SimpleNamespace(root_view=view), stage, polygon_mesh)
+    np.testing.assert_array_equal([drawn.positions for drawn in surface.meshes], positions)
+
+    # The first bag moves with the belt. The second deforms at one surface vertex.
+    positions[0, :, 0] += 0.1
+    positions[1, faces[0, 0], 2] -= 0.02
+    surface.update()
+    np.testing.assert_array_equal([drawn.positions for drawn in surface.meshes], positions)
 
 
 def test_task_parcels_have_six_thin_walls_and_an_empty_interior() -> None:

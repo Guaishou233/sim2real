@@ -1,0 +1,32 @@
+#usda 1.0
+(
+    customLayerData = {
+        dictionary cameraSettings = {
+            dictionary Perspective = {
+                double3 position = (5.07, -10.98, 1.26)
+                double3 target = (5.30, -10.18, 0.83)
+            }
+        }
+    }
+    defaultPrim = "World"
+    metersPerUnit = 1
+    subLayers = [@../ConveyorBeltParcels.usda@]
+    timeCodesPerSecond = 60
+    upAxis = "Z"
+)
+
+over "World"
+{
+    over "Object_point"
+    {
+        double3 xformOp:translate = (5.30, -10.18, 0.81)
+
+        over "Parcel" (
+            variants = {
+                string item = "mailer_green"
+            }
+        )
+        {
+        }
+    }
+}
