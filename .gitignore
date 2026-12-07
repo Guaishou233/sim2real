@@ -20,3 +20,12 @@ assets/robots/piper/data_sft/
 # 下载的训练权重在本机保留。
 assets/data/model/**/*.pt
 assets/data/model/**/*.safetensors
+
+# 本发布仓库排除生成的验证记录和演示录像。
+/assets/demos/videos/
+*.validation.json
+usd_runtime_validation.json
+val_log.jsonl
+/assets/data/model/*/VERIFIED
+export.log
+/assets/reference/juyue/_cur_piper.jpg
