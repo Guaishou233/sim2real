@@ -1,0 +1,99 @@
+{
+  "product_id": "oseltamivir_granules",
+  "source_key": "V102/1",
+  "archive": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V102/attempts/direct/lane_03/V1/candidates/V3/candidates/V1",
+  "medicine_path": "/World/Task/Medicines/medicine_00",
+  "drug_name": "磷酸奥司他韦颗粒",
+  "size_m": [
+    0.10352858960669448,
+    0.05170007508846348,
+    0.05269648929508207
+  ],
+  "proof": {
+    "source_initial_usd": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V102/attempts/direct/lane_03/V1/candidates/V3/candidates/V1/physics/scene_initial.usda",
+    "source_initial_usd_sha256": "32914ddcf5ac3f35f9de22e4b18ebe851d06f7644bcd1dd343d7b66c40672348",
+    "geometry_sha256": "abd0cab12c5468b71ea9ac8da96ac4b61cf797d991287cb168d6beced2680fa5",
+    "geometry_prims": 52,
+    "original_core_world_matrix_row_vectors": [
+      [
+        -0.14182465471676986,
+        -0.9898917957607336,
+        2.4502160724752114e-07,
+        0.0
+      ],
+      [
+        0.9898063676859472,
+        -0.14181241193807748,
+        0.013137515315212784,
+        0.0
+      ],
+      [
+        -0.013004683880105016,
+        0.0018634660973633962,
+        0.9999136991217205,
+        0.0
+      ],
+      [
+        0.6079334616661072,
+        -0.022901780903339386,
+        0.9238936901092529,
+        1.0
+      ]
+    ],
+    "normalization": "inverse original core transform at /World; original child geometry and physics preserved",
+    "copied_materials": [
+      "/World/Task/Looks/MedicinePaper",
+      "/World/Task/Looks/Contact_carton",
+      "/World/Task/Looks/Medicine_00_left",
+      "/World/Task/Looks/Medicine_00_right",
+      "/World/Task/Looks/Medicine_00_front",
+      "/World/Task/Looks/Medicine_00_back",
+      "/World/Task/Looks/Medicine_00_bottom",
+      "/World/Task/Looks/Medicine_00_top",
+      "/World/Task/Looks/BagContact"
+    ],
+    "removed_external_filter_pairs": [],
+    "model_roots": [
+      "/World/Task/Medicines/medicine_00",
+      "/World/Task/CartonShells/medicine_00"
+    ]
+  },
+  "textures": [
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_left/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V102/attempts/direct/lane_03/V1/assets/medicine_textures/reference_74f9de97738198a56c55/oseltamivir_granules_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V102/attempts/direct/lane_03/V1/assets/medicine_textures/reference_74f9de97738198a56c55/oseltamivir_granules_narrow_albedo.jpg",
+      "sha256": "9b671fdb03fd6af0e0f3564f213c1af5f6fcb34a10d99c61f1bc9dafb7fcd940"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_right/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V102/attempts/direct/lane_03/V1/assets/medicine_textures/reference_74f9de97738198a56c55/oseltamivir_granules_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V102/attempts/direct/lane_03/V1/assets/medicine_textures/reference_74f9de97738198a56c55/oseltamivir_granules_narrow_albedo.jpg",
+      "sha256": "9b671fdb03fd6af0e0f3564f213c1af5f6fcb34a10d99c61f1bc9dafb7fcd940"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_front/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V102/attempts/direct/lane_03/V1/assets/medicine_textures/reference_74f9de97738198a56c55/oseltamivir_granules_principal_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V102/attempts/direct/lane_03/V1/assets/medicine_textures/reference_74f9de97738198a56c55/oseltamivir_granules_principal_albedo.jpg",
+      "sha256": "3ecc2f626d6d1485c344ead80ff5fd36a90c31188e470829b26de6955c45d56e"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_back/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V102/attempts/direct/lane_03/V1/assets/medicine_textures/reference_74f9de97738198a56c55/oseltamivir_granules_principal_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V102/attempts/direct/lane_03/V1/assets/medicine_textures/reference_74f9de97738198a56c55/oseltamivir_granules_principal_albedo.jpg",
+      "sha256": "3ecc2f626d6d1485c344ead80ff5fd36a90c31188e470829b26de6955c45d56e"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_bottom/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V102/attempts/direct/lane_03/V1/assets/medicine_textures/reference_74f9de97738198a56c55/oseltamivir_granules_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V102/attempts/direct/lane_03/V1/assets/medicine_textures/reference_74f9de97738198a56c55/oseltamivir_granules_narrow_albedo.jpg",
+      "sha256": "9b671fdb03fd6af0e0f3564f213c1af5f6fcb34a10d99c61f1bc9dafb7fcd940"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_top/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V102/attempts/direct/lane_03/V1/assets/medicine_textures/reference_74f9de97738198a56c55/oseltamivir_granules_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V102/attempts/direct/lane_03/V1/assets/medicine_textures/reference_74f9de97738198a56c55/oseltamivir_granules_narrow_albedo.jpg",
+      "sha256": "9b671fdb03fd6af0e0f3564f213c1af5f6fcb34a10d99c61f1bc9dafb7fcd940"
+    }
+  ]
+}

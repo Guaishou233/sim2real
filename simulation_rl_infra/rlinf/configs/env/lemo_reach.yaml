@@ -1,0 +1,15 @@
+instruction: Pick a cube near objectpoint and hold it above the table for five seconds.
+scene:
+  usd: assets/Sences/LemoReachTable.usda
+  asset_name: ReachTable
+physics:
+  backend: physx
+  parser: physx
+  device: cuda:0
+robot:
+  mode: single
+  asset_id: lemo_bi
+  spawn_point: /World/robopoint
+  control: joint
+  self_collisions: true
+  arm_gravity_feedforward: {lemo_bi: true}

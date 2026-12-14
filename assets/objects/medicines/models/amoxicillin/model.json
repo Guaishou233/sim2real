@@ -1,0 +1,99 @@
+{
+  "product_id": "amoxicillin",
+  "source_key": "V150/0",
+  "archive": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V150/attempts/direct/lane_17/V1/candidates/V3/candidates/V1",
+  "medicine_path": "/World/Task/Medicines/medicine_00",
+  "drug_name": "阿莫西林胶囊",
+  "size_m": [
+    0.12255826486208199,
+    0.05598619736148105,
+    0.03695831691100773
+  ],
+  "proof": {
+    "source_initial_usd": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V150/attempts/direct/lane_17/V1/candidates/V3/candidates/V1/physics/scene_initial.usda",
+    "source_initial_usd_sha256": "f621ac7e34e4cc2302934cf233b863349fa7886816b658fef360b54abd4e98dc",
+    "geometry_sha256": "abf05b6b362845f2976357e781e35cce9d5c0fc76ea82abb3842d3ba59a91cbe",
+    "geometry_prims": 52,
+    "original_core_world_matrix_row_vectors": [
+      [
+        0.03106094918120228,
+        -0.9995174923107275,
+        9.152146940418285e-07,
+        0.0
+      ],
+      [
+        0.9994442215023505,
+        0.03105868330856487,
+        0.012108108716848469,
+        0.0
+      ],
+      [
+        -0.012102294886653382,
+        -0.00037517464349711045,
+        0.9999266941643589,
+        0.0
+      ],
+      [
+        0.6721869707107544,
+        0.041456159204244614,
+        0.9005839824676514,
+        1.0
+      ]
+    ],
+    "normalization": "inverse original core transform at /World; original child geometry and physics preserved",
+    "copied_materials": [
+      "/World/Task/Looks/MedicinePaper",
+      "/World/Task/Looks/Contact_carton",
+      "/World/Task/Looks/Medicine_00_left",
+      "/World/Task/Looks/Medicine_00_right",
+      "/World/Task/Looks/Medicine_00_front",
+      "/World/Task/Looks/Medicine_00_back",
+      "/World/Task/Looks/Medicine_00_bottom",
+      "/World/Task/Looks/Medicine_00_top",
+      "/World/Task/Looks/BagContact"
+    ],
+    "removed_external_filter_pairs": [],
+    "model_roots": [
+      "/World/Task/Medicines/medicine_00",
+      "/World/Task/CartonShells/medicine_00"
+    ]
+  },
+  "textures": [
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_left/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V150/assets/medicine_textures/reference_74f9de97738198a56c55/amoxicillin_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V150/assets/medicine_textures/reference_74f9de97738198a56c55/amoxicillin_narrow_albedo.jpg",
+      "sha256": "64d36bcd9fd16159f3b012b0695074407b645692c13978715a1f9bf6830711ac"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_right/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V150/assets/medicine_textures/reference_74f9de97738198a56c55/amoxicillin_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V150/assets/medicine_textures/reference_74f9de97738198a56c55/amoxicillin_narrow_albedo.jpg",
+      "sha256": "64d36bcd9fd16159f3b012b0695074407b645692c13978715a1f9bf6830711ac"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_front/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V150/assets/medicine_textures/reference_74f9de97738198a56c55/amoxicillin_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V150/assets/medicine_textures/reference_74f9de97738198a56c55/amoxicillin_narrow_albedo.jpg",
+      "sha256": "64d36bcd9fd16159f3b012b0695074407b645692c13978715a1f9bf6830711ac"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_back/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V150/assets/medicine_textures/reference_74f9de97738198a56c55/amoxicillin_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V150/assets/medicine_textures/reference_74f9de97738198a56c55/amoxicillin_narrow_albedo.jpg",
+      "sha256": "64d36bcd9fd16159f3b012b0695074407b645692c13978715a1f9bf6830711ac"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_bottom/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V150/assets/medicine_textures/reference_74f9de97738198a56c55/amoxicillin_principal_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V150/assets/medicine_textures/reference_74f9de97738198a56c55/amoxicillin_principal_albedo.jpg",
+      "sha256": "fc802d7253023bd303c26779d26d72a8baac01891e84bf9b2a55bd84656b3786"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_top/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V150/assets/medicine_textures/reference_74f9de97738198a56c55/amoxicillin_principal_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V150/assets/medicine_textures/reference_74f9de97738198a56c55/amoxicillin_principal_albedo.jpg",
+      "sha256": "fc802d7253023bd303c26779d26d72a8baac01891e84bf9b2a55bd84656b3786"
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+#usda 1.0
+(
+    defaultPrim = "ATOM"
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+
+def Xform "ATOM" (
+    prepend references = @atom_robot.usd@
+)
+{
+    over "Physics"
+    {
+        # Keep the unused fingers folded even under contact. A narrow positive
+        # travel preserves each revolute DOF and its original distal mimic.
+        over "lh_ring_mcp_pitch"
+        {
+            float physics:lowerLimit = 89.95
+            float physics:upperLimit = 90.05
+        }
+        over "lh_pinky_mcp_pitch"
+        {
+            float physics:lowerLimit = 89.95
+            float physics:upperLimit = 90.05
+        }
+        over "rh_ring_mcp_pitch"
+        {
+            float physics:lowerLimit = 89.95
+            float physics:upperLimit = 90.05
+        }
+        over "rh_pinky_mcp_pitch"
+        {
+            float physics:lowerLimit = 89.95
+            float physics:upperLimit = 90.05
+        }
+        # SceneRuntime resolves this local anchor into the spawned robot's world mount.
+        def PhysicsFixedJoint "tabletop_base_joint"
+        {
+            rel physics:body0 = </ATOM>
+            rel physics:body1 = </ATOM/Geometry/chassis_link>
+        }
+    }
+}

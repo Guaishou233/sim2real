@@ -1,0 +1,99 @@
+{
+  "product_id": "bacillus",
+  "source_key": "V128/0",
+  "archive": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V128/attempts/direct/lane_14/V1/candidates/V9/candidates/V1",
+  "medicine_path": "/World/Task/Medicines/medicine_00",
+  "drug_name": "地衣芽孢杆菌活菌胶囊",
+  "size_m": [
+    0.11776797603793032,
+    0.07746551268138899,
+    0.05318185480762119
+  ],
+  "proof": {
+    "source_initial_usd": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V128/attempts/direct/lane_14/V1/candidates/V9/candidates/V1/physics/scene_initial.usda",
+    "source_initial_usd_sha256": "8a0b9b6309619c3e530fa6d04dd0eb39cced4db5c993205addcaf5ff72abd38d",
+    "geometry_sha256": "54fc1f0bf1d265428fb138c179b32b2b5d9573b569ebc85674fc14603eb6b710",
+    "geometry_prims": 52,
+    "original_core_world_matrix_row_vectors": [
+      [
+        -0.14488463654151484,
+        -0.9894485471153891,
+        0.00012126614858767003,
+        0.0
+      ],
+      [
+        0.9891818892990731,
+        -0.14484274250779294,
+        0.02323294698348124,
+        0.0
+      ],
+      [
+        -0.02297024111647958,
+        0.003486051357457935,
+        0.9997300713037415,
+        0.0
+      ],
+      [
+        0.660086989402771,
+        -0.008436382748186588,
+        0.9233657717704773,
+        1.0
+      ]
+    ],
+    "normalization": "inverse original core transform at /World; original child geometry and physics preserved",
+    "copied_materials": [
+      "/World/Task/Looks/MedicinePaper",
+      "/World/Task/Looks/Contact_carton",
+      "/World/Task/Looks/Medicine_00_left",
+      "/World/Task/Looks/Medicine_00_right",
+      "/World/Task/Looks/Medicine_00_front",
+      "/World/Task/Looks/Medicine_00_back",
+      "/World/Task/Looks/Medicine_00_bottom",
+      "/World/Task/Looks/Medicine_00_top",
+      "/World/Task/Looks/BagContact"
+    ],
+    "removed_external_filter_pairs": [],
+    "model_roots": [
+      "/World/Task/Medicines/medicine_00",
+      "/World/Task/CartonShells/medicine_00"
+    ]
+  },
+  "textures": [
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_left/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V128/attempts/direct/lane_14/V1/assets/medicine_textures/reference_74f9de97738198a56c55/bacillus_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V128/attempts/direct/lane_14/V1/assets/medicine_textures/reference_74f9de97738198a56c55/bacillus_narrow_albedo.jpg",
+      "sha256": "8f81e4239e970ceff2bbeb9a00b5fb93bad3da25192bca8d0083290eab5deb83"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_right/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V128/attempts/direct/lane_14/V1/assets/medicine_textures/reference_74f9de97738198a56c55/bacillus_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V128/attempts/direct/lane_14/V1/assets/medicine_textures/reference_74f9de97738198a56c55/bacillus_narrow_albedo.jpg",
+      "sha256": "8f81e4239e970ceff2bbeb9a00b5fb93bad3da25192bca8d0083290eab5deb83"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_front/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V128/attempts/direct/lane_14/V1/assets/medicine_textures/reference_74f9de97738198a56c55/bacillus_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V128/attempts/direct/lane_14/V1/assets/medicine_textures/reference_74f9de97738198a56c55/bacillus_narrow_albedo.jpg",
+      "sha256": "8f81e4239e970ceff2bbeb9a00b5fb93bad3da25192bca8d0083290eab5deb83"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_back/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V128/attempts/direct/lane_14/V1/assets/medicine_textures/reference_74f9de97738198a56c55/bacillus_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V128/attempts/direct/lane_14/V1/assets/medicine_textures/reference_74f9de97738198a56c55/bacillus_narrow_albedo.jpg",
+      "sha256": "8f81e4239e970ceff2bbeb9a00b5fb93bad3da25192bca8d0083290eab5deb83"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_bottom/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V128/attempts/direct/lane_14/V1/assets/medicine_textures/reference_74f9de97738198a56c55/bacillus_principal_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V128/attempts/direct/lane_14/V1/assets/medicine_textures/reference_74f9de97738198a56c55/bacillus_principal_albedo.jpg",
+      "sha256": "53a38e13547a1bc6160065629e45e7b694b11990620f878e49d8c656c338e2e5"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_top/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V128/attempts/direct/lane_14/V1/assets/medicine_textures/reference_74f9de97738198a56c55/bacillus_principal_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V128/attempts/direct/lane_14/V1/assets/medicine_textures/reference_74f9de97738198a56c55/bacillus_principal_albedo.jpg",
+      "sha256": "53a38e13547a1bc6160065629e45e7b694b11990620f878e49d8c656c338e2e5"
+    }
+  ]
+}

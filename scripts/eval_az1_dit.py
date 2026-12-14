@@ -9,10 +9,12 @@ from functools import partial
 import hashlib
 import json
 import multiprocessing
+import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 
 import numpy as np
 
@@ -37,7 +39,7 @@ def load_policy(checkpoint, variant, device):
     return model
 
 
-def predict(model, obs, measured, tick):
+def predict(model, obs, measured, tick, *, t_obs=None):
     import cv2
 
     images = {}
@@ -50,7 +52,7 @@ def predict(model, obs, measured, tick):
         images[name] = {"__jpeg__": True, "data": jpg.tobytes()}
     state = dict(left_arm=np.deg2rad(measured[:6]), left_gripper=measured[6:7],
                  right_arm=np.deg2rad(measured[7:13]), right_gripper=measured[13:14])
-    actions, info = model.act({"state": state, "images": images}, t_obs=tick / HZ)
+    actions, info = model.act({"state": state, "images": images}, t_obs=tick / HZ if t_obs is None else t_obs)
     chunk = np.concatenate([np.rad2deg(actions["left_arm"].astype(np.float64)), actions["left_gripper"],
                             np.rad2deg(actions["right_arm"].astype(np.float64)), actions["right_gripper"]], axis=1)
     if chunk.shape != (50, 14) or not np.isfinite(chunk).all():
@@ -62,7 +64,7 @@ def predict(model, obs, measured, tick):
 class DuoController:
     """One uninterrupted stream of camera observations and board targets at 30 Hz."""
 
-    def __init__(self, model, seed, obs, *, camera_policy=None, executor=None):
+    def __init__(self, model, seed, obs, *, camera_policy=None, executor=None, wall_clock_log=None):
         from dit_yuqi.serve_lemo import BoardMirror, NET_MS
 
         self.model = model
@@ -76,6 +78,7 @@ class DuoController:
         self.pending = None
         self.camera_policy = camera_policy
         self.executor = executor
+        self.wall_clock_log = wall_clock_log
         self.due = self.queue_at_request = 0
         self.hold = obs["policy"]["joint_state"][0].cpu().numpy().astype(np.float64)
         self.requests = self.guided = self.lag_hits = 0
@@ -90,7 +93,12 @@ class DuoController:
             self.queue_at_request = len(board.queue)
             policy = self.camera_policy(obs) if self.camera_policy else obs["policy"]
             args = (self.model, policy, measured, tick)
-            self.pending = self.executor.submit(predict, *args) if self.executor else predict(*args)
+            kwargs = {}
+            if self.wall_clock_log is not None:
+                self.request_tick = tick
+                self.observed_at = time.monotonic()
+                kwargs["t_obs"] = self.observed_at
+            self.pending = self.executor.submit(predict, *args, **kwargs) if self.executor else predict(*args, **kwargs)
             self.due = tick + self.delay
             self.requests += 1
         if board.queue:
@@ -108,6 +116,11 @@ class DuoController:
         self.pending = None
         self.guided += int(info["rtc"]["guided"])
         self.lag_hits += int(info.get("lag_fallback") is False)
+        if self.wall_clock_log is not None:
+            keys = ("lag_fallback", "lag_ms", "lag_ms_all", "state_lag_ms", "infer_ms")
+            row = {key: info[key] for key in keys if key in info}
+            row.update(tick=self.request_tick, sim_s=self.request_tick / HZ, obs_monotonic_s=self.observed_at)
+            print(json.dumps(row, allow_nan=False), file=self.wall_clock_log, flush=True)
         return chunk
 
 
@@ -124,7 +137,7 @@ def save_camera_images(policy, folder, prefix):
     return paths
 
 
-def record_runtime_worktop(env, path):
+def record_runtime_worktop(env, path, spawn_point):
     """Read top-face vertices from the cloned collision mesh in simulation world coordinates."""
     from pxr import UsdGeom
 
@@ -142,7 +155,7 @@ def record_runtime_worktop(env, path):
     top = triangles[np.all(np.abs(triangles[:, :, 2] - top_z) < 1e-5, axis=1)]
     if not len(top):
         raise ValueError(f"Missing worktop triangles at {mesh.GetPath()}")
-    paths = (root, env.label_trial.spawn_point, robot_root, robot_root.rsplit("/", 1)[0],
+    paths = (root, spawn_point, robot_root, robot_root.rsplit("/", 1)[0],
              str(mesh.GetPath().GetParentPath()), str(mesh.GetPath()))
     xforms = UsdGeom.XformCache()
     geometry = dict(env_root=root, collision_prim=str(mesh.GetPath()), top_z_m=top_z,
@@ -154,7 +167,7 @@ def record_runtime_worktop(env, path):
     path.write_text(json.dumps(geometry, indent=2, allow_nan=False) + "\n")
 
 
-def run_episode(env, model, seed, limit, video_path=None, trace_path=None, *, line_trial=None):
+def run_episode(env, model, seed, limit, video_path=None, trace_path=None, *, line_trial=None, wall_clock_log=None):
     from simulation_rl_infra.robots import get_robot_asset
     from simulation_rl_infra.sim_tensors import as_torch
 
@@ -163,7 +176,7 @@ def run_episode(env, model, seed, limit, video_path=None, trace_path=None, *, li
     if line_trial is not None:
         geometry_path = trace_path.parent.parent / "runtime_worktop.json"
         if not geometry_path.exists():
-            record_runtime_worktop(env, geometry_path)
+            record_runtime_worktop(env, geometry_path, reset_info["placement"]["spawn_point"])
     robot = env.runtime.robot
     asset = get_robot_asset(env.cfg.robot_asset_id)
     wrists = [robot.body_names.index(asset.ee_body(side)) for side in ("left", "right")]
@@ -181,7 +194,8 @@ def run_episode(env, model, seed, limit, video_path=None, trace_path=None, *, li
     writer = video_writer(video_path) if video_path else nullcontext()
     with writer as write_frame, ThreadPoolExecutor(max_workers=1) as executor:
         clock = BoardClock(env)
-        controller = DuoController(model, seed, obs, camera_policy=partial(clock.rgb, env), executor=executor)
+        controller = DuoController(model, seed, obs, camera_policy=partial(clock.rgb, env), executor=executor,
+                                   wall_clock_log=wall_clock_log)
         for k in range(limit):
             hold = controller.action(obs, k)
             obs, reward, done, timeout, info = env.step_board(hold)
@@ -262,7 +276,7 @@ def run_episode(env, model, seed, limit, video_path=None, trace_path=None, *, li
                 board_splices=dict(controller.splices), **reset_info, **timing, **extra)
 
 
-def run_continuous(env, model, seed, folder, video_path=None, limit=None):
+def run_continuous(env, model, seed, folder, video_path=None, limit=None, *, wall_clock_log=None):
     if len(env.box_suffixes) != 1:
         raise ValueError("Continuous 1117Li playback expects one parcel at the infeed")
     obs, _ = env.reset(seed=seed)
@@ -275,7 +289,8 @@ def run_continuous(env, model, seed, folder, video_path=None, limit=None):
     with (writer as write_frame, (folder / "progress.jsonl").open("x", buffering=1) as log,
           ThreadPoolExecutor(max_workers=1) as executor):
         clock = BoardClock(env)
-        controller = DuoController(model, seed, obs, camera_policy=partial(clock.rgb, env), executor=executor)
+        controller = DuoController(model, seed, obs, camera_policy=partial(clock.rgb, env), executor=executor,
+                                   wall_clock_log=wall_clock_log)
         try:
             while env.runtime.sim.is_running():
                 target = controller.action(obs, steps)
@@ -366,6 +381,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--checkpoint", type=Path, default=DEFAULT_MODEL)
     parser.add_argument("--scene_usd", type=Path, help="Override the task scene USD")
+    parser.add_argument("--policy-device", help="Inference device (defaults to --device). Use cpu to free GPU memory for RTX.")
     parser.add_argument("--random-parcel", action="store_true",
                         help="Draw one item and starting pose per launch and save them in trial.usda")
     parser.add_argument("--variant", type=Path)
@@ -380,7 +396,12 @@ def main():
     parser.add_argument("--continuous", action="store_true",
                       help="Keep the policy and robot running until stopped, refilling completed or fallen parcels")
     parser.add_argument("--out", type=Path, help="New output directory (default: unique directory in outputs/az1_baseline)")
-    parser.add_argument("--video", action="store_true",
+    parser.add_argument("--wall-clock", action="store_true",
+                        help="Timestamp policy observations with a real monotonic clock and log each request")
+    video_options = parser.add_mutually_exclusive_group()
+    video_options.add_argument("--no-video", action="store_true",
+                               help="Skip recording and capture cameras on inference requests only")
+    video_options.add_argument("--video", action="store_true",
                         help="Also keep failed trial videos (default: successes only), or record continuous playback")
     args = parse_launcher_args(parser)
     args.line_trials = None
@@ -407,6 +428,7 @@ def main():
         parser.error("steps must be positive and seeds must be distinct")
     args.enable_cameras = True
     args.device = args.device or "cuda:0"
+    args.policy_device = args.policy_device or args.device
     if args.out is None:
         parent = ROOT / "outputs/az1_baseline"
         parent.mkdir(parents=True, exist_ok=True)
@@ -444,7 +466,7 @@ def evaluate(args):
         if source not in Path(serve_lemo.__file__).resolve().parents:
             raise RuntimeError(f"Loaded unexpected model source {serve_lemo.__file__}")
         with torch.no_grad():
-            model = load_policy(args.checkpoint, variant, args.device)
+            model = load_policy(args.checkpoint, variant, args.policy_device)
             before = parameter_hash(model.policy)
             env = make_env(args, label_face_trials=not args.continuous)
             episodes = []
@@ -455,17 +477,21 @@ def evaluate(args):
                     folder = args.out / name
                     folder.mkdir()
                     video = folder / "cameras.mp4"
-                    if args.continuous:
-                        row = run_continuous(env, model, seed, folder, video if args.video else None, limit=args.steps)
-                    else:
-                        # Record the scored trial itself. Publish only after ffmpeg closes the file.
-                        with tempfile.TemporaryDirectory(dir=folder, prefix=".recording_") as temp_dir:
-                            recording = Path(temp_dir) / video.name
-                            row = run_episode(env, model, seed, args.steps, recording, folder / "steps.jsonl",
-                                              line_trial=line_trial)
+                    request_file = (folder / "inference.jsonl").open("x") if args.wall_clock else nullcontext()
+                    with request_file as request_log:
+                        if args.continuous:
+                            row = run_continuous(env, model, seed, folder, video if args.video else None,
+                                                 limit=args.steps, wall_clock_log=request_log)
+                        else:
+                            # Publish the video of the scored trial only after ffmpeg closes it.
+                            with tempfile.TemporaryDirectory(dir=folder, prefix=".recording_") as temp_dir:
+                                recording = None if args.no_video else Path(temp_dir) / video.name
+                                row = run_episode(env, model, seed, args.steps, recording, folder / "steps.jsonl",
+                                                  line_trial=line_trial, wall_clock_log=request_log)
+                                if recording is not None and (row["success"] or args.video or line_trial is not None):
+                                    recording.replace(video)
                             row["video_path"] = None
-                            if row["success"] or args.video or line_trial is not None:
-                                recording.replace(video)
+                            if video.exists():
                                 row["video_path"] = str(video.relative_to(args.out))
                     episodes.append(row)
                     (folder / "result.json").write_text(json.dumps(row, allow_nan=False, indent=2) + "\n")
@@ -481,8 +507,11 @@ def evaluate(args):
             summary = dict(mode="continuous" if args.continuous else "evaluation",
                            dit_commit=commit, source=str(source), policy_class=type(model).__qualname__,
                            policy_source=str(Path(serve_lemo.__file__).resolve()), scene=env.cfg.usd_path,
+                           policy_device=args.policy_device, simulation_device=args.device,
                            robot=env.cfg.robot_asset_id, checkpoint=str(args.checkpoint.resolve()),
                            checkpoint_sha256=digest, variant=str(variant.resolve()), speed_or_rlt_modules=foreign,
+                           observation_clock="monotonic" if args.wall_clock else "simulation",
+                           az1_headmask_env=os.environ.get("AZ1_HEADMASK"),
                            parameter_sha256=before, final_parameter_sha256=after, trainable_parameters=trainable,
                            control_hz=HZ, speed=model.speed, smooth=model.smooth, gripper=model.gripper,
                            arm_target_speed_limit_deg_s=arm_target_speed_limit_deg_s(env),

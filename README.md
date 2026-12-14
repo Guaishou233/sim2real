@@ -1,6 +1,6 @@
 # simulation_rl_infra
 
-基于 Isaac Lab / Isaac Sim 和 RLinf 的机器人仿真与强化学习工程。支持 **传送带翻快递盒（`box_flip`）** 的遥操、脚本播放与 Online PPO，以及 **单臂 Piper 桌面抓放（`pick_place`）** 的随机盒子开环抓放、双视角数据采集和动作回放。两项任务各自读取 USD 场景，共用关节目标接口。
+基于 Isaac Lab / Isaac Sim 和 RLinf 的机器人仿真与强化学习工程。支持 **传送带翻快递盒（`box_flip`）** 的遥操、脚本播放与 Online PPO，以及 **单臂 Piper 桌面抓放（`pick_place`）** 的随机盒子开环抓放、双视角数据采集和动作回放。桌面可达域演示默认使用 **ATOM 三指抓放药盒与三视角采集**，也支持 LEMO 方块任务。各任务读取各自的 USD 场景，共用关节目标接口。
 
 本 README 是项目介绍与使用说明的统一入口。内容按当前源码整理；接口接通、仿真执行和策略学会翻箱是不同的验证目标。
 
@@ -8,9 +8,9 @@
 
 | 项目 | 当前行为 |
 | --- | --- |
-| 场景 | [ConveyorBelt.usd](assets/Sences/ConveyorBelt.usd)，机器人在运行时挂载 |
+| 场景 | 冻结 AZ1 模型评测默认用 [VideoLabAZ1.usda](assets/Sences/VideoLabAZ1.usda)。遥操、常规策略脚本和 RL 沿用 [ConveyorBelt.usd](assets/Sences/ConveyorBelt.usd) 系列场景。机器人在运行时挂载 |
 | 默认机器人 | `lemo_bi`，一个双臂实例，左右臂座中心距当前配置为 `0.5 m` |
-| 机器人生成点 | USD 中的 `/World/robopoint`；继承位置和绕 Z 轴 130° 的朝向 |
+| 机器人生成点 | 机器人继承 USD 中 `/World/robopoint` 的位姿。仓库偏航为 130°，VideoLab 直接继承手摆的 `/World/robotpoint` 的位置和朝向 |
 | 任务物体 | 每份环境在 USD 的 `/World/Object_point` 放一件物品。可选三种尺寸的纸箱、白色或绿色软袋，默认是 18 × 10 × 12 cm 的 50 g 纸箱 |
 | 动作 | 默认 14 维绝对关节目标，关节单位为度、夹爪开度为 0–100 |
 | 遥操 | 默认键盘控制仿真；显式启用真机模式后按机型选择主臂工作站，也支持本地 ROS 2 反馈 |
@@ -62,7 +62,66 @@ OMNI_KIT_ACCEPT_EULA=yes "$SIMRL_PYTHON" scripts/check_curobo.py --isaacsim
 
 安装采用本机 Isaac Lab `v3.0.0` 的 `docker/Dockerfile.curobo` 所锁定的提交 `ebb71702f3f70e767f40fd8e050674af0288abe8`（cuRobo v1 API），源码位于 `third_party/curobo`。当前 Isaac Lab Mimic 使用 `curobo.wrap.reacher.motion_gen.MotionGen`；cuRobo 最新主分支的 v2 API 不能直接替换这一接口。安装脚本保留环境中已有包的版本，在该虚拟环境内补充 CUDA 13.0 编译工具，按当前 GPU 编译扩展，并把一处 `wp.torch.device_from_torch` 调用更新为 Warp 1.17 支持的 `wp.device_from_torch`。因此版本字符串带有 `+dirty`。不需要切换系统 CUDA 或修改 `.bashrc`。
 
-自检使用 cuRobo 自带 Franka 模型，检查五个 CUDA 扩展、网格碰撞、逆运动学，以及启用 CUDA Graph 的末端位姿和关节空间规划；`--output PATH` 可保存 JSON 结果。这是库与环境兼容性验证。Piper / LEMO 的任务接入仍需各自的 cuRobo 机器人配置与碰撞球模型，并通过现有 `robots/action_adapter.py` 下发关节目标。
+自检使用 cuRobo 自带 Franka 模型，检查五个 CUDA 扩展、网格碰撞、逆运动学，以及启用 CUDA Graph 的末端位姿和关节空间规划；`--output PATH` 可保存 JSON 结果。这是库与环境兼容性验证。桌面演示分别从 ATOM 的 USD 关节链和 LEMO 的 URDF 建立 cuRobo 模型，用正运动学生成可达域，用逆运动学求抓取姿态，通过 `robots/action_adapter.py` 下发关节目标。
+
+### ATOM 随机药盒抓放与数据采集
+
+每回合从 32 款包装中抽取 3 款，在双臂桌面投影内随机取位和朝向，按整盒尺寸检查桌沿、盒间净距和抓取逆解。三盒落稳后抽取目标药盒。白色收纳盒从最终放置手的可达网格中选位，整个箱底落在桌面内，并与三只药盒留有间隙。内口约 22.8 × 22.8 cm，箱沿高出箱底 2.4 cm。只有持盒搬运、入箱、松手和撤手路径通过检查才采用这个位置。布局无解时重新采样，最多尝试 12 次。[药品索引](assets/objects/medicines/index.csv) · [场景 USD](assets/Sences/AtomMedicineTable.usda)
+
+默认由左手完成入箱。脚本按以下顺序检查可行路线，指定右手时两手角色互换。[动作规划](simulation_rl_infra/tasks/atom_transfer.py)
+
+| 路线 | 选择与执行条件 |
+| --- | --- |
+| 直接入箱 `direct` | 放置手能从原位抓稳药盒，并持盒越过箱沿。 |
+| 空中交接 `handoff` | 供手抓药盒一端并抬稳后，将药盒移向交接点。接手同时张开三指，从另一端靠近，在药盒侧上方等候。供手独立持稳、接手到位后，按药盒实测位姿修正最后一段接近轨迹，接手再闭指。双手同时抓稳后供手松手退开。确认接手独立持稳后，空手归位，持盒手同时向白盒搬运。 |
+| 桌面中转 `stage` | 供手将药盒送往两臂都能到达的中转点，空接手同时张开并靠近，在侧方等候。供手放盒、松开并退让。桌面承重、药盒静稳且两手留出抓取空间后，接手按实测落姿抓盒入箱，空供手同时回到初始姿态。中转点会避开其他药盒和白盒；空中交接临时不可行时，也会从双手的实测位置重新规划中转。 |
+
+交接前后都沿双臂轨迹检查臂间净距和空手与移动药盒之间的净距。接手到达等候姿态时，七个实测关节角与目标的偏差须分别在 2° 以内，手开度偏差在 5 个百分点以内，同时供手独立持盒至少 0.10 秒。预先靠近或校正位置时，若接手提前碰到药盒，回合会记录失败。桌面中转要求两段动作均可同步，直线靠近会挡住供手时，可尝试在接手一侧等候；没有可行路线就换候选点。供手松开并退让后，接手须等到桌面承重、盒子低速稳定、双手脱离且留有净距连续满足 0.25 秒，才开始按实测落姿取盒。空中交接的同步路径若不通过检查，也可让供手先到交接点，或在接手夹稳后让空手先归位。
+
+每臂动作是 7 个绝对关节角（度）和 1 个 O6 手开度（0–100），双臂共 16 维。每次确认抓起都要求药盒离台至少 6 cm，拇指、食指和中指对该盒各自的接触力均超过 0.005 N，持续至少 0.1 秒。空中交接单独检查双手同时夹持和接手独立夹持。
+
+空手归位以本回合复位后实测的姿态为准。供手须脱离药盒，7 个关节与各自初始角度的偏差均不超过 2°，手开度偏差不超过 5 个百分点。双手协作时，持盒手可以在空手归位途中搬运，但要等空手到位才开始向箱内下降。入箱成功要求放置手持盒到达白盒上方，松手后整只药盒的水平投影在箱内，箱底承重、双手脱离且药盒低速稳定至少 0.25 秒。双手协作时，空手须在这段时间保持归位。[评分规则](simulation_rl_infra/tasks/atom_transfer_metrics.py) · [任务配置](simulation_rl_infra/rlinf/configs/env/atom_medicine.yaml)
+
+```bash
+# 无窗口采集 6 回合，首回合种子 42，后续逐回合加一
+./scripts/atom_medicine.sh --viz none --episodes 6 --seed 42
+
+# 查看种子 50 的布局；脚本根据两臂的可达性和净距选择路线
+./scripts/atom_medicine.sh --no-record --episodes 1 --seed 50
+
+# 观察镜像任务，由右手完成入箱。random 表示按种子选择放置手
+./scripts/atom_medicine.sh --no-record --place-hand right
+```
+
+默认启动命令 `./scripts/atom_medicine.sh` 打开视口并持续采集。每次启动在 `outputs/atom_medicine/pick_place_*/` 下新建一个批次，`--output-dir` 可指定批次的父目录。一个 `episode_000000/` 目录对应一次完成的尝试，`episode.json` 的 `success` 和 `outcome` 记录物理判定和放置误差，实际执行的路线写入 `outcome.route`，空中改走桌面中转时同时记录中转点。`outcome.event_physics_steps` 记录各动作首次达到条件的物理步，例如空中交接的接手预先到位（`receiver_prepositioned`）、双手夹稳（`dual_grasp`）及供手归位（`donor_returned_home`）。`outcome.donor_at_home` 表示回合结束时供手是否仍在原位。中断的回合不发布。
+
+| 回合文件 | 内容 |
+| --- | --- |
+| `images/top/`、`images/left_wrist/`、`images/right_wrist/` | 固定顶视与 ATOM 自带的双腕相机，同步的 640 × 480 RGB JPEG，按仿真时间 30 Hz 采样，另存终止帧 |
+| `episode.mp4` | 每回合一段 H.264 视频，按顶视、左腕、右腕从左到右同步拼接，分辨率为 1920 × 480。视频帧与 `frames.npz` 中的 `sim_time_s` 一一对应，保留终止帧的实际时刻 |
+| `videos/top.mp4`、`videos/left_wrist.mp4`、`videos/right_wrist.mp4` | 每个相机独立的 640 × 480 RGB 视频。三段视频和拼接视频共用同一组帧号和时间戳 |
+| `masks/visible/<相机>/<帧号>.png` | 该相机实际能看到的目标药盒像素，手指或其他物体遮住的部分为背景 |
+| `masks/amodal/<相机>/<帧号>.png` | 同一帧、同一相机下目标药盒单独投影的完整轮廓，包含被挡住的部分，裁剪到相机画幅内 |
+| `phase_timings.json` | 各动作阶段的起止物理步、步数、仿真秒数和实际经过秒数；连续搬运路点合计为一次 `transfer`。终端在每个阶段结束时输出同一组用时 |
+| `target_mask.png`、`first_frame_mask.jpg` | 顶视第 0 帧目标药盒的可见像素（PNG 的背景为 0，前景为 255），以及绿色叠图；RGB 和实例 ID 来自同一渲染视角 |
+| `target.json` | 药盒 ID、名称、场景路径、随机种子、初始规划路线、抓取手与放置手、白盒及目标位姿、交接或中转点、掩码内点与可见像素数 |
+| `frames.jsonl`、`frames.npz` | 逐帧物理步和时间、实际下发动作（`action`）、限幅前请求（`requested_action`）、实测关节、参考格式的 26 维关节和 30／20 维末端表示、三盒世界位姿和终止标记；四元数按 XYZW 排列 |
+
+掩码是单通道无损 PNG，背景值 0、目标值 255。文件名从 `000000.png` 起，与对应相机的 RGB 帧逐帧配对，含终止帧。完全被遮挡时，可见掩码全零；完全在画面外时，两张掩码均全零，仍保留文件。例如左腕视频第 18 帧（从 0 计数）对应 `masks/visible/left_wrist/000018.png` 和 `masks/amodal/left_wrist/000018.png`。
+
+可见掩码从该相机渲染的目标实例 ID 读取。完整掩码使用同一物理步的药盒位姿、相机位姿和目标 USD 的包装表面、印刷层网格。顶视按针孔模型投影，两只腕相机分别使用自己标定的主点、焦距和畸变参数。轮廓边缘保留渲染器实际看见的目标像素。`frames.jsonl` 的 `metadata.camera_health` 逐帧记录每个视角两种掩码的前景像素数。[相机采集](simulation_rl_infra/data/atom_cameras.py) · [药盒投影](simulation_rl_infra/data/atom_masks.py)
+
+阶段计时从接近动作的第一步开始，到回合最后一个物理步结束。实际用时包含动作执行期间的在线采集开销，复位时的逆解规划和回合结束后的视频编码在计时区间外，交接或中转时按实测位姿重新规划的耗时计入相应阶段。旧样本从控制程序和实测终止步恢复仿真用时，实际用时字段为 `null`。
+
+用 `--no-record` 查看桌面可达投影，蓝色为左臂、紫色为右臂、绿色为重叠区。每臂用 32,768 个关节姿态投影到台面网格；勾选 **Show 3D samples** 可显示三维采样。首次加载桌面中的 NVIDIA Simple_Room 部件需能访问相应资产。
+
+### LEMO 方块演示
+
+原桌面启动命令 `./scripts/lemo_reach.sh` 也会进入 ATOM 药盒场景。要运行 LEMO 双臂与 32、40、48 mm 动态方块，显式选择原任务。它沿用桌面投影、落稳检查和 5 秒持稳判定，通过两个夹指的实际接触识别抓取。[原始桌面](assets/Sences/table.usd) · [LEMO 任务层](assets/Sences/LemoReachTable.usda) · [LEMO 配置](simulation_rl_infra/rlinf/configs/env/lemo_reach.yaml)
+
+```bash
+./scripts/lemo_reach.sh --task lemo_reach
+```
 
 ### 查看碰撞体
 
@@ -374,7 +433,7 @@ PhysX 中六面箱壁共用这只纸箱局部的柔顺接触材质。法向弹�
 
 ### 在传送带生成一件物品
 
-仓库 USD 的 `/World/Object_point` 是物品生成点。在 Isaac Sim 中移动或旋转这个 Xform，下一次创建场景时物品会随点位移动或旋转。遥操、脚本、RL 和冻结模型评测通过 USD 组合层在点位下引用一件物品。直接在 Isaac Sim 打开物品场景层，可在 `/World/Object_point/Parcel` 的 `item` 变体中切换物品，再按 **Play** 播放。[仓库 USD](assets/Sences/ConveyorBelt.usd) · [物品场景层](assets/Sences/ConveyorBeltParcels.usda)
+[仓库](assets/Sences/ConveyorBelt.usd) 的生成点是 `/World/Object_point`。[VideoLab](assets/Sences/VideoLab.usd) 的生成点是 `/World/objectpoint`，评测层引用该点作为 `/World/Object_point`。调整源场景点位并保存后，下次加载时物品会随点位移动或旋转。两个场景共用 [物品变体层](assets/Sences/ConveyorParcel.usda)。可在 [仓库物品场景](assets/Sences/ConveyorBeltParcels.usda) 或 [VideoLab 评测层](assets/Sences/VideoLabAZ1.usda) 的 `/World/Object_point/Parcel` 上切换 `item`。
 
 | 物品变体 | 长 × 宽 × 高 | 质量 |
 | --- | --- | --- |
@@ -399,7 +458,7 @@ PhysX 中六面箱壁共用这只纸箱局部的柔顺接触材质。法向弹�
 source scripts/lab3_env.sh
 trial_dir=$(mktemp -d)
 "$SIMRL_PYTHON" scripts/spawn_conveyor_item.py --item random --seed 42 \
-  --scene assets/Sences/ConveyorBeltAZ1.usda --out "$trial_dir/trial.usda"
+  --scene assets/Sences/VideoLabAZ1.usda --out "$trial_dir/trial.usda"
 OMNI_KIT_ACCEPT_EULA=yes "$SIMRL_PYTHON" scripts/eval_az1_dit.py \
   --scene_usd "$trial_dir/trial.usda" --seeds 42 --device cuda:0 --viz none
 ```
@@ -509,7 +568,9 @@ assets/data/model/speed_rlt/
 
 [eval_az1_box_flip.py](scripts/eval_az1_box_flip.py) 通过原版 `dit_yuqi.serve_lemo.LemoPolicy` 加载 `assets/data/model/AZ1_1114g_scratch_gc14_onconv_nostill_1113jrecipe_big768x12/step_017000.pt` 和同目录的 `az1_variant.json`。从 OSS 下载的 5 个清单项均通过 SHA-256 校验。模型进程按 checkpoint 加载网络和归一化统计，执行双臂第五关节反向映射和夹爪 0–100 ↔ 0–70 映射。Isaac 进程使用任务 YAML、三路 640×400 RGB、14 维绝对关节目标和原版 SimBoard。两进程仅通过本机套接字通信。
 
-两个冻结评测入口默认从物品生成点释放 18 × 10 × 12 cm、50 g 的纸箱。可通过上面的单件抽样命令切换物品。[冻结评估场景层](assets/Sences/ConveyorBeltAZ1.usda) 从主场景继承 120 Hz 物理步频，每个 30 Hz 关节目标保持四个物理步，位置求解迭代上限为 8。用 `--scene_usd assets/Sences/ConveyorBeltSurface.usda` 可选择可变形纸箱。
+两个冻结评测入口默认读取 [VideoLabAZ1.usda](assets/Sences/VideoLabAZ1.usda)，从 `/World/objectpoint` 释放 18 × 10 × 12 cm、50 g 的纸箱。随机物品、连续模式和重复测试均从 `az1_sim_control.scene_usd` 读取默认场景。物理步频为 120 Hz，每个 30 Hz 关节目标保持四个物理步，位置求解迭代上限为 8。评测读取场景根的 `simrl:fallenZ`，VideoLab 使用 −0.106201 m，旧仓库沿用 0.45 m。试验层通过 USD 组合继承这个阈值。
+
+复现下文仓库进料实验时，显式传入 `--scene_usd assets/Sences/ConveyorBeltAZ1.usda`。旧仓库的可变形纸箱使用 `--scene_usd assets/Sences/ConveyorBeltSurface.usda`。独立微调脚本 `train_az1_dit_rl.py` 及其配对测试继续使用 `az1_sim_control.training_scene_usd`。
 
 在原先的 60 Hz 冻结评估中，进料带下方的固定面板承担了停住纸箱约 93% 的重量，种子 0 运行 30 秒全程没有台面接触。恢复主场景步频后，1117Li 冻结模型的种子 0 和 1 均在第 125 拍（4.17 秒）从进料带接触紫色接驳台，4.73 秒时已完全离带落稳。两轮带窗口评估各运行 900 拍，实际耗时分别为 30.011 秒和 30.008 秒，均未达到翻面成功条件。此前直接用 Isaac Sim 时间线播放原始运动学带面的对照中，纸箱首次接触台面约为 3.42 秒。
 
@@ -549,11 +610,41 @@ OMNI_KIT_ACCEPT_EULA=yes OMP_NUM_THREADS=4 "$SIMRL_PYTHON" scripts/eval_az1_dit.
   --device cuda:0 --viz none --episodes 100
 ```
 
-1201cm 使用 DIT_Yuqi 的 `az1-mem` 推理代码和 31、62 帧两档头部图像、关节状态历史。基于提交 `44fe1ae` 新建检出时，在本仓库根目录运行 `git -C third_party/DIT_Yuqi_az1_mem apply "$PWD/patches/dit_yuqi_az1_mem_reset.patch"`，然后通过 `--dit-repo third_party/DIT_Yuqi_az1_mem` 评测。补丁让 `LemoPolicy.reset()` 在每个回合开始时同时清空图像历史和 `state_hist`。新回合缺少对应历史时，两档关节差分均取零，随后只查询本回合的记录。[重置修复与跨回合回归测试](patches/dit_yuqi_az1_mem_reset.patch)
+1201cm 使用 DIT_Yuqi 的 `az1-mem` 推理代码。策略从此前的推理请求中选取最接近 31、62 个控制拍前的头部画面和关节状态（30 Hz，时间容差 0.25 秒）。每回合首个请求使用当前头部画面和零关节差分。当查询时刻早于回合起点，使用首个请求的头部画面，关节差分取当前状态减去首个状态。例如第 34 拍请求时，62 拍历史取第 0 拍，31 拍历史的目标是第 3 拍，当前请求节奏下最近的样本也是第 0 拍。回合内若丢失历史且超过容差，该档使用当前画面和零差分。每次复位同时清空两种历史与起始时间。
+
+基于提交 `44fe1ae` 新建检出时，在本仓库根目录依次应用下面两个补丁。已应用重置补丁的检出只需第二条。评测通过 `--dit-repo third_party/DIT_Yuqi_az1_mem` 选择该代码。[回合重置补丁](patches/dit_yuqi_az1_mem_reset.patch) · [开局历史取样补丁与回归测试](patches/dit_yuqi_az1_mem_warmup.patch)
+
+```bash
+git -C third_party/DIT_Yuqi_az1_mem apply "$PWD/patches/dit_yuqi_az1_mem_reset.patch"
+git -C third_party/DIT_Yuqi_az1_mem apply "$PWD/patches/dit_yuqi_az1_mem_warmup.patch"
+```
+
+**1128cm 与 1201cm_az3p50 的原图对照评测**使用同一份 `az1-mem` 源码。1128cm 对应发布目录 `AZ1_1128A_Mg_d1128_cmdlabel`，1201cm_az3p50 对应 `AZ1_1201cm_az3p50_Mg_d1128az3`，两者都取第 2000 步。下载整个发布目录，核验发布清单，并给推理进程显式设置 `AZ1_HEADMASK=off`。下面的命令对两个模型使用相同的默认场景和三个策略种子。
+
+```bash
+source scripts/lab3_env.sh
+(
+  set -e
+  export AZ1_HEADMASK=off OMNI_KIT_ACCEPT_EULA=yes OMP_NUM_THREADS=4
+  for model in AZ1_1128A_Mg_d1128_cmdlabel AZ1_1201cm_az3p50_Mg_d1128az3; do
+    dir="$PWD/assets/data/model/$model"
+    mkdir -p "$dir"
+    ossutil cp -ru "oss://quic-pre-train/yangyuqi6618/checkpoints/az1/$model/" "$dir/"
+    (cd "$dir" && sha256sum -c SHA256SUMS)
+    "$SIMRL_PYTHON" scripts/eval_az1_dit.py --checkpoint "$dir/step_002000.pt" \
+      --variant "$dir/az1_variant.json" --dit-repo third_party/DIT_Yuqi_az1_mem \
+      --wall-clock --no-video --seeds 0 1 2 --device cuda:0 --viz none
+  done
+)
+```
+
+`--wall-clock` 在每次采集观测后用真实单调时钟给推理请求打时间戳，并将模型返回的延迟写入每轮的 `inference.jsonl`。原有评测默认使用控制拍数除以 30 的仿真时间。`--no-video` 省去逐拍录像渲染，保留决策用三路 RGB。检查各轮 `realtime_factor` 是否接近 1，再按请求核对 `lag_fallback`、`lag_ms_all` 和 `state_lag_ms`。回合积累足够历史后，第一项应为 `false`，后两项各有两档，目标分别是 1033、2067 ms。源码匹配容差为每档 ±250 ms，某档为 `null` 表示没有匹配样本。`lag_fallback` 仅反映第一档。首个请求和开局不足 62 拍的历史应单独统计。
+
+本仓直接调用的 `44fe1ae` 版本没有解析 `AZ1_HEADMASK` 的分支。两份发布的 variant 均使用无掩膜的头图缩放。需要做 `AZ1_HEADMASK=az3` 加测时，须使用实际实现 AZ3 掩膜的服务，并核验进入编码器的头图。
 
 每轮最多 **30 秒仿真时间**（30 Hz，共 900 拍）。成功要求在同一个控制拍测得**白色面单朝上，且右侧出料带实际承托物品**。面单在箱体局部 +X 面，朝上容差为 30°。右侧出料带是接驳台旁 `SplitBeltConveyor` 的两条平行黑带 `Part_171` 和 `Part_045`，源带面路径配置在任务 YAML 的 `az1_sim_control.label_trial_target_belts`。箱心须在两条带面的整体水平轮廓内且高于带面。刚体纸箱按实测位姿计算旋转后的最低点，箱底到带面的间隙最多为 2 mm，且两条带对箱体的合计向上法向力至少达到箱重的一半（50 g 纸箱约 0.245 N）。对可选薄壳模型，用贴合目标带面的节点围住箱体及内限位质心投影来估计承托。纸箱可随带移动，第 900 拍仍可成功。达标前掉落记为失败，到时仍未达标记为超时。每轮结束后自动复位场景、双臂、动作队列和策略历史。
 
-**沿进料带横向测试中箱**。给冻结评测入口传 `--box-line-trials trials.json` 可按指定位置和面向测试 21 × 11 × 14 cm、60 g 的 `box_21`。以下计划会以同一个策略种子测试两个点位。每轮释放时的箱心高度继承 `/World/Object_point`，横向偏移单位为米，正值表示面向输送方向时的左侧。`heading_sign: 1` 令箱体局部长轴 +Y 顺着带速，`-1` 令其反向。`top_face` 指向上的箱体局部面，可取 `+X`、`-X`、`+Z` 或 `-Z`。面单在 +X 面。
+**沿进料带横向测试中箱**。给冻结评测入口传 `--box-line-trials trials.json` 可按指定位置和面向测试 21 × 11 × 14 cm、60 g 的 `box_21`。以下计划会以同一个策略种子测试两个点位。此模式在 VideoLab 使用独立的进料带基准点 `/World/LineInfeed`，在仓库使用 `/World/Object_point`。横向偏移相对该点，单位为米，正值表示面向输送方向时的左侧。`heading_sign: 1` 令箱体局部长轴 +Y 顺着带速，`-1` 令其反向。`top_face` 指向上的箱体局部面，可取 `+X`、`-X`、`+Z` 或 `-Z`。面单在 +X 面。
 
 ```json
 [
@@ -732,6 +823,7 @@ VA / VAL 保留了自定义视觉策略与权重接口，但 `train_rlinf.sh` �
 | 路径 | 用途 |
 | --- | --- |
 | [assets/Sences](assets/Sences) | 任务场景与流水线资产 |
+| [assets/robots/atom](assets/robots/atom) | Atom [整机](assets/robots/atom/atom_robot.usd)含轮式底盘、双臂和双手。[左手](assets/robots/atom/hands/left.usd)和[右手](assets/robots/atom/hands/right.usd)也可独立加载。 |
 | [assets/robots/galaxea](assets/robots/galaxea) | LEMO 等本地机器人 URDF、网格和生成 USD |
 | [assets/robots/piper](assets/robots/piper) | Piper 单臂与双臂资产，使用 DAE 自带的外壳、关节和夹爪分区材质 |
 | [assets/objects](assets/objects) | 场景物体与引用资源 |
@@ -755,3 +847,21 @@ OMNI_KIT_ACCEPT_EULA=yes "$SIMRL_PYTHON" scripts/convert_galaxea_usd.py --models
 ```
 
 流水线的转换、拆分和带速配置工具分别为 `convert_assembly_line_usd.py`、`split_assembly_line_usd.py`、`configure_pipeline_conveyors.py`，它们属于资产制作流程，不在每步仿真循环中。
+
+[workspace.usd](assets/Sences/workspace.usd) 是流水线现场的高斯点云，可在 Isaac Sim 中直接打开或引用。场景采用 Z 朝上、米制坐标，点云已绕原 X 轴翻正并等比缩放至 0.14 倍。宽输送带两侧黄色护栏的中心距约 1.047 m，对应 [pipline.usd](assets/Sences/pipline.usd) 中的 1.050 m。默认视角对准输送带，完整扫描范围还包含周围工位和远处散点。
+
+[VideoLab.usd](assets/Sences/VideoLab.usd) 是按现场视频 `video_20261214_103613.mp4` 搭建的房间。在项目的 Isaac Sim 环境中用 **File → Open** 打开它，按 **Play** 启动传送带。可将动态刚体放在带面上观察输送，任务纸箱由评测层加载。场景沿用 [conveyor_playback.py](assets/Sences/conveyor_playback.py)，依赖本仓库的 Python 包和 Isaac Sim 的 `omni.behavior.scripting.core` 扩展。只在确认本地脚本可信后允许执行。脚本在会话层创建六块不可见碰撞板和出口滚轮，每个物理步只控制带板与滚轮。带速目标为 0.15 m/s，纸箱靠接触摩擦移动，黑色带面纹理保持静止。
+
+[评测层](assets/Sences/VideoLabAZ1.usda) 直接叠加在这个房间上。它关闭时间线脚本，沿用 Isaac Lab 自身的传送带驱动，启用与仓库相同的接驳台封闭碰撞网格，只生成一件任务物品。评测层的 `/World/robopoint` 和 `/World/Object_point` 分别引用源场景中手摆的 `/World/robotpoint` 和 `/World/objectpoint`，直接继承完整位姿。调整纸箱释放位置时只需移动 `objectpoint`，机械臂的生成位置和朝向始终由 `robotpoint` 决定。
+
+在仓库根目录运行下面的命令即可录制一轮三相机评测。显存紧张时可给 `eval_az1_dit.py` 加 `--policy-device cpu`，物理和相机仍使用 GPU。CPU 推理较慢，数值和采样结果可能与 CUDA 不同。
+
+```bash
+source scripts/lab3_env.sh
+OMNI_KIT_ACCEPT_EULA=yes OMP_NUM_THREADS=4 "$SIMRL_PYTHON" scripts/eval_az1_dit.py \
+  --device cuda:0 --viz none --seeds 0 --video
+```
+
+`/World/pipline` 按 1:1 引用 [pipline.usd](assets/Sences/pipline.usd)，保留原文件的米制坐标、Z 轴朝向和原点，没有附加平移、旋转或缩放。流水线沿 X、Y、Z 的外廓尺寸为 4.807157 × 4.162400 × 1.227820 m。地面与流水线最低点齐平，世界 Z = −0.613910 m。宽带表面世界 Z = 0.234014 m，接驳台面世界 Z = 0.196910 m。放置物体时可直接使用原流水线的世界坐标。
+
+房间以流水线 CAD 和现场点云估算布局，墙体、顶棚及相邻办公区未做实测标定。点云无需随场景加载。迁移播放场景时保留同目录的 `pipline.usd`、`conveyor_playback.py`、`materials/assembly_line/` 和 `materials/video_lab/`。地面、墙体和桌面等有静态碰撞，部分小件仅供显示。评测还需项目中的物品、机器人资产和策略权重。

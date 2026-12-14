@@ -1,0 +1,471 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    metersPerUnit = 1
+    upAxis = "Z"
+    subLayers = [@LemoReachTable.usda@]
+)
+
+over "World"
+{
+    over "objectpoint" (active = false) {}
+
+    def Xform "atompoint"
+    {
+        double3 xformOp:translate = (-0.073, 1.06, -0.7695)
+        float xformOp:rotateZ = -90
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+    }
+
+    # Both kinematic bodies share an origin at the bottom of the bin. Keeping
+    # the walls separate lets the contact sensor identify support from the floor.
+    def Xform "WhiteBin"
+    {
+        double3 xformOp:translate = (7, 5, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        class Cube "_Panel" (
+            prepend apiSchemas = ["PhysicsCollisionAPI", "PhysxCollisionAPI"]
+        )
+        {
+            double size = 1
+            color3f[] primvars:displayColor = [(0.94, 0.94, 0.94)]
+            float physxCollision:contactOffset = 0.001
+            float physxCollision:restOffset = 0
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Xform "Floor" (prepend apiSchemas = ["PhysicsRigidBodyAPI"])
+        {
+            bool physics:kinematicEnabled = true
+            def Cube "Base" (inherits = </World/WhiteBin/_Panel>)
+            {
+                double3 xformOp:translate = (0, 0, 0.004)
+                double3 xformOp:scale = (0.24, 0.24, 0.008)
+            }
+        }
+
+        def Xform "Walls" (prepend apiSchemas = ["PhysicsRigidBodyAPI"])
+        {
+            bool physics:kinematicEnabled = true
+            def Cube "East" (inherits = </World/WhiteBin/_Panel>)
+            {
+                double3 xformOp:translate = (0.117, 0, 0.020)
+                double3 xformOp:scale = (0.006, 0.240, 0.024)
+            }
+            def Cube "West" (inherits = </World/WhiteBin/_Panel>)
+            {
+                double3 xformOp:translate = (-0.117, 0, 0.020)
+                double3 xformOp:scale = (0.006, 0.240, 0.024)
+            }
+            def Cube "North" (inherits = </World/WhiteBin/_Panel>)
+            {
+                double3 xformOp:translate = (0, 0.117, 0.020)
+                double3 xformOp:scale = (0.228, 0.006, 0.024)
+            }
+            def Cube "South" (inherits = </World/WhiteBin/_Panel>)
+            {
+                double3 xformOp:translate = (0, -0.117, 0.020)
+                double3 xformOp:scale = (0.228, 0.006, 0.024)
+            }
+        }
+    }
+
+    # The catalog packages have a central body, six spring-mounted faces and a
+    # free inner bag. For rigid carton handling, keep the six textured panels
+    # and bind their carton material to a solid box of the catalog dimensions.
+    # Every source package sums to 0.025 kg, including the inner bag.
+    class Xform "_RigidMedicine" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI", "PhysxContactReportAPI"]
+    )
+    {
+        float physics:mass = 0.025
+        float physxContactReport:threshold = 0
+        token visibility = "invisible"
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Cube "Collider" (
+            prepend apiSchemas = ["PhysicsCollisionAPI", "PhysxCollisionAPI", "MaterialBindingAPI"]
+        )
+        {
+            token visibility = "invisible"
+            rel material:binding:physics = </World/_RigidMedicine/Source/Task/Looks/Contact_carton>
+            float physxCollision:contactOffset = 0.001
+            float physxCollision:restOffset = 0
+            double size = 1
+            uniform token[] xformOpOrder = ["xformOp:scale"]
+        }
+        over "Source"
+        {
+            over "Task"
+            {
+                over "Medicines" (active = false) {}
+                over "CartonShells"
+                {
+                    over "medicine_00"
+                    {
+                        over "Contents" (active = false) {}
+                        over "axis0_neg" (
+                            delete apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI", "PhysxRigidBodyAPI", "PhysicsFilteredPairsAPI", "PhysxContactReportAPI"]
+                        )
+                        {
+                            over "Surface" (
+                                delete apiSchemas = ["PhysicsCollisionAPI", "PhysicsMeshCollisionAPI", "PhysxCollisionAPI", "PhysxMeshCollisionAPI"]
+                            ) {}
+                        }
+                        over "Spring_axis0_neg" (active = false) {}
+                        over "axis0_pos" (
+                            delete apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI", "PhysxRigidBodyAPI", "PhysicsFilteredPairsAPI", "PhysxContactReportAPI"]
+                        )
+                        {
+                            over "Surface" (
+                                delete apiSchemas = ["PhysicsCollisionAPI", "PhysicsMeshCollisionAPI", "PhysxCollisionAPI", "PhysxMeshCollisionAPI"]
+                            ) {}
+                        }
+                        over "Spring_axis0_pos" (active = false) {}
+                        over "axis1_neg" (
+                            delete apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI", "PhysxRigidBodyAPI", "PhysicsFilteredPairsAPI", "PhysxContactReportAPI"]
+                        )
+                        {
+                            over "Surface" (
+                                delete apiSchemas = ["PhysicsCollisionAPI", "PhysicsMeshCollisionAPI", "PhysxCollisionAPI", "PhysxMeshCollisionAPI"]
+                            ) {}
+                        }
+                        over "Spring_axis1_neg" (active = false) {}
+                        over "axis1_pos" (
+                            delete apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI", "PhysxRigidBodyAPI", "PhysicsFilteredPairsAPI", "PhysxContactReportAPI"]
+                        )
+                        {
+                            over "Surface" (
+                                delete apiSchemas = ["PhysicsCollisionAPI", "PhysicsMeshCollisionAPI", "PhysxCollisionAPI", "PhysxMeshCollisionAPI"]
+                            ) {}
+                        }
+                        over "Spring_axis1_pos" (active = false) {}
+                        over "axis2_neg" (
+                            delete apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI", "PhysxRigidBodyAPI", "PhysicsFilteredPairsAPI", "PhysxContactReportAPI"]
+                        )
+                        {
+                            over "Surface" (
+                                delete apiSchemas = ["PhysicsCollisionAPI", "PhysicsMeshCollisionAPI", "PhysxCollisionAPI", "PhysxMeshCollisionAPI"]
+                            ) {}
+                        }
+                        over "Spring_axis2_neg" (active = false) {}
+                        over "axis2_pos" (
+                            delete apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI", "PhysxRigidBodyAPI", "PhysicsFilteredPairsAPI", "PhysxContactReportAPI"]
+                        )
+                        {
+                            over "Surface" (
+                                delete apiSchemas = ["PhysicsCollisionAPI", "PhysicsMeshCollisionAPI", "PhysxCollisionAPI", "PhysxMeshCollisionAPI"]
+                            ) {}
+                        }
+                        over "Spring_axis2_pos" (active = false) {}
+                    }
+                }
+            }
+        }
+    }
+
+    # Unselected packages are invisible and rest on a separate static shelf.
+    def Cube "MedicineStorageShelf" (
+        prepend apiSchemas = ["PhysicsCollisionAPI"]
+    )
+    {
+        token visibility = "invisible"
+        double size = 1
+        double3 xformOp:translate = (10, 6, -0.05)
+        double3 xformOp:scale = (2.2, 1.1, 0.1)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Scope "MedicinePool"
+    {
+        def Xform "amoxicillin" (inherits = </World/_RigidMedicine>)
+        {
+            double3 xformOp:translate = (9.16, 5.7, 0.0184791585)
+            over "Collider"
+            {
+                double3 xformOp:scale = (0.122558265, 0.0559861974, 0.0369583169)
+            }
+            def Xform "Source" (references = @../objects/medicines/models/amoxicillin/model.usda@) {}
+        }
+        def Xform "amoxiclav" (inherits = </World/_RigidMedicine>)
+        {
+            double3 xformOp:translate = (9.4, 5.7, 0.021055924)
+            over "Collider"
+            {
+                double3 xformOp:scale = (0.12346709, 0.0685859585, 0.042111848)
+            }
+            def Xform "Source" (references = @../objects/medicines/models/amoxiclav/model.usda@) {}
+        }
+        def Xform "bacillus" (inherits = </World/_RigidMedicine>)
+        {
+            double3 xformOp:translate = (9.64, 5.7, 0.0265909274)
+            over "Collider"
+            {
+                double3 xformOp:scale = (0.117767976, 0.0774655127, 0.0531818548)
+            }
+            def Xform "Source" (references = @../objects/medicines/models/bacillus/model.usda@) {}
+        }
+        def Xform "berberine" (inherits = </World/_RigidMedicine>)
+        {
+            double3 xformOp:translate = (9.88, 5.7, 0.0320504277)
+            over "Collider"
+            {
+                double3 xformOp:scale = (0.102367288, 0.0616769807, 0.0641008555)
+            }
+            def Xform "Source" (references = @../objects/medicines/models/berberine/model.usda@) {}
+        }
+        def Xform "bicyclol" (inherits = </World/_RigidMedicine>)
+        {
+            double3 xformOp:translate = (10.12, 5.7, 0.0320504277)
+            over "Collider"
+            {
+                double3 xformOp:scale = (0.102367288, 0.0616769807, 0.0641008555)
+            }
+            def Xform "Source" (references = @../objects/medicines/models/bicyclol/model.usda@) {}
+        }
+        def Xform "bismuth_aluminate" (inherits = </World/_RigidMedicine>)
+        {
+            double3 xformOp:translate = (10.36, 5.7, 0.0263754014)
+            over "Collider"
+            {
+                double3 xformOp:scale = (0.0952939014, 0.0506841688, 0.0527508027)
+            }
+            def Xform "Source" (references = @../objects/medicines/models/bismuth_aluminate/model.usda@) {}
+        }
+        def Xform "carbocisteine" (inherits = </World/_RigidMedicine>)
+        {
+            double3 xformOp:translate = (10.6, 5.7, 0.0260300426)
+            over "Collider"
+            {
+                double3 xformOp:scale = (0.0746732311, 0.0648303559, 0.0520600853)
+            }
+            def Xform "Source" (references = @../objects/medicines/models/carbocisteine/model.usda@) {}
+        }
+        def Xform "cefaclor" (inherits = </World/_RigidMedicine>)
+        {
+            double3 xformOp:translate = (10.84, 5.7, 0.0176586021)
+            over "Collider"
+            {
+                double3 xformOp:scale = (0.127272046, 0.0690905108, 0.0353172042)
+            }
+            def Xform "Source" (references = @../objects/medicines/models/cefaclor/model.usda@) {}
+        }
+        def Xform "child_yanbian" (inherits = </World/_RigidMedicine>)
+        {
+            double3 xformOp:translate = (9.16, 5.9, 0.0200679358)
+            over "Collider"
+            {
+                double3 xformOp:scale = (0.129762173, 0.0523179612, 0.0401358716)
+            }
+            def Xform "Source" (references = @../objects/medicines/models/child_yanbian/model.usda@) {}
+        }
+        def Xform "colloidal_bismuth" (inherits = </World/_RigidMedicine>)
+        {
+            double3 xformOp:translate = (9.4, 5.9, 0.0320504277)
+            over "Collider"
+            {
+                double3 xformOp:scale = (0.102367288, 0.0616769807, 0.0641008555)
+            }
+            def Xform "Source" (references = @../objects/medicines/models/colloidal_bismuth/model.usda@) {}
+        }
+        def Xform "compound_methoxyphenamine" (inherits = </World/_RigidMedicine>)
+        {
+            double3 xformOp:translate = (9.64, 5.9, 0.0320504277)
+            over "Collider"
+            {
+                double3 xformOp:scale = (0.102367288, 0.0616769807, 0.0641008555)
+            }
+            def Xform "Source" (references = @../objects/medicines/models/compound_methoxyphenamine/model.usda@) {}
+        }
+        def Xform "compound_paracetamol" (inherits = </World/_RigidMedicine>)
+        {
+            double3 xformOp:translate = (9.88, 5.9, 0.0320504277)
+            over "Collider"
+            {
+                double3 xformOp:scale = (0.102367288, 0.0616769807, 0.0641008555)
+            }
+            def Xform "Source" (references = @../objects/medicines/models/compound_paracetamol/model.usda@) {}
+        }
+        def Xform "dexamethasone" (inherits = </World/_RigidMedicine>)
+        {
+            double3 xformOp:translate = (10.12, 5.9, 0.0224189156)
+            over "Collider"
+            {
+                double3 xformOp:scale = (0.093596716, 0.064900202, 0.0448378312)
+            }
+            def Xform "Source" (references = @../objects/medicines/models/dexamethasone/model.usda@) {}
+        }
+        def Xform "doxycycline" (inherits = </World/_RigidMedicine>)
+        {
+            double3 xformOp:translate = (10.36, 5.9, 0.021032739)
+            over "Collider"
+            {
+                double3 xformOp:scale = (0.0901585706, 0.0638480137, 0.042065478)
+            }
+            def Xform "Source" (references = @../objects/medicines/models/doxycycline/model.usda@) {}
+        }
+        def Xform "ebastine" (inherits = </World/_RigidMedicine>)
+        {
+            double3 xformOp:translate = (10.6, 5.9, 0.0320504277)
+            over "Collider"
+            {
+                double3 xformOp:scale = (0.102367288, 0.0616769807, 0.0641008555)
+            }
+            def Xform "Source" (references = @../objects/medicines/models/ebastine/model.usda@) {}
+        }
+        def Xform "erythromycin" (inherits = </World/_RigidMedicine>)
+        {
+            double3 xformOp:translate = (10.84, 5.9, 0.026533857)
+            over "Collider"
+            {
+                double3 xformOp:scale = (0.0738908644, 0.0656298787, 0.0530677139)
+            }
+            def Xform "Source" (references = @../objects/medicines/models/erythromycin/model.usda@) {}
+        }
+        def Xform "ganmao_qingre" (inherits = </World/_RigidMedicine>)
+        {
+            double3 xformOp:translate = (9.16, 6.1, 0.0268848787)
+            over "Collider"
+            {
+                double3 xformOp:scale = (0.125437412, 0.0529357927, 0.0537697574)
+            }
+            def Xform "Source" (references = @../objects/medicines/models/ganmao_qingre/model.usda@) {}
+        }
+        def Xform "ganmaoling" (inherits = </World/_RigidMedicine>)
+        {
+            double3 xformOp:translate = (9.4, 6.1, 0.0320504277)
+            over "Collider"
+            {
+                double3 xformOp:scale = (0.102367288, 0.0616769807, 0.0641008555)
+            }
+            def Xform "Source" (references = @../objects/medicines/models/ganmaoling/model.usda@) {}
+        }
+        def Xform "glucosamine" (inherits = </World/_RigidMedicine>)
+        {
+            double3 xformOp:translate = (9.64, 6.1, 0.0271230949)
+            over "Collider"
+            {
+                double3 xformOp:scale = (0.132119721, 0.0501077469, 0.0542461897)
+            }
+            def Xform "Source" (references = @../objects/medicines/models/glucosamine/model.usda@) {}
+        }
+        def Xform "ilaprazole" (inherits = </World/_RigidMedicine>)
+        {
+            double3 xformOp:translate = (9.88, 6.1, 0.0273840787)
+            over "Collider"
+            {
+                double3 xformOp:scale = (0.141649884, 0.0607485169, 0.0547681575)
+            }
+            def Xform "Source" (references = @../objects/medicines/models/ilaprazole/model.usda@) {}
+        }
+        def Xform "lanqin" (inherits = </World/_RigidMedicine>)
+        {
+            double3 xformOp:translate = (10.12, 6.1, 0.0262504222)
+            over "Collider"
+            {
+                double3 xformOp:scale = (0.0955220637, 0.0534980422, 0.0525008444)
+            }
+            def Xform "Source" (references = @../objects/medicines/models/lanqin/model.usda@) {}
+        }
+        def Xform "lansoprazole" (inherits = </World/_RigidMedicine>)
+        {
+            double3 xformOp:translate = (10.36, 6.1, 0.0265909274)
+            over "Collider"
+            {
+                double3 xformOp:scale = (0.117767976, 0.0774655127, 0.0531818548)
+            }
+            def Xform "Source" (references = @../objects/medicines/models/lansoprazole/model.usda@) {}
+        }
+        def Xform "loxoprofen" (inherits = </World/_RigidMedicine>)
+        {
+            double3 xformOp:translate = (10.6, 6.1, 0.0265909274)
+            over "Collider"
+            {
+                double3 xformOp:scale = (0.117767976, 0.0774655127, 0.0531818548)
+            }
+            def Xform "Source" (references = @../objects/medicines/models/loxoprofen/model.usda@) {}
+        }
+        def Xform "minocycline" (inherits = </World/_RigidMedicine>)
+        {
+            double3 xformOp:translate = (10.84, 6.1, 0.0320504277)
+            over "Collider"
+            {
+                double3 xformOp:scale = (0.102367288, 0.0616769807, 0.0641008555)
+            }
+            def Xform "Source" (references = @../objects/medicines/models/minocycline/model.usda@) {}
+        }
+        def Xform "neratinib" (inherits = </World/_RigidMedicine>)
+        {
+            double3 xformOp:translate = (9.16, 6.3, 0.026587526)
+            over "Collider"
+            {
+                double3 xformOp:scale = (0.103082191, 0.0735993442, 0.053175052)
+            }
+            def Xform "Source" (references = @../objects/medicines/models/neratinib/model.usda@) {}
+        }
+        def Xform "oral_rehydration" (inherits = </World/_RigidMedicine>)
+        {
+            double3 xformOp:translate = (9.4, 6.3, 0.0320504277)
+            over "Collider"
+            {
+                double3 xformOp:scale = (0.102367288, 0.0616769807, 0.0641008555)
+            }
+            def Xform "Source" (references = @../objects/medicines/models/oral_rehydration/model.usda@) {}
+        }
+        def Xform "oseltamivir_capsules" (inherits = </World/_RigidMedicine>)
+        {
+            double3 xformOp:translate = (9.64, 6.3, 0.0272124111)
+            over "Collider"
+            {
+                double3 xformOp:scale = (0.104483558, 0.0712224178, 0.0544248222)
+            }
+            def Xform "Source" (references = @../objects/medicines/models/oseltamivir_capsules/model.usda@) {}
+        }
+        def Xform "oseltamivir_granules" (inherits = </World/_RigidMedicine>)
+        {
+            double3 xformOp:translate = (9.88, 6.3, 0.0263482446)
+            over "Collider"
+            {
+                double3 xformOp:scale = (0.10352859, 0.0517000751, 0.0526964893)
+            }
+            def Xform "Source" (references = @../objects/medicines/models/oseltamivir_granules/model.usda@) {}
+        }
+        def Xform "qingkailing" (inherits = </World/_RigidMedicine>)
+        {
+            double3 xformOp:translate = (10.12, 6.3, 0.0194773401)
+            over "Collider"
+            {
+                double3 xformOp:scale = (0.128845481, 0.071560778, 0.0389546803)
+            }
+            def Xform "Source" (references = @../objects/medicines/models/qingkailing/model.usda@) {}
+        }
+        def Xform "qingyan" (inherits = </World/_RigidMedicine>)
+        {
+            double3 xformOp:translate = (10.36, 6.3, 0.0320504277)
+            over "Collider"
+            {
+                double3 xformOp:scale = (0.102367288, 0.0616769807, 0.0641008555)
+            }
+            def Xform "Source" (references = @../objects/medicines/models/qingyan/model.usda@) {}
+        }
+        def Xform "qinxiang" (inherits = </World/_RigidMedicine>)
+        {
+            double3 xformOp:translate = (10.6, 6.3, 0.0161589695)
+            over "Collider"
+            {
+                double3 xformOp:scale = (0.14638617, 0.0693705314, 0.0323179389)
+            }
+            def Xform "Source" (references = @../objects/medicines/models/qinxiang/model.usda@) {}
+        }
+        def Xform "robitussin" (inherits = </World/_RigidMedicine>)
+        {
+            double3 xformOp:translate = (10.84, 6.3, 0.0326963244)
+            over "Collider"
+            {
+                double3 xformOp:scale = (0.100147442, 0.0713913409, 0.0653926489)
+            }
+            def Xform "Source" (references = @../objects/medicines/models/robitussin/model.usda@) {}
+        }
+    }
+}

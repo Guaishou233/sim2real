@@ -245,10 +245,15 @@ class LabelFaceTrial:
                     or not math.isclose(self.mass_kg, .06, abs_tol=1e-5)):
                 raise ValueError("Box-line trials require the rigid 21 × 11 × 14 cm, 60 g carton")
             marker = self.runtime.sim.stage.GetPrimAtPath(self.spawn_point)
+            # Table-drop scenes have a separate infeed anchor for explicit cross-belt trials.
+            infeed = marker.GetRelationship("simrl:lineTrialPoint")
+            if infeed:
+                target, = infeed.GetForwardedTargets()
+                marker = self.runtime.sim.stage.GetPrimAtPath(target)
             marker_xyz = np.array(UsdGeom.Xformable(marker).ComputeLocalToWorldTransform(0).ExtractTranslation())
             plate = _infeed_plate(self.runtime, marker_xyz)
             center, orientation, placement = line_placement(line_trial, plate, self.half_size, marker_xyz)
-            placement.update(item=self.item, spawn_point=self.spawn_point, mass_kg=self.mass_kg)
+            placement.update(item=self.item, spawn_point=str(marker.GetPath()), mass_kg=self.mass_kg)
         elif self.item is not None:
             return dict(item=self.item, spawn_point=self.spawn_point)
         else:

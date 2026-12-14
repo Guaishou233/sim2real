@@ -1,0 +1,99 @@
+{
+  "product_id": "colloidal_bismuth",
+  "source_key": "V127/1",
+  "archive": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V127/attempts/direct/lane_13/V1/candidates/V12/candidates/V1",
+  "medicine_path": "/World/Task/Medicines/medicine_00",
+  "drug_name": "胶体果胶铋胶囊",
+  "size_m": [
+    0.10236728817697952,
+    0.06167698071424196,
+    0.0641008554840927
+  ],
+  "proof": {
+    "source_initial_usd": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V127/attempts/direct/lane_13/V1/candidates/V12/candidates/V1/physics/scene_initial.usda",
+    "source_initial_usd_sha256": "b23553271a9a77110cdc343979a4a7f73e3e2c7b9c6de11634dcd050a82b74e7",
+    "geometry_sha256": "5ab10a9a9f4f3826c262ec162aea13e9b1d5ec5343153e9fb2069cebc8af8cf9",
+    "geometry_prims": 52,
+    "original_core_world_matrix_row_vectors": [
+      [
+        -0.14163504075587974,
+        -0.9899189437676325,
+        -2.3481187581310403e-07,
+        0.0
+      ],
+      [
+        0.9898598126100305,
+        -0.14162658301547282,
+        0.010929883942505176,
+        0.0
+      ],
+      [
+        -0.010819732423471154,
+        0.0015478221268143662,
+        0.9999402670344605,
+        0.0
+      ],
+      [
+        0.6056725382804871,
+        0.010187335312366486,
+        0.9139308929443359,
+        1.0
+      ]
+    ],
+    "normalization": "inverse original core transform at /World; original child geometry and physics preserved",
+    "copied_materials": [
+      "/World/Task/Looks/MedicinePaper",
+      "/World/Task/Looks/Contact_carton",
+      "/World/Task/Looks/Medicine_00_left",
+      "/World/Task/Looks/Medicine_00_right",
+      "/World/Task/Looks/Medicine_00_front",
+      "/World/Task/Looks/Medicine_00_back",
+      "/World/Task/Looks/Medicine_00_bottom",
+      "/World/Task/Looks/Medicine_00_top",
+      "/World/Task/Looks/BagContact"
+    ],
+    "removed_external_filter_pairs": [],
+    "model_roots": [
+      "/World/Task/Medicines/medicine_00",
+      "/World/Task/CartonShells/medicine_00"
+    ]
+  },
+  "textures": [
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_left/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V127/attempts/direct/lane_13/V1/assets/medicine_textures/reference_74f9de97738198a56c55/colloidal_bismuth_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V127/attempts/direct/lane_13/V1/assets/medicine_textures/reference_74f9de97738198a56c55/colloidal_bismuth_narrow_albedo.jpg",
+      "sha256": "882993f98ddee6625134473bebf0d5c00810b433588fe3d491addad60c2a70c5"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_right/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V127/attempts/direct/lane_13/V1/assets/medicine_textures/reference_74f9de97738198a56c55/colloidal_bismuth_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V127/attempts/direct/lane_13/V1/assets/medicine_textures/reference_74f9de97738198a56c55/colloidal_bismuth_narrow_albedo.jpg",
+      "sha256": "882993f98ddee6625134473bebf0d5c00810b433588fe3d491addad60c2a70c5"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_front/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V127/attempts/direct/lane_13/V1/assets/medicine_textures/reference_74f9de97738198a56c55/colloidal_bismuth_principal_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V127/attempts/direct/lane_13/V1/assets/medicine_textures/reference_74f9de97738198a56c55/colloidal_bismuth_principal_albedo.jpg",
+      "sha256": "689eda4ab4c2a4250e7abe5d670ba16ef80e7942643ddf389f677cf0dfc32835"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_back/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V127/attempts/direct/lane_13/V1/assets/medicine_textures/reference_74f9de97738198a56c55/colloidal_bismuth_principal_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V127/attempts/direct/lane_13/V1/assets/medicine_textures/reference_74f9de97738198a56c55/colloidal_bismuth_principal_albedo.jpg",
+      "sha256": "689eda4ab4c2a4250e7abe5d670ba16ef80e7942643ddf389f677cf0dfc32835"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_bottom/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V127/attempts/direct/lane_13/V1/assets/medicine_textures/reference_74f9de97738198a56c55/colloidal_bismuth_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V127/attempts/direct/lane_13/V1/assets/medicine_textures/reference_74f9de97738198a56c55/colloidal_bismuth_narrow_albedo.jpg",
+      "sha256": "882993f98ddee6625134473bebf0d5c00810b433588fe3d491addad60c2a70c5"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_top/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V127/attempts/direct/lane_13/V1/assets/medicine_textures/reference_74f9de97738198a56c55/colloidal_bismuth_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V127/attempts/direct/lane_13/V1/assets/medicine_textures/reference_74f9de97738198a56c55/colloidal_bismuth_narrow_albedo.jpg",
+      "sha256": "882993f98ddee6625134473bebf0d5c00810b433588fe3d491addad60c2a70c5"
+    }
+  ]
+}

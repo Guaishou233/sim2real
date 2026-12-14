@@ -1,0 +1,99 @@
+{
+  "product_id": "carbocisteine",
+  "source_key": "V100/2",
+  "archive": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V100/attempts/direct/lane_11/V1/candidates/V4/candidates/V8",
+  "medicine_path": "/World/Task/Medicines/medicine_00",
+  "drug_name": "羧甲司坦口服溶液",
+  "size_m": [
+    0.07467323112836195,
+    0.06483035591015912,
+    0.05206008526432589
+  ],
+  "proof": {
+    "source_initial_usd": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V100/attempts/direct/lane_11/V1/candidates/V4/candidates/V8/physics/scene_initial.usda",
+    "source_initial_usd_sha256": "a4a8499127ba360e0f9505bf4eb7173c969843f2b6b15e58bb98990a86358cc7",
+    "geometry_sha256": "5f64ad9302ce4495ca8ad308f15332db5004f6304fa75c4636d3bd29b22d2915",
+    "geometry_prims": 52,
+    "original_core_world_matrix_row_vectors": [
+      [
+        0.989819229510009,
+        -0.14233000396654677,
+        0.0002507251382517083,
+        0.0
+      ],
+      [
+        0.14227312217998106,
+        0.9894704750930545,
+        0.02658077546433109,
+        0.0
+      ],
+      [
+        -0.004031326998935823,
+        -0.026274491241654672,
+        0.9996466373237194,
+        0.0
+      ],
+      [
+        0.6009796261787415,
+        0.04684414342045784,
+        0.9233589172363281,
+        1.0
+      ]
+    ],
+    "normalization": "inverse original core transform at /World; original child geometry and physics preserved",
+    "copied_materials": [
+      "/World/Task/Looks/MedicinePaper",
+      "/World/Task/Looks/Contact_carton",
+      "/World/Task/Looks/Medicine_00_left",
+      "/World/Task/Looks/Medicine_00_right",
+      "/World/Task/Looks/Medicine_00_front",
+      "/World/Task/Looks/Medicine_00_back",
+      "/World/Task/Looks/Medicine_00_bottom",
+      "/World/Task/Looks/Medicine_00_top",
+      "/World/Task/Looks/BagContact"
+    ],
+    "removed_external_filter_pairs": [],
+    "model_roots": [
+      "/World/Task/Medicines/medicine_00",
+      "/World/Task/CartonShells/medicine_00"
+    ]
+  },
+  "textures": [
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_left/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V100/attempts/direct/lane_11/V1/assets/medicine_textures/reference_74f9de97738198a56c55/carbocisteine_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V100/attempts/direct/lane_11/V1/assets/medicine_textures/reference_74f9de97738198a56c55/carbocisteine_narrow_albedo.jpg",
+      "sha256": "e8d067dd3f580feb459106076564391b79e7876d40c2793ec31b42301262a2da"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_right/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V100/attempts/direct/lane_11/V1/assets/medicine_textures/reference_74f9de97738198a56c55/carbocisteine_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V100/attempts/direct/lane_11/V1/assets/medicine_textures/reference_74f9de97738198a56c55/carbocisteine_narrow_albedo.jpg",
+      "sha256": "e8d067dd3f580feb459106076564391b79e7876d40c2793ec31b42301262a2da"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_front/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V100/attempts/direct/lane_11/V1/assets/medicine_textures/reference_74f9de97738198a56c55/carbocisteine_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V100/attempts/direct/lane_11/V1/assets/medicine_textures/reference_74f9de97738198a56c55/carbocisteine_narrow_albedo.jpg",
+      "sha256": "e8d067dd3f580feb459106076564391b79e7876d40c2793ec31b42301262a2da"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_back/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V100/attempts/direct/lane_11/V1/assets/medicine_textures/reference_74f9de97738198a56c55/carbocisteine_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V100/attempts/direct/lane_11/V1/assets/medicine_textures/reference_74f9de97738198a56c55/carbocisteine_narrow_albedo.jpg",
+      "sha256": "e8d067dd3f580feb459106076564391b79e7876d40c2793ec31b42301262a2da"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_bottom/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V100/attempts/direct/lane_11/V1/assets/medicine_textures/reference_74f9de97738198a56c55/carbocisteine_principal_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V100/attempts/direct/lane_11/V1/assets/medicine_textures/reference_74f9de97738198a56c55/carbocisteine_principal_albedo.jpg",
+      "sha256": "51e2cc54195666636b3052c87bad43c5209c7bed5c44ce66201a66765d3b6bcb"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_top/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V100/attempts/direct/lane_11/V1/assets/medicine_textures/reference_74f9de97738198a56c55/carbocisteine_principal_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V100/attempts/direct/lane_11/V1/assets/medicine_textures/reference_74f9de97738198a56c55/carbocisteine_principal_albedo.jpg",
+      "sha256": "51e2cc54195666636b3052c87bad43c5209c7bed5c44ce66201a66765d3b6bcb"
+    }
+  ]
+}

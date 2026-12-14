@@ -1,0 +1,99 @@
+{
+  "product_id": "ilaprazole",
+  "source_key": "V148/1",
+  "archive": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V148/attempts/direct/lane_04/V1/candidates/V9/candidates/V1",
+  "medicine_path": "/World/Task/Medicines/medicine_00",
+  "drug_name": "艾普拉唑肠溶片",
+  "size_m": [
+    0.14164988359334177,
+    0.0607485168631757,
+    0.05476815748107383
+  ],
+  "proof": {
+    "source_initial_usd": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V148/attempts/direct/lane_04/V1/candidates/V9/candidates/V1/physics/scene_initial.usda",
+    "source_initial_usd_sha256": "ecea09d3357af72965e035cadaa41c9bf33edcf0200d06714676405463b0fda7",
+    "geometry_sha256": "aeeb672f9105a6c055824827976693120926b0f381acbca14056532cdc5793e1",
+    "geometry_prims": 52,
+    "original_core_world_matrix_row_vectors": [
+      [
+        -0.38418098654652844,
+        -0.9232578023352705,
+        -1.784329984892176e-06,
+        0.0
+      ],
+      [
+        0.9232006672336396,
+        -0.3841572332997234,
+        0.011124213359417209,
+        0.0
+      ],
+      [
+        -0.010271202242194476,
+        0.00427206396834235,
+        0.9999381240226569,
+        0.0
+      ],
+      [
+        0.5217313170433044,
+        0.05524653568863869,
+        0.9160732626914978,
+        1.0
+      ]
+    ],
+    "normalization": "inverse original core transform at /World; original child geometry and physics preserved",
+    "copied_materials": [
+      "/World/Task/Looks/MedicinePaper",
+      "/World/Task/Looks/Contact_carton",
+      "/World/Task/Looks/Medicine_00_left",
+      "/World/Task/Looks/Medicine_00_right",
+      "/World/Task/Looks/Medicine_00_front",
+      "/World/Task/Looks/Medicine_00_back",
+      "/World/Task/Looks/Medicine_00_bottom",
+      "/World/Task/Looks/Medicine_00_top",
+      "/World/Task/Looks/BagContact"
+    ],
+    "removed_external_filter_pairs": [],
+    "model_roots": [
+      "/World/Task/Medicines/medicine_00",
+      "/World/Task/CartonShells/medicine_00"
+    ]
+  },
+  "textures": [
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_left/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V142/assets/medicine_textures/reference_74f9de97738198a56c55/ilaprazole_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V142/assets/medicine_textures/reference_74f9de97738198a56c55/ilaprazole_narrow_albedo.jpg",
+      "sha256": "019df913334b8074d0efce81fa1614a9e4afe23e7fffe3812bacc8f955d67e72"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_right/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V142/assets/medicine_textures/reference_74f9de97738198a56c55/ilaprazole_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V142/assets/medicine_textures/reference_74f9de97738198a56c55/ilaprazole_narrow_albedo.jpg",
+      "sha256": "019df913334b8074d0efce81fa1614a9e4afe23e7fffe3812bacc8f955d67e72"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_front/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V142/assets/medicine_textures/reference_74f9de97738198a56c55/ilaprazole_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V142/assets/medicine_textures/reference_74f9de97738198a56c55/ilaprazole_narrow_albedo.jpg",
+      "sha256": "019df913334b8074d0efce81fa1614a9e4afe23e7fffe3812bacc8f955d67e72"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_back/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V142/assets/medicine_textures/reference_74f9de97738198a56c55/ilaprazole_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V142/assets/medicine_textures/reference_74f9de97738198a56c55/ilaprazole_narrow_albedo.jpg",
+      "sha256": "019df913334b8074d0efce81fa1614a9e4afe23e7fffe3812bacc8f955d67e72"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_bottom/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V142/assets/medicine_textures/reference_74f9de97738198a56c55/ilaprazole_principal_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V142/assets/medicine_textures/reference_74f9de97738198a56c55/ilaprazole_principal_albedo.jpg",
+      "sha256": "0c360bdc380ec0e05d3bc68e6861aa4ac17e06fa85f69dbb16a049be194b9d9f"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_top/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V142/assets/medicine_textures/reference_74f9de97738198a56c55/ilaprazole_principal_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V142/assets/medicine_textures/reference_74f9de97738198a56c55/ilaprazole_principal_albedo.jpg",
+      "sha256": "0c360bdc380ec0e05d3bc68e6861aa4ac17e06fa85f69dbb16a049be194b9d9f"
+    }
+  ]
+}

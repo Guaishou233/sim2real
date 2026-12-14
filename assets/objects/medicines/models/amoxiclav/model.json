@@ -1,0 +1,99 @@
+{
+  "product_id": "amoxiclav",
+  "source_key": "V103/0",
+  "archive": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V103/attempts/direct/lane_17/V1/candidates/V1/candidates/V1",
+  "medicine_path": "/World/Task/Medicines/medicine_00",
+  "drug_name": "阿莫西林克拉维酸钾片",
+  "size_m": [
+    0.12346709011601897,
+    0.0685859584941143,
+    0.04211184800201356
+  ],
+  "proof": {
+    "source_initial_usd": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V103/attempts/direct/lane_17/V1/candidates/V1/candidates/V1/physics/scene_initial.usda",
+    "source_initial_usd_sha256": "01458dc920916403f9fc6d657574e20721b25d850ceb30b9454e1cbb392ffb84",
+    "geometry_sha256": "6bb581380d6ad3ca517459a9072716174f7383f841732e81d22203830cfa33ca",
+    "geometry_prims": 52,
+    "original_core_world_matrix_row_vectors": [
+      [
+        -0.14127147545299112,
+        -0.9899708817183495,
+        0.00015353543123331967,
+        0.0
+      ],
+      [
+        0.9897154390315881,
+        -0.14123149665562185,
+        0.0227379439467104,
+        0.0
+      ],
+      [
+        -0.022488218378644554,
+        0.0033641792768491757,
+        0.9997414477413386,
+        0.0
+      ],
+      [
+        0.5844530463218689,
+        0.03437969088554382,
+        0.9294295907020569,
+        1.0
+      ]
+    ],
+    "normalization": "inverse original core transform at /World; original child geometry and physics preserved",
+    "copied_materials": [
+      "/World/Task/Looks/MedicinePaper",
+      "/World/Task/Looks/Contact_carton",
+      "/World/Task/Looks/Medicine_00_left",
+      "/World/Task/Looks/Medicine_00_right",
+      "/World/Task/Looks/Medicine_00_front",
+      "/World/Task/Looks/Medicine_00_back",
+      "/World/Task/Looks/Medicine_00_bottom",
+      "/World/Task/Looks/Medicine_00_top",
+      "/World/Task/Looks/BagContact"
+    ],
+    "removed_external_filter_pairs": [],
+    "model_roots": [
+      "/World/Task/Medicines/medicine_00",
+      "/World/Task/CartonShells/medicine_00"
+    ]
+  },
+  "textures": [
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_left/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V103/attempts/direct/lane_17/V1/assets/medicine_textures/reference_74f9de97738198a56c55/amoxiclav_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V103/attempts/direct/lane_17/V1/assets/medicine_textures/reference_74f9de97738198a56c55/amoxiclav_narrow_albedo.jpg",
+      "sha256": "15d98993c24e81852fed56d9d96daf65c4a35cb88220d29bf171906e59cf083b"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_right/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V103/attempts/direct/lane_17/V1/assets/medicine_textures/reference_74f9de97738198a56c55/amoxiclav_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V103/attempts/direct/lane_17/V1/assets/medicine_textures/reference_74f9de97738198a56c55/amoxiclav_narrow_albedo.jpg",
+      "sha256": "15d98993c24e81852fed56d9d96daf65c4a35cb88220d29bf171906e59cf083b"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_front/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V103/attempts/direct/lane_17/V1/assets/medicine_textures/reference_74f9de97738198a56c55/amoxiclav_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V103/attempts/direct/lane_17/V1/assets/medicine_textures/reference_74f9de97738198a56c55/amoxiclav_narrow_albedo.jpg",
+      "sha256": "15d98993c24e81852fed56d9d96daf65c4a35cb88220d29bf171906e59cf083b"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_back/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V103/attempts/direct/lane_17/V1/assets/medicine_textures/reference_74f9de97738198a56c55/amoxiclav_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V103/attempts/direct/lane_17/V1/assets/medicine_textures/reference_74f9de97738198a56c55/amoxiclav_narrow_albedo.jpg",
+      "sha256": "15d98993c24e81852fed56d9d96daf65c4a35cb88220d29bf171906e59cf083b"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_bottom/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V103/attempts/direct/lane_17/V1/assets/medicine_textures/reference_74f9de97738198a56c55/amoxiclav_principal_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V103/attempts/direct/lane_17/V1/assets/medicine_textures/reference_74f9de97738198a56c55/amoxiclav_principal_albedo.jpg",
+      "sha256": "11703502bea41ad0286ca3d9f842aa8689564a7e96c174b3cc91c4c6713c656b"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_top/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V103/attempts/direct/lane_17/V1/assets/medicine_textures/reference_74f9de97738198a56c55/amoxiclav_principal_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V103/attempts/direct/lane_17/V1/assets/medicine_textures/reference_74f9de97738198a56c55/amoxiclav_principal_albedo.jpg",
+      "sha256": "11703502bea41ad0286ca3d9f842aa8689564a7e96c174b3cc91c4c6713c656b"
+    }
+  ]
+}

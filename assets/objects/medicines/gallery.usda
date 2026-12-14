@@ -1,0 +1,394 @@
+#usda 1.0
+(
+    defaultPrim = "Gallery"
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+
+def Xform "Gallery"
+{
+    def Xform "amoxicillin"
+    {
+        double3 xformOp:translate = (0, 0, 0.1)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "model" (
+            prepend references = @models/amoxicillin/model.usda@
+        )
+        {
+        }
+    }
+
+    def Xform "amoxiclav"
+    {
+        double3 xformOp:translate = (0.23, 0, 0.1)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "model" (
+            prepend references = @models/amoxiclav/model.usda@
+        )
+        {
+        }
+    }
+
+    def Xform "bacillus"
+    {
+        double3 xformOp:translate = (0.46, 0, 0.1)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "model" (
+            prepend references = @models/bacillus/model.usda@
+        )
+        {
+        }
+    }
+
+    def Xform "berberine"
+    {
+        double3 xformOp:translate = (0.6900000000000001, 0, 0.1)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "model" (
+            prepend references = @models/berberine/model.usda@
+        )
+        {
+        }
+    }
+
+    def Xform "bicyclol"
+    {
+        double3 xformOp:translate = (0.92, 0, 0.1)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "model" (
+            prepend references = @models/bicyclol/model.usda@
+        )
+        {
+        }
+    }
+
+    def Xform "bismuth_aluminate"
+    {
+        double3 xformOp:translate = (1.1500000000000001, 0, 0.1)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "model" (
+            prepend references = @models/bismuth_aluminate/model.usda@
+        )
+        {
+        }
+    }
+
+    def Xform "carbocisteine"
+    {
+        double3 xformOp:translate = (1.3800000000000001, 0, 0.1)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "model" (
+            prepend references = @models/carbocisteine/model.usda@
+        )
+        {
+        }
+    }
+
+    def Xform "cefaclor"
+    {
+        double3 xformOp:translate = (1.61, 0, 0.1)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "model" (
+            prepend references = @models/cefaclor/model.usda@
+        )
+        {
+        }
+    }
+
+    def Xform "child_yanbian"
+    {
+        double3 xformOp:translate = (0, 0.22, 0.1)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "model" (
+            prepend references = @models/child_yanbian/model.usda@
+        )
+        {
+        }
+    }
+
+    def Xform "colloidal_bismuth"
+    {
+        double3 xformOp:translate = (0.23, 0.22, 0.1)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "model" (
+            prepend references = @models/colloidal_bismuth/model.usda@
+        )
+        {
+        }
+    }
+
+    def Xform "compound_methoxyphenamine"
+    {
+        double3 xformOp:translate = (0.46, 0.22, 0.1)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "model" (
+            prepend references = @models/compound_methoxyphenamine/model.usda@
+        )
+        {
+        }
+    }
+
+    def Xform "compound_paracetamol"
+    {
+        double3 xformOp:translate = (0.6900000000000001, 0.22, 0.1)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "model" (
+            prepend references = @models/compound_paracetamol/model.usda@
+        )
+        {
+        }
+    }
+
+    def Xform "dexamethasone"
+    {
+        double3 xformOp:translate = (0.92, 0.22, 0.1)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "model" (
+            prepend references = @models/dexamethasone/model.usda@
+        )
+        {
+        }
+    }
+
+    def Xform "doxycycline"
+    {
+        double3 xformOp:translate = (1.1500000000000001, 0.22, 0.1)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "model" (
+            prepend references = @models/doxycycline/model.usda@
+        )
+        {
+        }
+    }
+
+    def Xform "ebastine"
+    {
+        double3 xformOp:translate = (1.3800000000000001, 0.22, 0.1)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "model" (
+            prepend references = @models/ebastine/model.usda@
+        )
+        {
+        }
+    }
+
+    def Xform "erythromycin"
+    {
+        double3 xformOp:translate = (1.61, 0.22, 0.1)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "model" (
+            prepend references = @models/erythromycin/model.usda@
+        )
+        {
+        }
+    }
+
+    def Xform "ganmao_qingre"
+    {
+        double3 xformOp:translate = (0, 0.44, 0.1)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "model" (
+            prepend references = @models/ganmao_qingre/model.usda@
+        )
+        {
+        }
+    }
+
+    def Xform "ganmaoling"
+    {
+        double3 xformOp:translate = (0.23, 0.44, 0.1)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "model" (
+            prepend references = @models/ganmaoling/model.usda@
+        )
+        {
+        }
+    }
+
+    def Xform "glucosamine"
+    {
+        double3 xformOp:translate = (0.46, 0.44, 0.1)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "model" (
+            prepend references = @models/glucosamine/model.usda@
+        )
+        {
+        }
+    }
+
+    def Xform "ilaprazole"
+    {
+        double3 xformOp:translate = (0.6900000000000001, 0.44, 0.1)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "model" (
+            prepend references = @models/ilaprazole/model.usda@
+        )
+        {
+        }
+    }
+
+    def Xform "lanqin"
+    {
+        double3 xformOp:translate = (0.92, 0.44, 0.1)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "model" (
+            prepend references = @models/lanqin/model.usda@
+        )
+        {
+        }
+    }
+
+    def Xform "lansoprazole"
+    {
+        double3 xformOp:translate = (1.1500000000000001, 0.44, 0.1)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "model" (
+            prepend references = @models/lansoprazole/model.usda@
+        )
+        {
+        }
+    }
+
+    def Xform "loxoprofen"
+    {
+        double3 xformOp:translate = (1.3800000000000001, 0.44, 0.1)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "model" (
+            prepend references = @models/loxoprofen/model.usda@
+        )
+        {
+        }
+    }
+
+    def Xform "minocycline"
+    {
+        double3 xformOp:translate = (1.61, 0.44, 0.1)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "model" (
+            prepend references = @models/minocycline/model.usda@
+        )
+        {
+        }
+    }
+
+    def Xform "neratinib"
+    {
+        double3 xformOp:translate = (0, 0.66, 0.1)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "model" (
+            prepend references = @models/neratinib/model.usda@
+        )
+        {
+        }
+    }
+
+    def Xform "oral_rehydration"
+    {
+        double3 xformOp:translate = (0.23, 0.66, 0.1)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "model" (
+            prepend references = @models/oral_rehydration/model.usda@
+        )
+        {
+        }
+    }
+
+    def Xform "oseltamivir_capsules"
+    {
+        double3 xformOp:translate = (0.46, 0.66, 0.1)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "model" (
+            prepend references = @models/oseltamivir_capsules/model.usda@
+        )
+        {
+        }
+    }
+
+    def Xform "oseltamivir_granules"
+    {
+        double3 xformOp:translate = (0.6900000000000001, 0.66, 0.1)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "model" (
+            prepend references = @models/oseltamivir_granules/model.usda@
+        )
+        {
+        }
+    }
+
+    def Xform "qingkailing"
+    {
+        double3 xformOp:translate = (0.92, 0.66, 0.1)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "model" (
+            prepend references = @models/qingkailing/model.usda@
+        )
+        {
+        }
+    }
+
+    def Xform "qingyan"
+    {
+        double3 xformOp:translate = (1.1500000000000001, 0.66, 0.1)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "model" (
+            prepend references = @models/qingyan/model.usda@
+        )
+        {
+        }
+    }
+
+    def Xform "qinxiang"
+    {
+        double3 xformOp:translate = (1.3800000000000001, 0.66, 0.1)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "model" (
+            prepend references = @models/qinxiang/model.usda@
+        )
+        {
+        }
+    }
+
+    def Xform "robitussin"
+    {
+        double3 xformOp:translate = (1.61, 0.66, 0.1)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "model" (
+            prepend references = @models/robitussin/model.usda@
+        )
+        {
+        }
+    }
+}
+

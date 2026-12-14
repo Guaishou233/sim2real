@@ -16,12 +16,14 @@ _ARTICULATION: dict[str, Callable[..., Any]] = {}
 def _ensure_defaults() -> None:
     if _REGISTRY:
         return
+    from . import atom as atom_spec
     from . import openarm as openarm_spec
     from . import piper as piper_spec
     from . import lemo as lemo_spec
 
     _REGISTRY.update(
         {
+            "atom_bi": atom_spec.bimanual_config,
             "openarm_uni": openarm_spec.unimanual_config,
             "openarm_bi": openarm_spec.bimanual_config,
             "piper_uni": piper_spec.unimanual_config,
@@ -31,6 +33,7 @@ def _ensure_defaults() -> None:
     )
     _ARTICULATION.update(
         {
+            "atom_bi": atom_spec.bimanual_articulation_cfg,
             "openarm_uni": openarm_spec.unimanual_articulation_cfg,
             "openarm_bi": openarm_spec.bimanual_articulation_cfg,
             "piper_uni": piper_spec.unimanual_articulation_cfg,

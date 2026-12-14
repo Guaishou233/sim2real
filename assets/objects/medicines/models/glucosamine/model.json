@@ -1,0 +1,99 @@
+{
+  "product_id": "glucosamine",
+  "source_key": "V139/2",
+  "archive": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V139/attempts/direct/lane_18/V1/candidates/V16/candidates/V1",
+  "medicine_path": "/World/Task/Medicines/medicine_00",
+  "drug_name": "硫酸氨基葡萄糖胶囊",
+  "size_m": [
+    0.13211972068870964,
+    0.050107746940323786,
+    0.05424618970785318
+  ],
+  "proof": {
+    "source_initial_usd": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V139/attempts/direct/lane_18/V1/candidates/V16/candidates/V1/physics/scene_initial.usda",
+    "source_initial_usd_sha256": "232463a2d1caf656de8925d86b6ba7ef5dae1f69b08ec4ecfe7f66064a9db004",
+    "geometry_sha256": "30c956ab26819facc506b7f3dede8da964cb1bf5218e16a4f54e845f5416191e",
+    "geometry_prims": 52,
+    "original_core_world_matrix_row_vectors": [
+      [
+        -0.14242528374643282,
+        -0.9898055559245516,
+        3.261657872599341e-06,
+        0.0
+      ],
+      [
+        0.9897148500644604,
+        -0.14241218727010474,
+        0.013538259815366872,
+        0.0
+      ],
+      [
+        -0.013399780282968454,
+        0.0019314186068688927,
+        0.9999083535557313,
+        0.0
+      ],
+      [
+        0.6232891082763672,
+        -0.019344894215464592,
+        0.9238929152488708,
+        1.0
+      ]
+    ],
+    "normalization": "inverse original core transform at /World; original child geometry and physics preserved",
+    "copied_materials": [
+      "/World/Task/Looks/MedicinePaper",
+      "/World/Task/Looks/Contact_carton",
+      "/World/Task/Looks/Medicine_00_left",
+      "/World/Task/Looks/Medicine_00_right",
+      "/World/Task/Looks/Medicine_00_front",
+      "/World/Task/Looks/Medicine_00_back",
+      "/World/Task/Looks/Medicine_00_bottom",
+      "/World/Task/Looks/Medicine_00_top",
+      "/World/Task/Looks/BagContact"
+    ],
+    "removed_external_filter_pairs": [],
+    "model_roots": [
+      "/World/Task/Medicines/medicine_00",
+      "/World/Task/CartonShells/medicine_00"
+    ]
+  },
+  "textures": [
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_left/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V139/assets/medicine_textures/reference_74f9de97738198a56c55/glucosamine_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V139/assets/medicine_textures/reference_74f9de97738198a56c55/glucosamine_narrow_albedo.jpg",
+      "sha256": "c2246396cf8ecaaeb8b69455b294fcf95d675c10ec3f462bb26cc756a07318d0"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_right/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V139/assets/medicine_textures/reference_74f9de97738198a56c55/glucosamine_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V139/assets/medicine_textures/reference_74f9de97738198a56c55/glucosamine_narrow_albedo.jpg",
+      "sha256": "c2246396cf8ecaaeb8b69455b294fcf95d675c10ec3f462bb26cc756a07318d0"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_front/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V139/assets/medicine_textures/reference_74f9de97738198a56c55/glucosamine_principal_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V139/assets/medicine_textures/reference_74f9de97738198a56c55/glucosamine_principal_albedo.jpg",
+      "sha256": "c99d2124d5cc77cc0146637746ebebc6e3dd3b5fc378d38e1938d658221a054e"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_back/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V139/assets/medicine_textures/reference_74f9de97738198a56c55/glucosamine_principal_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V139/assets/medicine_textures/reference_74f9de97738198a56c55/glucosamine_principal_albedo.jpg",
+      "sha256": "c99d2124d5cc77cc0146637746ebebc6e3dd3b5fc378d38e1938d658221a054e"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_bottom/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V139/assets/medicine_textures/reference_74f9de97738198a56c55/glucosamine_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V139/assets/medicine_textures/reference_74f9de97738198a56c55/glucosamine_narrow_albedo.jpg",
+      "sha256": "c2246396cf8ecaaeb8b69455b294fcf95d675c10ec3f462bb26cc756a07318d0"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_top/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V139/assets/medicine_textures/reference_74f9de97738198a56c55/glucosamine_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V139/assets/medicine_textures/reference_74f9de97738198a56c55/glucosamine_narrow_albedo.jpg",
+      "sha256": "c2246396cf8ecaaeb8b69455b294fcf95d675c10ec3f462bb26cc756a07318d0"
+    }
+  ]
+}

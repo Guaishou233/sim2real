@@ -1,0 +1,22 @@
+instruction: >-
+  Place the selected medicine package in the reachable white bin with the designated hand,
+  taking it directly, from the other hand, or from a shared staging position.
+  For an airborne handoff, bring the open receiving hand near the handoff point as the other hand carries the package there.
+  Once the package is presented, grasp its free end with the receiving hand.
+  Return the empty hand to its starting pose while the receiving hand places the package.
+  For a tabletop transfer, bring the open receiving hand toward the shared staging point while the other hand sets the package down.
+  Once the package is stable and both hands have clearance, pick it up as the empty hand returns to its starting pose.
+scene:
+  usd: assets/Sences/AtomMedicineTable.usda
+  asset_name: AtomMedicineTable
+physics:
+  backend: physx
+  parser: physx
+  device: cuda:0
+robot:
+  mode: single
+  asset_id: atom_bi
+  spawn_point: /World/atompoint
+  control: joint
+  self_collisions: true
+  arm_gravity_feedforward: {atom_bi: true}

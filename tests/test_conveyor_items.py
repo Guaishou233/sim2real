@@ -151,7 +151,8 @@ def test_randomized_release_pose_fits_infeed_and_replays(tmp_path, item):
     assert not np.allclose(poses[0][3, :2], poses[1][3, :2])
 
 
-def test_medium_carton_line_uses_marker_world_height_and_rotated_collision_plate(tmp_path):
+@pytest.mark.parametrize("scene", ["ConveyorBeltAZ1.usda", "VideoLabAZ1.usda"])
+def test_medium_carton_line_uses_marker_world_height_and_rotated_collision_plate(tmp_path, scene):
     from itertools import product
     from types import SimpleNamespace
 
@@ -159,12 +160,15 @@ def test_medium_carton_line_uses_marker_world_height_and_rotated_collision_plate
     from simulation_rl_infra.tasks.box_flip.label_trial import _collision_bounds, _infeed_plate, line_placement
 
     output = tmp_path / "medium.usda"
-    spawn_item(output, item="box_21", scene=SCENE.with_name("ConveyorBeltAZ1.usda"))
+    spawn_item(output, item="box_21", scene=SCENE.with_name(scene))
     stage = Usd.Stage.Open(str(output))
     stage.SetEditTarget(stage.GetSessionLayer())
     runtime = SimpleNamespace(sim=SimpleNamespace(stage=stage), conveyor_surfaces=prepare_conveyors(stage, "/World"))
-    marker = np.asarray(UsdGeom.Xformable(stage.GetPrimAtPath(MARKER)).ComputeLocalToWorldTransform(0)
-                        .ExtractTranslation())
+    point = stage.GetPrimAtPath(MARKER)
+    if scene == "VideoLabAZ1.usda":
+        target, = point.GetRelationship("simrl:lineTrialPoint").GetForwardedTargets()
+        point = stage.GetPrimAtPath(target)
+    marker = np.asarray(UsdGeom.Xformable(point).ComputeLocalToWorldTransform(0).ExtractTranslation())
     plate = _infeed_plate(runtime, marker)
     surface, origin, axes, plate_half, _ = plate
     cache = UsdGeom.BBoxCache(0, ["guide", "proxy"], False, True)
@@ -173,7 +177,11 @@ def test_medium_carton_line_uses_marker_world_height_and_rotated_collision_plate
     corners = np.array(list(product((-1, 1), repeat=3))) * half_size
     flow = np.asarray(surface.velocity) / np.linalg.norm(surface.velocity)
     across = np.cross([0, 0, 1], flow)
-    for heading, face, offset in product((-1, 1), ("+Z", "-Z", "+X", "-X"), (-.46, 0, .35)):
+    # The two USD markers have different lateral offsets. Exercise the same two physical
+    # edge positions on each belt, plus the unshifted marker.
+    middle = (origin - marker[:2]) @ across[:2]
+    offsets = (middle - .405, 0, middle + .405)
+    for heading, face, offset in product((-1, 1), ("+Z", "-Z", "+X", "-X"), offsets):
         trial = dict(offset_m=offset, top_face=face, heading_sign=heading)
         center, rot, meta = line_placement(trial, plate, half_size, marker)
         assert center == pytest.approx(marker + offset * across)

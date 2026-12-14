@@ -31,7 +31,7 @@ PY
 "$UV_BIN" pip install --python "$SIMRL_PYTHON" --constraint "$constraints" \
     'nvidia-cuda-nvcc==13.0.88' 'nvidia-cuda-crt==13.0.88' \
     'nvidia-nvvm==13.0.88' 'nvidia-cuda-cccl==13.0.85' \
-    'setuptools-scm>=6.2' ninja wheel pybind11 numpy-quaternion yourdfpy scikit-image tomli
+    'setuptools-scm>=6.2' ninja wheel pybind11 numpy-quaternion yourdfpy scikit-image tomli 'coal==3.0.2'
 
 if [[ ! -d "$CUROBO_DIR/.git" ]]; then
     [[ ! -e "$CUROBO_DIR" ]] || { echo "$CUROBO_DIR already exists without Git metadata" >&2; exit 1; }

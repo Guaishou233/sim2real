@@ -1,0 +1,99 @@
+{
+  "product_id": "lansoprazole",
+  "source_key": "V100/3",
+  "archive": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V100/attempts/direct/lane_17/V2/candidates/V2/candidates/V1",
+  "medicine_path": "/World/Task/Medicines/medicine_00",
+  "drug_name": "兰索拉唑胶囊",
+  "size_m": [
+    0.11776797603793032,
+    0.07746551268138899,
+    0.05318185480762119
+  ],
+  "proof": {
+    "source_initial_usd": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V100/attempts/direct/lane_17/V2/candidates/V2/candidates/V1/physics/scene_initial.usda",
+    "source_initial_usd_sha256": "6ea8f8d57572a9ad380eb83d44c4b0661c80da628119c54176a40b73a046ee82",
+    "geometry_sha256": "7e76d7df90258f0129bc8a53f9b9d5406185af541e18f9c13eaa028f09081b91",
+    "geometry_prims": 52,
+    "original_core_world_matrix_row_vectors": [
+      [
+        -0.14331987824725068,
+        -0.9896764180716047,
+        3.485926028995792e-06,
+        0.0
+      ],
+      [
+        0.9894762828506618,
+        -0.14329082485355538,
+        0.02011032542812029,
+        0.0
+      ],
+      [
+        -0.019902215334740327,
+        0.0028856586330002557,
+        0.9997977669504086,
+        0.0
+      ],
+      [
+        0.5994017720222473,
+        0.04812289774417877,
+        0.9233677983283997,
+        1.0
+      ]
+    ],
+    "normalization": "inverse original core transform at /World; original child geometry and physics preserved",
+    "copied_materials": [
+      "/World/Task/Looks/MedicinePaper",
+      "/World/Task/Looks/Contact_carton",
+      "/World/Task/Looks/Medicine_00_left",
+      "/World/Task/Looks/Medicine_00_right",
+      "/World/Task/Looks/Medicine_00_front",
+      "/World/Task/Looks/Medicine_00_back",
+      "/World/Task/Looks/Medicine_00_bottom",
+      "/World/Task/Looks/Medicine_00_top",
+      "/World/Task/Looks/BagContact"
+    ],
+    "removed_external_filter_pairs": [],
+    "model_roots": [
+      "/World/Task/Medicines/medicine_00",
+      "/World/Task/CartonShells/medicine_00"
+    ]
+  },
+  "textures": [
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_left/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V100/attempts/direct/lane_17/V2/assets/medicine_textures/reference_74f9de97738198a56c55/lansoprazole_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V100/attempts/direct/lane_17/V2/assets/medicine_textures/reference_74f9de97738198a56c55/lansoprazole_narrow_albedo.jpg",
+      "sha256": "e6c3e861dc0d4b51ab4fee2d2b717cc5e43a45935c66274227019654979c3702"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_right/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V100/attempts/direct/lane_17/V2/assets/medicine_textures/reference_74f9de97738198a56c55/lansoprazole_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V100/attempts/direct/lane_17/V2/assets/medicine_textures/reference_74f9de97738198a56c55/lansoprazole_narrow_albedo.jpg",
+      "sha256": "e6c3e861dc0d4b51ab4fee2d2b717cc5e43a45935c66274227019654979c3702"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_front/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V100/attempts/direct/lane_17/V2/assets/medicine_textures/reference_74f9de97738198a56c55/lansoprazole_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V100/attempts/direct/lane_17/V2/assets/medicine_textures/reference_74f9de97738198a56c55/lansoprazole_narrow_albedo.jpg",
+      "sha256": "e6c3e861dc0d4b51ab4fee2d2b717cc5e43a45935c66274227019654979c3702"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_back/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V100/attempts/direct/lane_17/V2/assets/medicine_textures/reference_74f9de97738198a56c55/lansoprazole_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V100/attempts/direct/lane_17/V2/assets/medicine_textures/reference_74f9de97738198a56c55/lansoprazole_narrow_albedo.jpg",
+      "sha256": "e6c3e861dc0d4b51ab4fee2d2b717cc5e43a45935c66274227019654979c3702"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_bottom/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V100/attempts/direct/lane_17/V2/assets/medicine_textures/reference_74f9de97738198a56c55/lansoprazole_principal_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V100/attempts/direct/lane_17/V2/assets/medicine_textures/reference_74f9de97738198a56c55/lansoprazole_principal_albedo.jpg",
+      "sha256": "5fb2494e27f4a9f44ddca04523cadc81b8cf892eb304bce19582e4b22498cd03"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_top/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V100/attempts/direct/lane_17/V2/assets/medicine_textures/reference_74f9de97738198a56c55/lansoprazole_principal_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V100/attempts/direct/lane_17/V2/assets/medicine_textures/reference_74f9de97738198a56c55/lansoprazole_principal_albedo.jpg",
+      "sha256": "5fb2494e27f4a9f44ddca04523cadc81b8cf892eb304bce19582e4b22498cd03"
+    }
+  ]
+}

@@ -1,1 +1,2 @@
 assets/objects/longbox.zip filter=lfs diff=lfs merge=lfs -text
+assets/Sences/workspace.usd filter=lfs diff=lfs merge=lfs -text

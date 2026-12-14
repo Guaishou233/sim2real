@@ -45,3 +45,28 @@ def test_unimanual_gripper_has_no_side_prefix() -> None:
     assert piper.gripper_command("left", "open") == {"joint7": 0.04, "joint8": -0.04}
     assert piper.gripper_command("right", "open") == {}
     assert piper.default_joint_pose["joint2"] == 0.75
+
+
+def test_atom_drives_seven_arm_joints_and_four_pinch_motors_per_hand():
+    from math import radians
+
+    from pxr import Usd, UsdPhysics
+
+    atom = get_robot_asset("atom")
+    assert atom.robot_asset_id == "atom_bi"
+    stage = Usd.Stage.Open(atom.urdf_or_usd_path)
+    physics = stage.GetDefaultPrim().GetChild("Physics")
+    for side, hand in (("left", "lh"), ("right", "rh")):
+        joints = atom.arm_joints(side)
+        opened = atom.gripper_command(side, "open")
+        closed = atom.gripper_command(side, "close")
+        active = {f"{hand}_{motor}" for motor in (
+            "thumb_cmc_yaw", "thumb_cmc_pitch", "index_mcp_pitch", "middle_mcp_pitch",
+        )}
+        folded = {f"{hand}_{finger}_mcp_pitch" for finger in ("ring", "pinky")}
+        assert len(joints) == 7
+        assert opened.keys() == closed.keys() == active
+        for name in [*joints, *active, *folded]:
+            assert physics.GetChild(name).IsA(UsdPhysics.RevoluteJoint)
+        assert all(atom.default_joint_pose[name] == radians(90) for name in folded)
+        assert all(opened[name] < closed[name] for name in opened)

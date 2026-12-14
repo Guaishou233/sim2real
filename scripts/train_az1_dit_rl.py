@@ -102,7 +102,7 @@ def main():
         from dit_yuqi import serve_lemo
         if source not in Path(serve_lemo.__file__).resolve().parents:
             raise RuntimeError(f"Unexpected model source {serve_lemo.__file__}")
-        env = make_env(args)
+        env = make_env(args, training=True)
         try:
             with torch.no_grad():
                 train_and_evaluate(env, args, variant, config)

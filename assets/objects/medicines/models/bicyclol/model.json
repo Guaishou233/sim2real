@@ -1,0 +1,99 @@
+{
+  "product_id": "bicyclol",
+  "source_key": "V101/2",
+  "archive": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V101/attempts/direct/lane_14/V1/candidates/V6/candidates/V1",
+  "medicine_path": "/World/Task/Medicines/medicine_00",
+  "drug_name": "双环醇片",
+  "size_m": [
+    0.10236728817697952,
+    0.06167698071424196,
+    0.0641008554840927
+  ],
+  "proof": {
+    "source_initial_usd": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V101/attempts/direct/lane_14/V1/candidates/V6/candidates/V1/physics/scene_initial.usda",
+    "source_initial_usd_sha256": "f01c780f90523fed01ac2eb477d10b54f14de220297a3a6ebac1c0144629d5f2",
+    "geometry_sha256": "1f71aa5d5cfb4d76e5c1439915ed1e73b18974e1d82c662e6790c521aa7c06f6",
+    "geometry_prims": 52,
+    "original_core_world_matrix_row_vectors": [
+      [
+        -0.14131656072102738,
+        -0.9899644587891434,
+        5.46551390966446e-07,
+        0.0
+      ],
+      [
+        0.9899053888652067,
+        -0.1413081225099464,
+        0.01092408386721743,
+        0.0
+      ],
+      [
+        -0.010814377541226201,
+        0.0015442949953104381,
+        0.9999403304154519,
+        0.0
+      ],
+      [
+        0.5993474721908569,
+        -0.02033640816807747,
+        0.9157258868217468,
+        1.0
+      ]
+    ],
+    "normalization": "inverse original core transform at /World; original child geometry and physics preserved",
+    "copied_materials": [
+      "/World/Task/Looks/MedicinePaper",
+      "/World/Task/Looks/Contact_carton",
+      "/World/Task/Looks/Medicine_00_left",
+      "/World/Task/Looks/Medicine_00_right",
+      "/World/Task/Looks/Medicine_00_front",
+      "/World/Task/Looks/Medicine_00_back",
+      "/World/Task/Looks/Medicine_00_bottom",
+      "/World/Task/Looks/Medicine_00_top",
+      "/World/Task/Looks/BagContact"
+    ],
+    "removed_external_filter_pairs": [],
+    "model_roots": [
+      "/World/Task/Medicines/medicine_00",
+      "/World/Task/CartonShells/medicine_00"
+    ]
+  },
+  "textures": [
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_left/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V101/attempts/direct/lane_14/V1/assets/medicine_textures/reference_74f9de97738198a56c55/bicyclol_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V101/attempts/direct/lane_14/V1/assets/medicine_textures/reference_74f9de97738198a56c55/bicyclol_narrow_albedo.jpg",
+      "sha256": "dea0dd965f9f36f044e0b0f811de2badf717872b5e11e39f4043fec69680471a"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_right/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V101/attempts/direct/lane_14/V1/assets/medicine_textures/reference_74f9de97738198a56c55/bicyclol_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V101/attempts/direct/lane_14/V1/assets/medicine_textures/reference_74f9de97738198a56c55/bicyclol_narrow_albedo.jpg",
+      "sha256": "dea0dd965f9f36f044e0b0f811de2badf717872b5e11e39f4043fec69680471a"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_front/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V101/attempts/direct/lane_14/V1/assets/medicine_textures/reference_74f9de97738198a56c55/bicyclol_principal_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V101/attempts/direct/lane_14/V1/assets/medicine_textures/reference_74f9de97738198a56c55/bicyclol_principal_albedo.jpg",
+      "sha256": "77f64c567fe7232d56a0349eea470fa267047b25497b5bf5f19c9e9f72b39d09"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_back/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V101/attempts/direct/lane_14/V1/assets/medicine_textures/reference_74f9de97738198a56c55/bicyclol_principal_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V101/attempts/direct/lane_14/V1/assets/medicine_textures/reference_74f9de97738198a56c55/bicyclol_principal_albedo.jpg",
+      "sha256": "77f64c567fe7232d56a0349eea470fa267047b25497b5bf5f19c9e9f72b39d09"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_bottom/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V101/attempts/direct/lane_14/V1/assets/medicine_textures/reference_74f9de97738198a56c55/bicyclol_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V101/attempts/direct/lane_14/V1/assets/medicine_textures/reference_74f9de97738198a56c55/bicyclol_narrow_albedo.jpg",
+      "sha256": "dea0dd965f9f36f044e0b0f811de2badf717872b5e11e39f4043fec69680471a"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_top/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V101/attempts/direct/lane_14/V1/assets/medicine_textures/reference_74f9de97738198a56c55/bicyclol_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V101/attempts/direct/lane_14/V1/assets/medicine_textures/reference_74f9de97738198a56c55/bicyclol_narrow_albedo.jpg",
+      "sha256": "dea0dd965f9f36f044e0b0f811de2badf717872b5e11e39f4043fec69680471a"
+    }
+  ]
+}

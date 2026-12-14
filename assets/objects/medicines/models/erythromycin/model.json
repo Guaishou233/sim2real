@@ -1,0 +1,99 @@
+{
+  "product_id": "erythromycin",
+  "source_key": "V165/58",
+  "archive": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V165/attempts/aliyun-8091/direct/lane_86/V2/candidates/V1/candidates/V14",
+  "medicine_path": "/World/Task/Medicines/medicine_00",
+  "drug_name": "环酯红霉素干混悬剂",
+  "size_m": [
+    0.07389086443655102,
+    0.06562987868794959,
+    0.053067713938488886
+  ],
+  "proof": {
+    "source_initial_usd": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V165/attempts/aliyun-8091/direct/lane_86/V2/candidates/V1/candidates/V14/physics/scene_initial.usda",
+    "source_initial_usd_sha256": "1cc51f7a90aaa72c6900f6d53d95f5bbb517f10a24773e84049c45f278f5a7ce",
+    "geometry_sha256": "7e4e3edb2ba26ab753d6ec8fbf636cdbc6c991f2ca58a63dc8baa453d33c05ee",
+    "geometry_prims": 52,
+    "original_core_world_matrix_row_vectors": [
+      [
+        0.9897570886811539,
+        -0.14276170844800334,
+        2.532549607995693e-06,
+        0.0
+      ],
+      [
+        0.14275410785706133,
+        0.9897045770481155,
+        0.010301206722771928,
+        0.0
+      ],
+      [
+        -0.0014731243467576123,
+        -0.01019533084397358,
+        0.9999469411592001,
+        0.0
+      ],
+      [
+        0.6732842326164246,
+        -0.007325134705752134,
+        0.9276154041290283,
+        1.0
+      ]
+    ],
+    "normalization": "inverse original core transform at /World; original child geometry and physics preserved",
+    "copied_materials": [
+      "/World/Task/Looks/MedicinePaper",
+      "/World/Task/Looks/Contact_carton",
+      "/World/Task/Looks/Medicine_00_left",
+      "/World/Task/Looks/Medicine_00_right",
+      "/World/Task/Looks/Medicine_00_front",
+      "/World/Task/Looks/Medicine_00_back",
+      "/World/Task/Looks/Medicine_00_bottom",
+      "/World/Task/Looks/Medicine_00_top",
+      "/World/Task/Looks/BagContact"
+    ],
+    "removed_external_filter_pairs": [],
+    "model_roots": [
+      "/World/Task/Medicines/medicine_00",
+      "/World/Task/CartonShells/medicine_00"
+    ]
+  },
+  "textures": [
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_left/Texture.inputs:file",
+      "original": "/dev/shm/atom_pick_place_sdg_inverse_runtime/jobs/V165/assets/medicine_textures/reference_74f9de97738198a56c55/erythromycin_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V288/assets/medicine_textures/reference_74f9de97738198a56c55/erythromycin_narrow_albedo.jpg",
+      "sha256": "71891b68e763b88e169306f03f3a568c1b5375736336e22f7e947bdcfa32f660"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_right/Texture.inputs:file",
+      "original": "/dev/shm/atom_pick_place_sdg_inverse_runtime/jobs/V165/assets/medicine_textures/reference_74f9de97738198a56c55/erythromycin_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V288/assets/medicine_textures/reference_74f9de97738198a56c55/erythromycin_narrow_albedo.jpg",
+      "sha256": "71891b68e763b88e169306f03f3a568c1b5375736336e22f7e947bdcfa32f660"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_front/Texture.inputs:file",
+      "original": "/dev/shm/atom_pick_place_sdg_inverse_runtime/jobs/V165/assets/medicine_textures/reference_74f9de97738198a56c55/erythromycin_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V288/assets/medicine_textures/reference_74f9de97738198a56c55/erythromycin_narrow_albedo.jpg",
+      "sha256": "71891b68e763b88e169306f03f3a568c1b5375736336e22f7e947bdcfa32f660"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_back/Texture.inputs:file",
+      "original": "/dev/shm/atom_pick_place_sdg_inverse_runtime/jobs/V165/assets/medicine_textures/reference_74f9de97738198a56c55/erythromycin_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V288/assets/medicine_textures/reference_74f9de97738198a56c55/erythromycin_narrow_albedo.jpg",
+      "sha256": "71891b68e763b88e169306f03f3a568c1b5375736336e22f7e947bdcfa32f660"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_bottom/Texture.inputs:file",
+      "original": "/dev/shm/atom_pick_place_sdg_inverse_runtime/jobs/V165/assets/medicine_textures/reference_74f9de97738198a56c55/erythromycin_principal_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V288/assets/medicine_textures/reference_74f9de97738198a56c55/erythromycin_principal_albedo.jpg",
+      "sha256": "24167b72a4dd7614316c4d0cb83bf9d67368a2be7a0d0b3792ec55f6d3af513c"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_top/Texture.inputs:file",
+      "original": "/dev/shm/atom_pick_place_sdg_inverse_runtime/jobs/V165/assets/medicine_textures/reference_74f9de97738198a56c55/erythromycin_principal_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V288/assets/medicine_textures/reference_74f9de97738198a56c55/erythromycin_principal_albedo.jpg",
+      "sha256": "24167b72a4dd7614316c4d0cb83bf9d67368a2be7a0d0b3792ec55f6d3af513c"
+    }
+  ]
+}

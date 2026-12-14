@@ -101,8 +101,9 @@ def arm_target_speed_limit_deg_s(env):
     return None if step is None else math.degrees(step) * env.cfg.control_hz
 
 
-def make_env(args, *, label_face_trials=False):
+def make_env(args, *, label_face_trials=False, training=False):
     import yaml
+    from pxr import Usd
     from simulation_rl_infra.envs.scene.catalog import load_task_config
     from simulation_rl_infra.envs.usd_task_env import UsdTaskEnv
     from simulation_rl_infra.tasks.box_flip.env_cfg import BoxFlipEnvCfg
@@ -131,13 +132,19 @@ def make_env(args, *, label_face_trials=False):
         reward["target_belt_paths"] = tuple(sim_control["label_trial_target_belts"])
     reward["max_episode_steps"] = None if getattr(args, "continuous", False) else args.steps
     scene_usd = getattr(args, "scene_usd", None)
-    if scene_usd is None and sim_control.get("scene_usd"):
-        scene_usd = ROOT / sim_control["scene_usd"]
+    scene_key = "training_scene_usd" if training else "scene_usd"
+    if scene_usd is None and sim_control.get(scene_key):
+        scene_usd = ROOT / sim_control[scene_key]
     cfg = BoxFlipEnvCfg(action_adapter=action, cameras=cameras, reward_config=reward,
                         scene_usd=str(scene_usd or ""),
                         device=args.device, num_envs=1, control_hz=CONTROL_HZ)
     if cfg.robot_asset_id != "lemo_bi" or cfg.physics_backend != "physx":
         raise ValueError("AZ1 baseline requires the LEMO joint calibration and PhysX landing checks")
+    # A generated trial inherits its source scene's world-height datum through USD composition.
+    stage = Usd.Stage.Open(str(cfg.usd_path), load=Usd.Stage.LoadNone)
+    fallen_z = stage.GetDefaultPrim().GetAttribute("simrl:fallenZ").Get()
+    if fallen_z is not None:
+        cfg.reward_config["fallen_z"] = float(fallen_z)
     return UsdTaskEnv(cfg)
 
 

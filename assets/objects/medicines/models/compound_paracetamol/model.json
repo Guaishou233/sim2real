@@ -1,0 +1,99 @@
+{
+  "product_id": "compound_paracetamol",
+  "source_key": "V101/1",
+  "archive": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V101/attempts/direct/lane_07/V2/candidates/V2/candidates/V1",
+  "medicine_path": "/World/Task/Medicines/medicine_00",
+  "drug_name": "复方氨酚烷胺胶囊",
+  "size_m": [
+    0.10236728817697952,
+    0.06167698071424196,
+    0.0641008554840927
+  ],
+  "proof": {
+    "source_initial_usd": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V101/attempts/direct/lane_07/V2/candidates/V2/candidates/V1/physics/scene_initial.usda",
+    "source_initial_usd_sha256": "71d570b8e78ae7e32581d018a0c25cd8583adc1a7c6336d71b0b3863102d8792",
+    "geometry_sha256": "f62b0056e44ea06ca815b915023b933b9436fda98421ba3898f1db3e9f53c318",
+    "geometry_prims": 52,
+    "original_core_world_matrix_row_vectors": [
+      [
+        -0.1420383589122518,
+        -0.989861154198594,
+        -2.478227737261543e-06,
+        0.0
+      ],
+      [
+        0.9898018513885878,
+        -0.142029876765281,
+        0.010945734044053301,
+        0.0
+      ],
+      [
+        -0.010835108916777565,
+        0.0015522611463047904,
+        0.9999400936556626,
+        0.0
+      ],
+      [
+        0.6016097068786621,
+        -0.010121933184564114,
+        0.9178892970085144,
+        1.0
+      ]
+    ],
+    "normalization": "inverse original core transform at /World; original child geometry and physics preserved",
+    "copied_materials": [
+      "/World/Task/Looks/MedicinePaper",
+      "/World/Task/Looks/Contact_carton",
+      "/World/Task/Looks/Medicine_00_left",
+      "/World/Task/Looks/Medicine_00_right",
+      "/World/Task/Looks/Medicine_00_front",
+      "/World/Task/Looks/Medicine_00_back",
+      "/World/Task/Looks/Medicine_00_bottom",
+      "/World/Task/Looks/Medicine_00_top",
+      "/World/Task/Looks/BagContact"
+    ],
+    "removed_external_filter_pairs": [],
+    "model_roots": [
+      "/World/Task/Medicines/medicine_00",
+      "/World/Task/CartonShells/medicine_00"
+    ]
+  },
+  "textures": [
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_left/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V101/attempts/direct/lane_07/V2/assets/medicine_textures/reference_74f9de97738198a56c55/compound_paracetamol_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V101/attempts/direct/lane_07/V2/assets/medicine_textures/reference_74f9de97738198a56c55/compound_paracetamol_narrow_albedo.jpg",
+      "sha256": "2cb629fbef672a0bbb1b9687a9f4c58971a3d9a4eef39ae9962b90e500166f1d"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_right/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V101/attempts/direct/lane_07/V2/assets/medicine_textures/reference_74f9de97738198a56c55/compound_paracetamol_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V101/attempts/direct/lane_07/V2/assets/medicine_textures/reference_74f9de97738198a56c55/compound_paracetamol_narrow_albedo.jpg",
+      "sha256": "2cb629fbef672a0bbb1b9687a9f4c58971a3d9a4eef39ae9962b90e500166f1d"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_front/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V101/attempts/direct/lane_07/V2/assets/medicine_textures/reference_74f9de97738198a56c55/compound_paracetamol_principal_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V101/attempts/direct/lane_07/V2/assets/medicine_textures/reference_74f9de97738198a56c55/compound_paracetamol_principal_albedo.jpg",
+      "sha256": "ea579a718a0cae7c1d7be3f2dc9dec2de3d16dc237d037d5339961fbfd60d24c"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_back/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V101/attempts/direct/lane_07/V2/assets/medicine_textures/reference_74f9de97738198a56c55/compound_paracetamol_principal_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V101/attempts/direct/lane_07/V2/assets/medicine_textures/reference_74f9de97738198a56c55/compound_paracetamol_principal_albedo.jpg",
+      "sha256": "ea579a718a0cae7c1d7be3f2dc9dec2de3d16dc237d037d5339961fbfd60d24c"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_bottom/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V101/attempts/direct/lane_07/V2/assets/medicine_textures/reference_74f9de97738198a56c55/compound_paracetamol_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V101/attempts/direct/lane_07/V2/assets/medicine_textures/reference_74f9de97738198a56c55/compound_paracetamol_narrow_albedo.jpg",
+      "sha256": "2cb629fbef672a0bbb1b9687a9f4c58971a3d9a4eef39ae9962b90e500166f1d"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_top/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V101/attempts/direct/lane_07/V2/assets/medicine_textures/reference_74f9de97738198a56c55/compound_paracetamol_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V101/attempts/direct/lane_07/V2/assets/medicine_textures/reference_74f9de97738198a56c55/compound_paracetamol_narrow_albedo.jpg",
+      "sha256": "2cb629fbef672a0bbb1b9687a9f4c58971a3d9a4eef39ae9962b90e500166f1d"
+    }
+  ]
+}

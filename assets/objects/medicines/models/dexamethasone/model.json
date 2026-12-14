@@ -1,0 +1,99 @@
+{
+  "product_id": "dexamethasone",
+  "source_key": "V104/0",
+  "archive": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V104/attempts/direct/lane_08/V1/candidates/V2/candidates/V1",
+  "medicine_path": "/World/Task/Medicines/medicine_00",
+  "drug_name": "地塞米松磷酸钠注射液",
+  "size_m": [
+    0.09359671597870602,
+    0.0649002019696123,
+    0.044837831194385815
+  ],
+  "proof": {
+    "source_initial_usd": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V104/attempts/direct/lane_08/V1/candidates/V2/candidates/V1/physics/scene_initial.usda",
+    "source_initial_usd_sha256": "f7bc2ba4b4d82e7b6588e5b3b78e4886a71a42352187cbcb2830ca9d5bd1a11e",
+    "geometry_sha256": "589363236b4151471d3dc49a9f38719f8d10959269c89d1631f3ffb6782c9542",
+    "geometry_prims": 52,
+    "original_core_world_matrix_row_vectors": [
+      [
+        0.03130092031055598,
+        -0.9995100061467852,
+        -4.0725335929015644e-07,
+        0.0
+      ],
+      [
+        0.9994557625768914,
+        0.03129921735963925,
+        0.010418140166018941,
+        0.0
+      ],
+      [
+        -0.010413022594664246,
+        -0.00032650440683753505,
+        0.9999457297050252,
+        0.0
+      ],
+      [
+        0.7022868990898132,
+        0.06771208345890045,
+        0.8952800035476685,
+        1.0
+      ]
+    ],
+    "normalization": "inverse original core transform at /World; original child geometry and physics preserved",
+    "copied_materials": [
+      "/World/Task/Looks/MedicinePaper",
+      "/World/Task/Looks/Contact_carton",
+      "/World/Task/Looks/Medicine_00_left",
+      "/World/Task/Looks/Medicine_00_right",
+      "/World/Task/Looks/Medicine_00_front",
+      "/World/Task/Looks/Medicine_00_back",
+      "/World/Task/Looks/Medicine_00_bottom",
+      "/World/Task/Looks/Medicine_00_top",
+      "/World/Task/Looks/BagContact"
+    ],
+    "removed_external_filter_pairs": [],
+    "model_roots": [
+      "/World/Task/Medicines/medicine_00",
+      "/World/Task/CartonShells/medicine_00"
+    ]
+  },
+  "textures": [
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_left/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V104/attempts/direct/lane_08/V1/assets/medicine_textures/reference_74f9de97738198a56c55/dexamethasone_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V104/attempts/direct/lane_08/V1/assets/medicine_textures/reference_74f9de97738198a56c55/dexamethasone_narrow_albedo.jpg",
+      "sha256": "55e57704fc7716627fae1f8bec38a742c98c462bc8766fc41054e06b56258f49"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_right/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V104/attempts/direct/lane_08/V1/assets/medicine_textures/reference_74f9de97738198a56c55/dexamethasone_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V104/attempts/direct/lane_08/V1/assets/medicine_textures/reference_74f9de97738198a56c55/dexamethasone_narrow_albedo.jpg",
+      "sha256": "55e57704fc7716627fae1f8bec38a742c98c462bc8766fc41054e06b56258f49"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_front/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V104/attempts/direct/lane_08/V1/assets/medicine_textures/reference_74f9de97738198a56c55/dexamethasone_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V104/attempts/direct/lane_08/V1/assets/medicine_textures/reference_74f9de97738198a56c55/dexamethasone_narrow_albedo.jpg",
+      "sha256": "55e57704fc7716627fae1f8bec38a742c98c462bc8766fc41054e06b56258f49"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_back/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V104/attempts/direct/lane_08/V1/assets/medicine_textures/reference_74f9de97738198a56c55/dexamethasone_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V104/attempts/direct/lane_08/V1/assets/medicine_textures/reference_74f9de97738198a56c55/dexamethasone_narrow_albedo.jpg",
+      "sha256": "55e57704fc7716627fae1f8bec38a742c98c462bc8766fc41054e06b56258f49"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_bottom/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V104/attempts/direct/lane_08/V1/assets/medicine_textures/reference_74f9de97738198a56c55/dexamethasone_principal_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V104/attempts/direct/lane_08/V1/assets/medicine_textures/reference_74f9de97738198a56c55/dexamethasone_principal_albedo.jpg",
+      "sha256": "a6885614db09a8573a0ca0f6e4bdcc687ff7ce6bebcdd33dce59119748cad51c"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_top/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V104/attempts/direct/lane_08/V1/assets/medicine_textures/reference_74f9de97738198a56c55/dexamethasone_principal_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V104/attempts/direct/lane_08/V1/assets/medicine_textures/reference_74f9de97738198a56c55/dexamethasone_principal_albedo.jpg",
+      "sha256": "a6885614db09a8573a0ca0f6e4bdcc687ff7ce6bebcdd33dce59119748cad51c"
+    }
+  ]
+}

@@ -1,0 +1,115 @@
+diff --git a/src/dit_yuqi/serve_lemo.py b/src/dit_yuqi/serve_lemo.py
+index 22caf48..89cf529 100644
+--- a/src/dit_yuqi/serve_lemo.py
++++ b/src/dit_yuqi/serve_lemo.py
+@@ -200,19 +200,20 @@ class LemoPolicy:
+         self.lag_s = self.lags_s[0] if self.lags_s else 0.0
+         # 11-18 joint history (conv.state_lags): own-arm state deltas to earlier requests, as the lag frames
+         self.state_lags_s = [int(x) / self.fps for x in conv.get("state_lags") or []]
++        self.history_start_s: float | None = None
+         self.state_hist: list[tuple[float, np.ndarray]] = []  # (receive time, normalized state (14,))
+         if conv.get("head_view"):  # 11-18: the head at its own view (e.g. 448 px), as conv.head_root in training
+             self.views["head_cam"] = ViewTransform(ViewSpec.from_dict(conv["head_view"]), (SRC_H, SRC_W))
+             log.info("head view %s", conv["head_view"])
+         if self.state_lags_s:
+-            log.info("joint history: state deltas %s s back (tolerance %.2f s, else 0)",
++            log.info("joint history: state deltas %s s back (clamp to episode start, tolerance %.2f s, else 0)",
+                      [round(x, 2) for x in self.state_lags_s], LAG_TOL_S)
+         self.conv_view = None
+         if conv.get("conv_input") or int(conv.get("conv_branch", 0) or 0) > 0:
+             self.conv_view = ViewTransform(ViewSpec.from_dict(conv.get("conv_view") or CONV_VIEW), (SRC_H, SRC_W))
+         self.head_hist: list[tuple[float, torch.Tensor]] = []  # (receive time, head model input) of earlier requests
+         if self.lags_s or self.conv_view is not None:
+-            log.info("conveyor run: lag %s s (tolerance %.2f s, else the current head frame), crop view %s",
++            log.info("conveyor run: lag %s s (clamp to episode start, tolerance %.2f s, else the current head frame), crop view %s",
+                      [round(x, 2) for x in self.lags_s], LAG_TOL_S,
+                      (conv.get("conv_view") or CONV_VIEW) if self.conv_view is not None else "off")
+         if self.rtc_mode == "prefix" and (self.rtc_prefix_max <= 0 or self.cfg_w is not None):
+@@ -239,9 +240,11 @@ class LemoPolicy:
+     def image(self, cam: str, msg) -> torch.Tensor:
+         return self.to_input(self.views[cam](self.frame(cam, msg)))
+ 
+-    @staticmethod
+-    def closest(hist: list, t_obs: float, lag_s: float) -> tuple[object, float | None]:
+-        """Entry of ``hist`` [(time, x)] closest to ``lag_s`` before ``t_obs`` within LAG_TOL_S, and its age."""
++    def closest(self, hist: list, t_obs: float, lag_s: float) -> tuple[object, float | None]:
++        """Match the training episode boundary, then apply the serving tolerance to the requested age."""
++        if self.history_start_s is None:
++            self.history_start_s = t_obs
++        lag_s = min(lag_s, t_obs - self.history_start_s)
+         best, age = None, None
+         for t, x in hist:
+             a = t_obs - t
+@@ -251,8 +254,8 @@ class LemoPolicy:
+ 
+     def lag_image(self, t_obs: float, head: torch.Tensor) -> tuple[torch.Tensor, dict]:
+         """Head inputs (1, K, 3, S, S) of the earlier requests closest to each lag before ``t_obs`` (then this request's
+-        head joins the history). None within LAG_TOL_S: the current head stands in, as at the start of a take in
+-        training. ``lag_ms`` / ``lag_fallback`` describe the first lag (the 11-16 log keys), ``lag_ms_all`` all."""
++        head joins the history). Lags before episode start use its first image. At the first request or a gap
++        outside LAG_TOL_S, use the current head. ``lag_ms`` / ``lag_fallback`` describe the first lag (the 11-16 log keys), ``lag_ms_all`` all."""
+         outs, ages = [], []
+         for lag_s in self.lags_s:
+             best, age = self.closest(self.head_hist, t_obs, lag_s)
+@@ -290,6 +293,7 @@ class LemoPolicy:
+         """New connection: policy_client starts with an empty queue."""
+         self.mirror.reset()
+         self.tracks = []
++        self.history_start_s = None
+         self.head_hist = []
+         self.state_hist = []
+ 
+diff --git a/tests/test_memory.py b/tests/test_memory.py
+index 9ac3797..e8f89d1 100644
+--- a/tests/test_memory.py
++++ b/tests/test_memory.py
+@@ -65,7 +65,7 @@ def test_reset_drops_joint_history_when_episode_clock_restarts():
+     policy = object.__new__(LemoPolicy)
+     policy.mirror = BoardMirror(30)
+     policy.state_lags_s = [31 / 30, 62 / 30]
+-    policy.state_hist = []
++    policy.reset()
+     state = np.ones(14, dtype=np.float32)
+     policy.state_history(0, 90 * state)
+     policy.state_history(31 / 30, 91 * state)
+@@ -75,13 +75,38 @@ def test_reset_drops_joint_history_when_episode_clock_restarts():
+     assert info["state_lag_ms"] == [None, None]
+     assert torch.count_nonzero(delta) == 0
+     delta, info = policy.state_history(31 / 30, 3 * state)
+-    assert info["state_lag_ms"] == [1033, None]
+-    np.testing.assert_array_equal(delta[0, 0].numpy(), 2 * state)
++    assert info["state_lag_ms"] == [1033, 1033]
++    np.testing.assert_array_equal(delta[0].numpy(), np.stack([2 * state, 2 * state]))
+     delta, info = policy.state_history(62 / 30, 7 * state)
+     assert info["state_lag_ms"] == [1033, 2067]
+     np.testing.assert_array_equal(delta[0].numpy(), np.stack([4 * state, 6 * state]))
+ 
+ 
++def test_history_clamps_before_episode_start_only():
++    from dit_yuqi.serve_lemo import BoardMirror, LemoPolicy
++
++    policy = object.__new__(LemoPolicy)
++    policy.mirror = BoardMirror(30)
++    policy.lags_s = policy.state_lags_s = [31 / 30, 62 / 30]
++    for start in (1200.0, 0.0):
++        policy.reset()
++        # The first three requests use the board's actual cadence. Later requests
++        # leave a gap and prune the first sample; an in-episode gap must stay missing.
++        for tick, expected_ticks in [(0, [None, None]), (34, [0, 0]), (64, [34, 0]),
++                                     (300, [None, None]), (330, [300, None])]:
++            when = start + tick / 30
++            head = torch.full((1, 1, 3, 2, 2), float(tick))
++            state = np.full(14, tick, np.float32)
++            images, info = policy.lag_image(when, head)
++            deltas, state_info = policy.state_history(when, state)
++            ages = [None if t is None else round((tick - t) * 1000 / 30) for t in expected_ticks]
++            assert info["lag_ms_all"] == state_info["state_lag_ms"] == ages
++            for i, source_tick in enumerate(expected_ticks):
++                src = tick if source_tick is None else source_tick
++                assert torch.all(images[:, i] == src)
++                assert torch.all(deltas[:, i] == tick - src)
++
++
+ def test_lags_state_history_and_stage_train_and_reload(tmp_path, cache_root, tiny_dinov2, monkeypatch):
+     monkeypatch.chdir(REPO)
+     over = conv_setup(tmp_path, cache_root)

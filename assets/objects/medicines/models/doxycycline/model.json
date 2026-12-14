@@ -1,0 +1,99 @@
+{
+  "product_id": "doxycycline",
+  "source_key": "V138/6",
+  "archive": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V138/attempts/direct/lane_16/V2/candidates/V23/candidates/V1",
+  "medicine_path": "/World/Task/Medicines/medicine_00",
+  "drug_name": "盐酸多西环素肠溶胶囊",
+  "size_m": [
+    0.09015857063671234,
+    0.0638480137410831,
+    0.04206547797554634
+  ],
+  "proof": {
+    "source_initial_usd": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V138/attempts/direct/lane_16/V2/candidates/V23/candidates/V1/physics/scene_initial.usda",
+    "source_initial_usd_sha256": "b7218c404e7e5bff983186502c9c21a5c7c6b50d28c72d308164a7dd167cfdda",
+    "geometry_sha256": "82627065af8fc68d371733157567963a80016bfe7f938157ffe56e0ffc3104e6",
+    "geometry_prims": 52,
+    "original_core_world_matrix_row_vectors": [
+      [
+        -0.13923868872430778,
+        -0.9902588487674733,
+        2.3276817464126798e-07,
+        0.0
+      ],
+      [
+        0.9899552149187147,
+        -0.13919598944141254,
+        0.024761845219366627,
+        0.0
+      ],
+      [
+        -0.02452060393989197,
+        0.003448037288807224,
+        0.9996933785022676,
+        0.0
+      ],
+      [
+        0.6499117612838745,
+        0.014116457663476467,
+        0.9222173690795898,
+        1.0
+      ]
+    ],
+    "normalization": "inverse original core transform at /World; original child geometry and physics preserved",
+    "copied_materials": [
+      "/World/Task/Looks/MedicinePaper",
+      "/World/Task/Looks/Contact_carton",
+      "/World/Task/Looks/Medicine_00_left",
+      "/World/Task/Looks/Medicine_00_right",
+      "/World/Task/Looks/Medicine_00_front",
+      "/World/Task/Looks/Medicine_00_back",
+      "/World/Task/Looks/Medicine_00_bottom",
+      "/World/Task/Looks/Medicine_00_top",
+      "/World/Task/Looks/BagContact"
+    ],
+    "removed_external_filter_pairs": [],
+    "model_roots": [
+      "/World/Task/Medicines/medicine_00",
+      "/World/Task/CartonShells/medicine_00"
+    ]
+  },
+  "textures": [
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_left/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V138/assets/medicine_textures/reference_74f9de97738198a56c55/doxycycline_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V138/assets/medicine_textures/reference_74f9de97738198a56c55/doxycycline_narrow_albedo.jpg",
+      "sha256": "e9f99a00725982a6ab9703f77cf36d365d7956a22384a307b3956d38bd50f2ab"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_right/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V138/assets/medicine_textures/reference_74f9de97738198a56c55/doxycycline_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V138/assets/medicine_textures/reference_74f9de97738198a56c55/doxycycline_narrow_albedo.jpg",
+      "sha256": "e9f99a00725982a6ab9703f77cf36d365d7956a22384a307b3956d38bd50f2ab"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_front/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V138/assets/medicine_textures/reference_74f9de97738198a56c55/doxycycline_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V138/assets/medicine_textures/reference_74f9de97738198a56c55/doxycycline_narrow_albedo.jpg",
+      "sha256": "e9f99a00725982a6ab9703f77cf36d365d7956a22384a307b3956d38bd50f2ab"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_back/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V138/assets/medicine_textures/reference_74f9de97738198a56c55/doxycycline_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V138/assets/medicine_textures/reference_74f9de97738198a56c55/doxycycline_narrow_albedo.jpg",
+      "sha256": "e9f99a00725982a6ab9703f77cf36d365d7956a22384a307b3956d38bd50f2ab"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_bottom/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V138/assets/medicine_textures/reference_74f9de97738198a56c55/doxycycline_principal_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V138/assets/medicine_textures/reference_74f9de97738198a56c55/doxycycline_principal_albedo.jpg",
+      "sha256": "03190bd90807ac731b11d00fae84f120353725434bff1a37fc76c2238b1a9489"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_top/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V138/assets/medicine_textures/reference_74f9de97738198a56c55/doxycycline_principal_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V138/assets/medicine_textures/reference_74f9de97738198a56c55/doxycycline_principal_albedo.jpg",
+      "sha256": "03190bd90807ac731b11d00fae84f120353725434bff1a37fc76c2238b1a9489"
+    }
+  ]
+}

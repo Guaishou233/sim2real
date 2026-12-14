@@ -1,0 +1,99 @@
+{
+  "product_id": "compound_methoxyphenamine",
+  "source_key": "V102/0",
+  "archive": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V102/attempts/direct/lane_17/V1/candidates/V2/candidates/V1",
+  "medicine_path": "/World/Task/Medicines/medicine_00",
+  "drug_name": "复方甲氧那明胶囊",
+  "size_m": [
+    0.10236728817697952,
+    0.06167698071424196,
+    0.0641008554840927
+  ],
+  "proof": {
+    "source_initial_usd": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V102/attempts/direct/lane_17/V1/candidates/V2/candidates/V1/physics/scene_initial.usda",
+    "source_initial_usd_sha256": "224f0e2c9f3718ecf50bb085efd7d62216351b905ba8da36b59785b59f570fc4",
+    "geometry_sha256": "ee219e245466cbad8f9da698b57d47e2d27dd174d0d5d85b42df187b571b7760",
+    "geometry_prims": 52,
+    "original_core_world_matrix_row_vectors": [
+      [
+        -0.1425397431891613,
+        -0.9897890793536079,
+        1.9762449850347502e-06,
+        0.0
+      ],
+      [
+        0.9897305285233373,
+        -0.142531289553534,
+        0.01087715068951958,
+        0.0
+      ],
+      [
+        -0.010765803290223855,
+        0.0015523822159074583,
+        0.9999408420446542,
+        0.0
+      ],
+      [
+        0.5877707004547119,
+        0.056044045835733414,
+        0.9178898930549622,
+        1.0
+      ]
+    ],
+    "normalization": "inverse original core transform at /World; original child geometry and physics preserved",
+    "copied_materials": [
+      "/World/Task/Looks/MedicinePaper",
+      "/World/Task/Looks/Contact_carton",
+      "/World/Task/Looks/Medicine_00_left",
+      "/World/Task/Looks/Medicine_00_right",
+      "/World/Task/Looks/Medicine_00_front",
+      "/World/Task/Looks/Medicine_00_back",
+      "/World/Task/Looks/Medicine_00_bottom",
+      "/World/Task/Looks/Medicine_00_top",
+      "/World/Task/Looks/BagContact"
+    ],
+    "removed_external_filter_pairs": [],
+    "model_roots": [
+      "/World/Task/Medicines/medicine_00",
+      "/World/Task/CartonShells/medicine_00"
+    ]
+  },
+  "textures": [
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_left/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V102/attempts/direct/lane_17/V1/assets/medicine_textures/reference_74f9de97738198a56c55/compound_methoxyphenamine_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V102/attempts/direct/lane_17/V1/assets/medicine_textures/reference_74f9de97738198a56c55/compound_methoxyphenamine_narrow_albedo.jpg",
+      "sha256": "c2e5bee68b27a9d5293e6c1a557893fdba595d3c98f186c9ac955616dcf217ae"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_right/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V102/attempts/direct/lane_17/V1/assets/medicine_textures/reference_74f9de97738198a56c55/compound_methoxyphenamine_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V102/attempts/direct/lane_17/V1/assets/medicine_textures/reference_74f9de97738198a56c55/compound_methoxyphenamine_narrow_albedo.jpg",
+      "sha256": "c2e5bee68b27a9d5293e6c1a557893fdba595d3c98f186c9ac955616dcf217ae"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_front/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V102/attempts/direct/lane_17/V1/assets/medicine_textures/reference_74f9de97738198a56c55/compound_methoxyphenamine_principal_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V102/attempts/direct/lane_17/V1/assets/medicine_textures/reference_74f9de97738198a56c55/compound_methoxyphenamine_principal_albedo.jpg",
+      "sha256": "c49349f2313ec8fce82470ca7c223612c411ebec96f0a6f496a293d5f46ba69e"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_back/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V102/attempts/direct/lane_17/V1/assets/medicine_textures/reference_74f9de97738198a56c55/compound_methoxyphenamine_principal_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V102/attempts/direct/lane_17/V1/assets/medicine_textures/reference_74f9de97738198a56c55/compound_methoxyphenamine_principal_albedo.jpg",
+      "sha256": "c49349f2313ec8fce82470ca7c223612c411ebec96f0a6f496a293d5f46ba69e"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_bottom/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V102/attempts/direct/lane_17/V1/assets/medicine_textures/reference_74f9de97738198a56c55/compound_methoxyphenamine_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V102/attempts/direct/lane_17/V1/assets/medicine_textures/reference_74f9de97738198a56c55/compound_methoxyphenamine_narrow_albedo.jpg",
+      "sha256": "c2e5bee68b27a9d5293e6c1a557893fdba595d3c98f186c9ac955616dcf217ae"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_top/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V102/attempts/direct/lane_17/V1/assets/medicine_textures/reference_74f9de97738198a56c55/compound_methoxyphenamine_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V102/attempts/direct/lane_17/V1/assets/medicine_textures/reference_74f9de97738198a56c55/compound_methoxyphenamine_narrow_albedo.jpg",
+      "sha256": "c2e5bee68b27a9d5293e6c1a557893fdba595d3c98f186c9ac955616dcf217ae"
+    }
+  ]
+}

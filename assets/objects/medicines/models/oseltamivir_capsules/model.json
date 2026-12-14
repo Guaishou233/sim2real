@@ -1,0 +1,99 @@
+{
+  "product_id": "oseltamivir_capsules",
+  "source_key": "V143/0",
+  "archive": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V143/attempts/direct/lane_06/V1/candidates/V1/candidates/V1",
+  "medicine_path": "/World/Task/Medicines/medicine_00",
+  "drug_name": "磷酸奥司他韦胶囊",
+  "size_m": [
+    0.10448355841704558,
+    0.07122241780953854,
+    0.054424822173956694
+  ],
+  "proof": {
+    "source_initial_usd": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V143/attempts/direct/lane_06/V1/candidates/V1/candidates/V1/physics/scene_initial.usda",
+    "source_initial_usd_sha256": "0f1aeb4b83d42cfaf912b0b92af1127a2832f1fc8c372c6b8f19b393ea535042",
+    "geometry_sha256": "f04a40ed2e01eab0e6161bed7f7b0219b9bd7388dd800150b522e611576c4f17",
+    "geometry_prims": 52,
+    "original_core_world_matrix_row_vectors": [
+      [
+        -0.9350612803966816,
+        -0.35448610282802295,
+        -6.931608593760321e-05,
+        0.0
+      ],
+      [
+        0.3543820085270464,
+        -0.9347914038970218,
+        0.024050431026755918,
+        0.0
+      ],
+      [
+        -0.00859033964729513,
+        0.022464062456212654,
+        0.9997107441468794,
+        0.0
+      ],
+      [
+        0.5330783128738403,
+        -0.007136649917811155,
+        0.9554128050804138,
+        1.0
+      ]
+    ],
+    "normalization": "inverse original core transform at /World; original child geometry and physics preserved",
+    "copied_materials": [
+      "/World/Task/Looks/MedicinePaper",
+      "/World/Task/Looks/Contact_carton",
+      "/World/Task/Looks/Medicine_00_left",
+      "/World/Task/Looks/Medicine_00_right",
+      "/World/Task/Looks/Medicine_00_front",
+      "/World/Task/Looks/Medicine_00_back",
+      "/World/Task/Looks/Medicine_00_bottom",
+      "/World/Task/Looks/Medicine_00_top",
+      "/World/Task/Looks/BagContact"
+    ],
+    "removed_external_filter_pairs": [],
+    "model_roots": [
+      "/World/Task/Medicines/medicine_00",
+      "/World/Task/CartonShells/medicine_00"
+    ]
+  },
+  "textures": [
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_left/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V143/assets/medicine_textures/reference_74f9de97738198a56c55/oseltamivir_capsules_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V143/assets/medicine_textures/reference_74f9de97738198a56c55/oseltamivir_capsules_narrow_albedo.jpg",
+      "sha256": "f3c9c47e7a33aff34ec9e8ca8380f66c00f5161558250733783c1392d21b063d"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_right/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V143/assets/medicine_textures/reference_74f9de97738198a56c55/oseltamivir_capsules_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V143/assets/medicine_textures/reference_74f9de97738198a56c55/oseltamivir_capsules_narrow_albedo.jpg",
+      "sha256": "f3c9c47e7a33aff34ec9e8ca8380f66c00f5161558250733783c1392d21b063d"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_front/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V143/assets/medicine_textures/reference_74f9de97738198a56c55/oseltamivir_capsules_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V143/assets/medicine_textures/reference_74f9de97738198a56c55/oseltamivir_capsules_narrow_albedo.jpg",
+      "sha256": "f3c9c47e7a33aff34ec9e8ca8380f66c00f5161558250733783c1392d21b063d"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_back/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V143/assets/medicine_textures/reference_74f9de97738198a56c55/oseltamivir_capsules_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V143/assets/medicine_textures/reference_74f9de97738198a56c55/oseltamivir_capsules_narrow_albedo.jpg",
+      "sha256": "f3c9c47e7a33aff34ec9e8ca8380f66c00f5161558250733783c1392d21b063d"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_bottom/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V143/assets/medicine_textures/reference_74f9de97738198a56c55/oseltamivir_capsules_principal_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V143/assets/medicine_textures/reference_74f9de97738198a56c55/oseltamivir_capsules_principal_albedo.jpg",
+      "sha256": "e78b03f07122a8c78aea4154ef263711a2e4644525daee30171301dd82c9450c"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_top/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V143/assets/medicine_textures/reference_74f9de97738198a56c55/oseltamivir_capsules_principal_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V143/assets/medicine_textures/reference_74f9de97738198a56c55/oseltamivir_capsules_principal_albedo.jpg",
+      "sha256": "e78b03f07122a8c78aea4154ef263711a2e4644525daee30171301dd82c9450c"
+    }
+  ]
+}

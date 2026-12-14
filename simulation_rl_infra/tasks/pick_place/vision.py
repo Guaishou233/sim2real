@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import json
 from io import BytesIO
-from fractions import Fraction
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -38,30 +37,16 @@ def _encode_image(image_format, pixels, **options):
 
 
 def _write_mp4(path, jpegs, ticks, dt, stride):
-    import av
     from PIL import Image
 
-    # The last partial sampling interval has its original duration, including for interrupted episodes.
-    # Assign one physics tick of display time to the final measured frame.
-    clock = Fraction(float(dt)).limit_denominator(1_000_000)
-    durations = dict(zip(ticks, [b - a for a, b in zip(ticks, ticks[1:])] + [1]))
-    with av.open(str(path), mode="w", format="mp4", options={"movflags": "+faststart"}) as out:
-        stream = out.add_stream("libx264", rate=1 / (clock * stride))
-        stream.time_base = stream.codec_context.time_base = clock
-        stream.pix_fmt = "yuv420p"
-        stream.options = {"preset": "veryfast", "crf": "18", "bf": "0", "tune": "zerolatency"}
-        def mux(packets):
-            for packet in packets:
-                packet.duration = durations[packet.pts]
-                out.mux(packet)
-        for i, (jpeg, tick) in enumerate(zip(jpegs, ticks, strict=True)):
+    from simulation_rl_infra.data.video import write_timestamped_mp4
+
+    def images():
+        for jpeg in jpegs:
             with Image.open(BytesIO(jpeg)) as image:
-                if i == 0:
-                    stream.width, stream.height = image.size
-                frame = av.VideoFrame.from_image(image)
-            frame.pts, frame.time_base = tick, clock
-            mux(stream.encode(frame))
-        mux(stream.encode())
+                yield image
+
+    write_timestamped_mp4(path, images(), ticks, dt, stride)
 
 
 def _mount(stage, path):

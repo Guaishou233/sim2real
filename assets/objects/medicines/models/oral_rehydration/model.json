@@ -1,0 +1,99 @@
+{
+  "product_id": "oral_rehydration",
+  "source_key": "V135/2",
+  "archive": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V135/attempts/direct/lane_16/V1/candidates/V2/candidates/V1/suffix_recovery/V1/plan",
+  "medicine_path": "/World/Task/Medicines/medicine_00",
+  "drug_name": "口服补液盐散（Ⅲ）",
+  "size_m": [
+    0.10236728817697952,
+    0.06167698071424196,
+    0.0641008554840927
+  ],
+  "proof": {
+    "source_initial_usd": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V135/attempts/direct/lane_16/V1/candidates/V2/candidates/V1/suffix_recovery/V1/plan/physics/scene_initial.usda",
+    "source_initial_usd_sha256": "30c5752fce8cd9af1dfcdfe22c53c2c79e2460dd0dd21383d0ffcd249fb244ab",
+    "geometry_sha256": "3e4229d704c55254f7b3ec5e641b78d24ffd86b775dc6b6561327774bbd0c6e6",
+    "geometry_prims": 52,
+    "original_core_world_matrix_row_vectors": [
+      [
+        -0.14243026580186013,
+        -0.9898048390382767,
+        -1.5279232500314127e-07,
+        0.0
+      ],
+      [
+        0.989746581194613,
+        -0.14242188432895864,
+        0.010849510485032306,
+        0.0
+      ],
+      [
+        -0.010738919740252331,
+        0.00154514743652191,
+        0.9999411423289932,
+        0.0
+      ],
+      [
+        0.6327397227287292,
+        -0.009173698723316193,
+        0.9139310717582703,
+        1.0
+      ]
+    ],
+    "normalization": "inverse original core transform at /World; original child geometry and physics preserved",
+    "copied_materials": [
+      "/World/Task/Looks/MedicinePaper",
+      "/World/Task/Looks/Contact_carton",
+      "/World/Task/Looks/Medicine_00_left",
+      "/World/Task/Looks/Medicine_00_right",
+      "/World/Task/Looks/Medicine_00_front",
+      "/World/Task/Looks/Medicine_00_back",
+      "/World/Task/Looks/Medicine_00_bottom",
+      "/World/Task/Looks/Medicine_00_top",
+      "/World/Task/Looks/BagContact"
+    ],
+    "removed_external_filter_pairs": [],
+    "model_roots": [
+      "/World/Task/Medicines/medicine_00",
+      "/World/Task/CartonShells/medicine_00"
+    ]
+  },
+  "textures": [
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_left/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V135/attempts/direct/lane_16/V1/assets/medicine_textures/reference_74f9de97738198a56c55/oral_rehydration_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V135/attempts/direct/lane_16/V1/assets/medicine_textures/reference_74f9de97738198a56c55/oral_rehydration_narrow_albedo.jpg",
+      "sha256": "f659c1c78f5f2f3d272885aaeaf7ff9ec4438ca12d8b7416b38e4502b75fd731"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_right/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V135/attempts/direct/lane_16/V1/assets/medicine_textures/reference_74f9de97738198a56c55/oral_rehydration_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V135/attempts/direct/lane_16/V1/assets/medicine_textures/reference_74f9de97738198a56c55/oral_rehydration_narrow_albedo.jpg",
+      "sha256": "f659c1c78f5f2f3d272885aaeaf7ff9ec4438ca12d8b7416b38e4502b75fd731"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_front/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V135/attempts/direct/lane_16/V1/assets/medicine_textures/reference_74f9de97738198a56c55/oral_rehydration_principal_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V135/attempts/direct/lane_16/V1/assets/medicine_textures/reference_74f9de97738198a56c55/oral_rehydration_principal_albedo.jpg",
+      "sha256": "20b6da3f1a6c51723510c266a1074de5f65012ab9a021f3e0aef38e3d3c544b6"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_back/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V135/attempts/direct/lane_16/V1/assets/medicine_textures/reference_74f9de97738198a56c55/oral_rehydration_principal_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V135/attempts/direct/lane_16/V1/assets/medicine_textures/reference_74f9de97738198a56c55/oral_rehydration_principal_albedo.jpg",
+      "sha256": "20b6da3f1a6c51723510c266a1074de5f65012ab9a021f3e0aef38e3d3c544b6"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_bottom/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V135/attempts/direct/lane_16/V1/assets/medicine_textures/reference_74f9de97738198a56c55/oral_rehydration_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V135/attempts/direct/lane_16/V1/assets/medicine_textures/reference_74f9de97738198a56c55/oral_rehydration_narrow_albedo.jpg",
+      "sha256": "f659c1c78f5f2f3d272885aaeaf7ff9ec4438ca12d8b7416b38e4502b75fd731"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_top/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V135/attempts/direct/lane_16/V1/assets/medicine_textures/reference_74f9de97738198a56c55/oral_rehydration_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V135/attempts/direct/lane_16/V1/assets/medicine_textures/reference_74f9de97738198a56c55/oral_rehydration_narrow_albedo.jpg",
+      "sha256": "f659c1c78f5f2f3d272885aaeaf7ff9ec4438ca12d8b7416b38e4502b75fd731"
+    }
+  ]
+}

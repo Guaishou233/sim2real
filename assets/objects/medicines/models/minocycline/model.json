@@ -1,0 +1,99 @@
+{
+  "product_id": "minocycline",
+  "source_key": "V136/5",
+  "archive": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V136/attempts/direct/lane_01/V1/candidates/V6/candidates/V1",
+  "medicine_path": "/World/Task/Medicines/medicine_00",
+  "drug_name": "盐酸米诺环素胶囊",
+  "size_m": [
+    0.10236728817697952,
+    0.06167698071424196,
+    0.0641008554840927
+  ],
+  "proof": {
+    "source_initial_usd": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V136/attempts/direct/lane_01/V1/candidates/V6/candidates/V1/physics/scene_initial.usda",
+    "source_initial_usd_sha256": "5ddeb1d84b557fd864d7a68e8012a69cdf722372ac575d57cc5d5f1d68bfd292",
+    "geometry_sha256": "0c86b65f17aafa8156fe813659ac6eed65b8189466c717327547a0f4a3ccb9d3",
+    "geometry_prims": 52,
+    "original_core_world_matrix_row_vectors": [
+      [
+        -0.14185256129165436,
+        -0.9898877971034407,
+        -8.339182574279916e-07,
+        0.0
+      ],
+      [
+        0.9898289295795241,
+        -0.14184413466521417,
+        0.010905577863213363,
+        0.0
+      ],
+      [
+        -0.01079541673356993,
+        0.0015461587158462735,
+        0.9999405324171903,
+        0.0
+      ],
+      [
+        0.6614795327186584,
+        0.010056953877210617,
+        0.9178928732872009,
+        1.0
+      ]
+    ],
+    "normalization": "inverse original core transform at /World; original child geometry and physics preserved",
+    "copied_materials": [
+      "/World/Task/Looks/MedicinePaper",
+      "/World/Task/Looks/Contact_carton",
+      "/World/Task/Looks/Medicine_00_left",
+      "/World/Task/Looks/Medicine_00_right",
+      "/World/Task/Looks/Medicine_00_front",
+      "/World/Task/Looks/Medicine_00_back",
+      "/World/Task/Looks/Medicine_00_bottom",
+      "/World/Task/Looks/Medicine_00_top",
+      "/World/Task/Looks/BagContact"
+    ],
+    "removed_external_filter_pairs": [],
+    "model_roots": [
+      "/World/Task/Medicines/medicine_00",
+      "/World/Task/CartonShells/medicine_00"
+    ]
+  },
+  "textures": [
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_left/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V136/assets/medicine_textures/reference_74f9de97738198a56c55/minocycline_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V136/assets/medicine_textures/reference_74f9de97738198a56c55/minocycline_narrow_albedo.jpg",
+      "sha256": "de6c3fb6e5b6eeffa592870c676071a921146af5b39f31785d57399eea16d2d0"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_right/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V136/assets/medicine_textures/reference_74f9de97738198a56c55/minocycline_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V136/assets/medicine_textures/reference_74f9de97738198a56c55/minocycline_narrow_albedo.jpg",
+      "sha256": "de6c3fb6e5b6eeffa592870c676071a921146af5b39f31785d57399eea16d2d0"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_front/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V136/assets/medicine_textures/reference_74f9de97738198a56c55/minocycline_principal_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V136/assets/medicine_textures/reference_74f9de97738198a56c55/minocycline_principal_albedo.jpg",
+      "sha256": "58115ada91debb8edb74aa7c7158a635bbf6948d4118e3404cca34560c54922c"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_back/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V136/assets/medicine_textures/reference_74f9de97738198a56c55/minocycline_principal_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V136/assets/medicine_textures/reference_74f9de97738198a56c55/minocycline_principal_albedo.jpg",
+      "sha256": "58115ada91debb8edb74aa7c7158a635bbf6948d4118e3404cca34560c54922c"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_bottom/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V136/assets/medicine_textures/reference_74f9de97738198a56c55/minocycline_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V136/assets/medicine_textures/reference_74f9de97738198a56c55/minocycline_narrow_albedo.jpg",
+      "sha256": "de6c3fb6e5b6eeffa592870c676071a921146af5b39f31785d57399eea16d2d0"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_top/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V136/assets/medicine_textures/reference_74f9de97738198a56c55/minocycline_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V136/assets/medicine_textures/reference_74f9de97738198a56c55/minocycline_narrow_albedo.jpg",
+      "sha256": "de6c3fb6e5b6eeffa592870c676071a921146af5b39f31785d57399eea16d2d0"
+    }
+  ]
+}

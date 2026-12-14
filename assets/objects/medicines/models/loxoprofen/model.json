@@ -1,0 +1,99 @@
+{
+  "product_id": "loxoprofen",
+  "source_key": "V125/0",
+  "archive": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V125/attempts/direct/lane_04/V1/candidates/V2/candidates/V1",
+  "medicine_path": "/World/Task/Medicines/medicine_00",
+  "drug_name": "洛索洛芬钠片",
+  "size_m": [
+    0.11776797603793032,
+    0.07746551268138899,
+    0.05318185480762119
+  ],
+  "proof": {
+    "source_initial_usd": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V125/attempts/direct/lane_04/V1/candidates/V2/candidates/V1/physics/scene_initial.usda",
+    "source_initial_usd_sha256": "faf1d5398abac5263a2136c15a7a76bf93ff09854b0ba3ab92bba0d76c403748",
+    "geometry_sha256": "73a4b2e1fbc5dd3e31668c993a8587a2c8a0ccde5643b2ea26a36e699c70080f",
+    "geometry_prims": 52,
+    "original_core_world_matrix_row_vectors": [
+      [
+        -0.14172909354132557,
+        -0.9899054823780358,
+        -1.3650097912543124e-06,
+        0.0
+      ],
+      [
+        0.9898680373763431,
+        -0.14172374437023372,
+        0.008697635448094152,
+        0.0
+      ],
+      [
+        -0.008610030468092661,
+        0.001231356808448214,
+        0.9999621748525035,
+        0.0
+      ],
+      [
+        0.5773466229438782,
+        0.005767710506916046,
+        0.9203189015388489,
+        1.0
+      ]
+    ],
+    "normalization": "inverse original core transform at /World; original child geometry and physics preserved",
+    "copied_materials": [
+      "/World/Task/Looks/MedicinePaper",
+      "/World/Task/Looks/Contact_carton",
+      "/World/Task/Looks/Medicine_00_left",
+      "/World/Task/Looks/Medicine_00_right",
+      "/World/Task/Looks/Medicine_00_front",
+      "/World/Task/Looks/Medicine_00_back",
+      "/World/Task/Looks/Medicine_00_bottom",
+      "/World/Task/Looks/Medicine_00_top",
+      "/World/Task/Looks/BagContact"
+    ],
+    "removed_external_filter_pairs": [],
+    "model_roots": [
+      "/World/Task/Medicines/medicine_00",
+      "/World/Task/CartonShells/medicine_00"
+    ]
+  },
+  "textures": [
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_left/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V125/attempts/direct/lane_04/V1/assets/medicine_textures/reference_74f9de97738198a56c55/loxoprofen_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V125/attempts/direct/lane_04/V1/assets/medicine_textures/reference_74f9de97738198a56c55/loxoprofen_narrow_albedo.jpg",
+      "sha256": "22416cdc282973652b38af9531f43d69c7d91dba5609511408371699d6296587"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_right/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V125/attempts/direct/lane_04/V1/assets/medicine_textures/reference_74f9de97738198a56c55/loxoprofen_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V125/attempts/direct/lane_04/V1/assets/medicine_textures/reference_74f9de97738198a56c55/loxoprofen_narrow_albedo.jpg",
+      "sha256": "22416cdc282973652b38af9531f43d69c7d91dba5609511408371699d6296587"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_front/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V125/attempts/direct/lane_04/V1/assets/medicine_textures/reference_74f9de97738198a56c55/loxoprofen_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V125/attempts/direct/lane_04/V1/assets/medicine_textures/reference_74f9de97738198a56c55/loxoprofen_narrow_albedo.jpg",
+      "sha256": "22416cdc282973652b38af9531f43d69c7d91dba5609511408371699d6296587"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_back/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V125/attempts/direct/lane_04/V1/assets/medicine_textures/reference_74f9de97738198a56c55/loxoprofen_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V125/attempts/direct/lane_04/V1/assets/medicine_textures/reference_74f9de97738198a56c55/loxoprofen_narrow_albedo.jpg",
+      "sha256": "22416cdc282973652b38af9531f43d69c7d91dba5609511408371699d6296587"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_bottom/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V125/attempts/direct/lane_04/V1/assets/medicine_textures/reference_74f9de97738198a56c55/loxoprofen_principal_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V125/attempts/direct/lane_04/V1/assets/medicine_textures/reference_74f9de97738198a56c55/loxoprofen_principal_albedo.jpg",
+      "sha256": "3350812d837ac1d83bb8e443f68287b6df3153a4020b1693986243328abe1921"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_top/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V125/attempts/direct/lane_04/V1/assets/medicine_textures/reference_74f9de97738198a56c55/loxoprofen_principal_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V125/attempts/direct/lane_04/V1/assets/medicine_textures/reference_74f9de97738198a56c55/loxoprofen_principal_albedo.jpg",
+      "sha256": "3350812d837ac1d83bb8e443f68287b6df3153a4020b1693986243328abe1921"
+    }
+  ]
+}

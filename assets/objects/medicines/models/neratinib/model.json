@@ -1,0 +1,99 @@
+{
+  "product_id": "neratinib",
+  "source_key": "V100/0",
+  "archive": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V100/attempts/direct/lane_03/V1/candidates/V3/candidates/V1",
+  "medicine_path": "/World/Task/Medicines/medicine_00",
+  "drug_name": "马来酸奈拉替尼片",
+  "size_m": [
+    0.10308219142390297,
+    0.07359934417337785,
+    0.05317505199175265
+  ],
+  "proof": {
+    "source_initial_usd": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V100/attempts/direct/lane_03/V1/candidates/V3/candidates/V1/physics/scene_initial.usda",
+    "source_initial_usd_sha256": "f8c862430d3e875774392826bef39b7b768b411724238f93fac8dde64640351a",
+    "geometry_sha256": "1dc94d68f5d04f10792bcd1b6c1df08d1f2fa610f99e96205ec033e1546012a7",
+    "geometry_prims": 52,
+    "original_core_world_matrix_row_vectors": [
+      [
+        -0.14250448975845242,
+        -0.9897941555604083,
+        -4.1402516643574555e-06,
+        0.0
+      ],
+      [
+        0.9897526680236984,
+        -0.14249855493319763,
+        0.009155216104558838,
+        0.0
+      ],
+      [
+        -0.009062369373064096,
+        0.001300561574477434,
+        0.9999580901222497,
+        0.0
+      ],
+      [
+        0.6008541584014893,
+        0.04794695973396301,
+        0.9238930940628052,
+        1.0
+      ]
+    ],
+    "normalization": "inverse original core transform at /World; original child geometry and physics preserved",
+    "copied_materials": [
+      "/World/Task/Looks/MedicinePaper",
+      "/World/Task/Looks/Contact_carton",
+      "/World/Task/Looks/Medicine_00_left",
+      "/World/Task/Looks/Medicine_00_right",
+      "/World/Task/Looks/Medicine_00_front",
+      "/World/Task/Looks/Medicine_00_back",
+      "/World/Task/Looks/Medicine_00_bottom",
+      "/World/Task/Looks/Medicine_00_top",
+      "/World/Task/Looks/BagContact"
+    ],
+    "removed_external_filter_pairs": [],
+    "model_roots": [
+      "/World/Task/Medicines/medicine_00",
+      "/World/Task/CartonShells/medicine_00"
+    ]
+  },
+  "textures": [
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_left/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V100/attempts/direct/lane_03/V1/assets/medicine_textures/reference_74f9de97738198a56c55/neratinib_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V100/attempts/direct/lane_03/V1/assets/medicine_textures/reference_74f9de97738198a56c55/neratinib_narrow_albedo.jpg",
+      "sha256": "8105af578f9792538e9c57e654a1f311a4be217e47e8831525b54a8b7a3f4966"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_right/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V100/attempts/direct/lane_03/V1/assets/medicine_textures/reference_74f9de97738198a56c55/neratinib_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V100/attempts/direct/lane_03/V1/assets/medicine_textures/reference_74f9de97738198a56c55/neratinib_narrow_albedo.jpg",
+      "sha256": "8105af578f9792538e9c57e654a1f311a4be217e47e8831525b54a8b7a3f4966"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_front/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V100/attempts/direct/lane_03/V1/assets/medicine_textures/reference_74f9de97738198a56c55/neratinib_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V100/attempts/direct/lane_03/V1/assets/medicine_textures/reference_74f9de97738198a56c55/neratinib_narrow_albedo.jpg",
+      "sha256": "8105af578f9792538e9c57e654a1f311a4be217e47e8831525b54a8b7a3f4966"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_back/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V100/attempts/direct/lane_03/V1/assets/medicine_textures/reference_74f9de97738198a56c55/neratinib_narrow_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V100/attempts/direct/lane_03/V1/assets/medicine_textures/reference_74f9de97738198a56c55/neratinib_narrow_albedo.jpg",
+      "sha256": "8105af578f9792538e9c57e654a1f311a4be217e47e8831525b54a8b7a3f4966"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_bottom/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V100/attempts/direct/lane_03/V1/assets/medicine_textures/reference_74f9de97738198a56c55/neratinib_principal_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V100/attempts/direct/lane_03/V1/assets/medicine_textures/reference_74f9de97738198a56c55/neratinib_principal_albedo.jpg",
+      "sha256": "26d0be462d6beda0aedb4a2f1d69de7e48b1d4121c7126c8be0c61adbc14c1d8"
+    },
+    {
+      "attribute": "/World/Task/Looks/Medicine_00_top/Texture.inputs:file",
+      "original": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V100/attempts/direct/lane_03/V1/assets/medicine_textures/reference_74f9de97738198a56c55/neratinib_principal_albedo.jpg",
+      "source": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse/V100/attempts/direct/lane_03/V1/assets/medicine_textures/reference_74f9de97738198a56c55/neratinib_principal_albedo.jpg",
+      "sha256": "26d0be462d6beda0aedb4a2f1d69de7e48b1d4121c7126c8be0c61adbc14c1d8"
+    }
+  ]
+}

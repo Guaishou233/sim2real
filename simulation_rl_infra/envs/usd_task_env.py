@@ -97,10 +97,19 @@ class UsdTaskEnv(gym.Env):
         if cfg.line not in {"scripted", "rl"}:
             raise TypeError(f"UsdTaskEnv 只用于脚本或 RL，收到 line={cfg.line!r}")
         self.cfg = cfg
-        if cfg.task_name == "pick_place" and cfg.line == "scripted":
-            from simulation_rl_infra.envs.pick_place_env import PickPlaceEnv
+        if cfg.line == "scripted" and cfg.task_name in {"pick_place", "lemo_reach", "atom_medicine"}:
+            if cfg.task_name == "atom_medicine":
+                from simulation_rl_infra.envs.atom_medicine_env import AtomMedicineEnv
 
-            self._env = PickPlaceEnv(cfg)
+                self._env = AtomMedicineEnv(cfg)
+            elif cfg.task_name == "lemo_reach":
+                from simulation_rl_infra.envs.lemo_reach_env import LemoReachEnv
+
+                self._env = LemoReachEnv(cfg)
+            else:
+                from simulation_rl_infra.envs.pick_place_env import PickPlaceEnv
+
+                self._env = PickPlaceEnv(cfg)
             self.num_envs = self._env.num_envs
             self.action_space = self._env.action_space
             self.observation_space = self._env.observation_space
