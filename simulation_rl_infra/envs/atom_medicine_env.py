@@ -1,6 +1,5 @@
 """ATOM tabletop sorting with randomly selected medicine packages."""
 from itertools import product
-from math import ceil
 from time import monotonic
 
 import numpy as np
@@ -9,14 +8,15 @@ from scipy.spatial.transform import Rotation
 from simulation_rl_infra.envs.lemo_reach_env import TabletopReachEnv
 from simulation_rl_infra.sim_tensors import as_torch
 from simulation_rl_infra.tasks.atom_bin import MedicineBin
+from simulation_rl_infra.tasks.atom_motion import trajectory
 from simulation_rl_infra.tasks.atom_clearance import arm_boxes, checked_gap, static_boxes
-from simulation_rl_infra.tasks.atom_transfer import plan_handoff_reception, plan_held_staging, plan_transfer
+from simulation_rl_infra.tasks.atom_transfer import pickup_retreat, plan_handoff_reception, plan_held_staging, plan_transfer
 from simulation_rl_infra.tasks.atom_transfer_metrics import (
-    JOINT_TOLERANCE_DEG, AtomTransferMetrics, arm_pose_errors, digit_contact_forces,
+    CONTACT_N, JOINT_TOLERANCE_DEG, AtomTransferMetrics, arm_pose_errors, digit_contact_forces,
 )
 from simulation_rl_infra.tasks.atom_medicines import MedicinePool
 from simulation_rl_infra.tasks.atom_reach import AtomReachArm
-from simulation_rl_infra.tasks.lemo_tabletop import SQUARE_CORNERS, cube_bottom_height
+from simulation_rl_infra.tasks.lemo_tabletop import SQUARE_CORNERS, Tabletop, cube_bottom_height
 
 
 class AtomMedicineEnv(TabletopReachEnv):
@@ -24,15 +24,30 @@ class AtomMedicineEnv(TabletopReachEnv):
     arm_type = AtomReachArm
     observation_key = "medicine_poses"
     overlay_root = "/World/AtomReach"
+    table_path = "/World/TableV1/Task/Table/Top"
     camera_offset = [1.20, -1.65, 1.25]
     close_seconds = 1.25
     squeeze_seconds = .45
     require_plan_on_reset = True
     max_layout_attempts = 12
+    catalog = None
+
+    def _read_tabletop(self, table):
+        return Tabletop.from_cube(table)
 
     def _open(self):
         super()._open()
-        self.pool = MedicinePool(self.runtime)
+        # Include the head and tilted torso in the existing PhysX gravity feedforward.
+        # Otherwise gravity changes the head camera pitch during the settling steps.
+        rt = self.runtime
+        spawn = rt.robot_spawn
+        if spawn.name in rt.gravity_feedforward_joint_ids:
+            names = [name for binding in self.layout.arms for name in binding.joints]
+            names += ["crus_pitch_joint", "thigh_pitch_joint", "plevis_pitch_joint", "body_yaw_joint",
+                      "head_yaw_joint", "head_pitch_joint"]
+            ids, _ = rt.robot.find_joints(names, as_proxy=True)
+            rt.gravity_feedforward_joint_ids[spawn.name] = ids.torch
+        self.pool = MedicinePool(self.runtime, self.catalog)
         self.bin = MedicineBin(self.runtime)
         # Keep the table last for the shared settling observer. Count the whole
         # hand (including inactive fingers) when verifying independent support.
@@ -129,7 +144,7 @@ class AtomMedicineEnv(TabletopReachEnv):
                     continue
                 yaw = self.rng.uniform(-np.pi, np.pi)
                 rot = Rotation.from_euler("z", yaw)
-                # The work surface is convex. Include 5 mm clearance from its raised lip.
+                # The work surface is convex. Include 5 mm clearance from the edge.
                 if not self._fits_table(xy, rot, size):
                     continue
                 pose = np.r_[xy, self.tabletop.height + size[2] / 2, rot.as_quat()]
@@ -191,17 +206,21 @@ class AtomMedicineEnv(TabletopReachEnv):
         air = [p + [0., 0., h] for h in (.14, .20) for p in stage]
         return air, stage
 
-    def _plan_selected(self, obs):
+    def _plan_selected(self, obs, *, index=None, bin_candidates=None, direct_only=False, required_route=None):
+        if required_route not in (None, "direct", "handoff", "stage"):
+            raise ValueError(f"Unknown transfer route {required_route}")
         self.target = None
         self.phases = []
         self.failure_reason = None
         poses = obs[self.observation_key]
-        index = int(self.rng.integers(len(poses)))
+        if index is None:
+            index = int(self.rng.integers(len(poses)))
         pose, size = poses[index], self.dimensions[index]
         receiver = ("left", "right").index(self.place_hand)
         self.obstacles = [(p.copy(), s.copy()) for i, (p, s) in
                           enumerate(zip(poses, self.dimensions, strict=True)) if i != index]
-        proposer = self.bin.candidates(self.rng, self.tabletop, self.projection, receiver, poses, self.dimensions)
+        proposer = (self.bin.candidates(self.rng, self.tabletop, self.projection, receiver, poses, self.dimensions)
+                    if bin_candidates is None else bin_candidates)
         # Prefer a bin on the designated side. Keep overlap cells available when
         # the other two cartons occupy that part of the table.
         shoulders = np.asarray([arm.origin[:2] for arm in self.arms])
@@ -222,9 +241,16 @@ class AtomMedicineEnv(TabletopReachEnv):
                 break
         # Try the full direct path first. An expensive search for a second
         # grasp is useful only when none of these reachable bins works directly.
-        for direct, destination in product((True, False), viable):
+        modes = (True,) if direct_only or required_route == "direct" else (True, False)
+        if required_route in ("handoff", "stage"):
+            modes = (False,)
+        for direct, destination in product(modes, viable):
             xy = destination[:2]
             air, stage = ([], []) if direct else self._shared_points(index, poses, xy)
+            if required_route == "handoff":
+                stage = []
+            if required_route == "stage":
+                air = []
             if not direct and not (air or stage):
                 continue
             plan = plan_transfer(
@@ -239,6 +265,8 @@ class AtomMedicineEnv(TabletopReachEnv):
             self.measured_transfer = {}
             self.stage_height = None
             self.start_pose = pose.copy()
+            self.pick_reference = pose.copy()
+            self.pick_retry = False
             self.place_pose = np.r_[destination, pose[3:]]
             self.bin_xy = np.asarray(xy)
             self.metrics = AtomTransferMetrics(plan.route, plan.donor, receiver, self.dt)
@@ -264,14 +292,65 @@ class AtomMedicineEnv(TabletopReachEnv):
                     obstacles=self.obstacles, tabletop=self.tabletop)
 
     def _trajectory(self, initial, keyframes):
-        result = []
-        start = initial
-        for phase, goal, seconds in keyframes:
-            steps = ceil(seconds / self.dt)
-            for u in np.arange(1, steps + 1) / steps:
-                result.append((phase, start + (goal - start) * (u * u * (3 - 2 * u))))
-            start = goal
-        return result
+        return trajectory(initial, keyframes, self.dt)
+
+    def _guard_pickup(self, phase, obs, hand_forces):
+        """One recovery before closing, triggered by measured force or carton motion."""
+        pose = obs[self.observation_key][self.target]
+        shift = np.linalg.norm(pose[:2] - self.pick_reference[:2])
+        turn = (Rotation.from_quat(pose[3:]) * Rotation.from_quat(self.pick_reference[3:]).inv()).magnitude()
+        early = phase.endswith("approach") and hand_forces[self.plan.donor] > CONTACT_N
+        if not early and shift <= .006 and turn <= np.deg2rad(10.):
+            return None
+        if self.pick_retry:
+            return "pickup_disturbed_again"
+        self.pick_retry = True
+        self.measured_transfer["pickup_retry"] = dict(
+            step=self.tick + 1, phase=phase, early_contact=bool(early),
+            shift_m=float(shift), turn_deg=float(np.rad2deg(turn)))
+        state = obs["joint_state"][0]
+        self.obstacles = [(p.copy(), self.dimensions[i]) for i, p in enumerate(obs[self.observation_key])
+                          if i != self.target]
+        frames = pickup_retreat(
+            self.arms, self.arm_slices, state, pose, self.dimensions[self.target], self.place_pose[:3],
+            self.plan, self.phases[:self.tick + 1], **self._placement_constraints())
+        if frames is None:
+            return "pickup_retreat_blocked"
+        self.phases[self.tick + 1:] = self._trajectory(state, frames)
+        return None
+
+    def _retry_pickup(self, obs):
+        poses = obs[self.observation_key]
+        pose = poses[self.target]
+        size = self.dimensions[self.target]
+        velocity = self.runtime.bodies.velocity(self.object_paths[self.target])[0].cpu().numpy()
+        bottom = cube_bottom_height(pose[None], size[None])[0]
+        if (abs(bottom - self.tabletop.height) > .003 or np.linalg.norm(velocity[:3]) > .01
+                or np.linalg.norm(velocity[3:]) > .10 or
+                not self._fits_table(pose[:2], Rotation.from_quat(pose[3:]), size)):
+            return "pickup_not_stable"
+        self.obstacles = [(p.copy(), self.dimensions[i]) for i, p in enumerate(poses) if i != self.target]
+        state = obs["joint_state"][0]
+        route = self.plan.route
+        air, stage = self._shared_points(self.target, poses, self.bin_xy) if route != "direct" else ([], [])
+        goal = self.place_pose[:3].copy()
+        goal[2] = self.tabletop.height + self.bin.floor_thickness + pose[2] - bottom
+        if not self.bin.contains(self.bin_xy, np.r_[goal, pose[3:]], size):
+            return "pickup_goal_blocked"
+        plan = plan_transfer(self.arms, self.arm_slices, state, pose, size, goal, self.plan.receiver,
+                             allow_direct=route == "direct", allow_handoff=route == "handoff",
+                             handoff_centers=air, stage_centers=stage if route == "stage" else (),
+                             home=self.initial, **self._placement_constraints())
+        if plan is None:
+            return "pickup_replan_failed"
+        self.plan = plan
+        self.pick_reference = pose.copy()
+        self.place_pose = np.r_[goal, pose[3:]]
+        self.measured_transfer["pickup_retry"].update(
+            replanned_step=self.tick + 1, pose=pose.tolist(),
+            waypoint=None if plan.waypoint is None else plan.waypoint.tolist())
+        self.phases[self.tick + 1:] = self._trajectory(state, plan.keyframes)
+        return None
 
     def _stage_regrasp(self, obs):
         # Recheck both arms from their measured local waiting poses. The
@@ -357,6 +436,8 @@ class AtomMedicineEnv(TabletopReachEnv):
             reason = "receiver_contact_before_stage_pickup"
         elif self.metrics.stage_carry_interrupted:
             reason = "stage_carry_interrupted"
+        elif phase in ("approach", "descend", "settle", "donor_approach", "donor_descend", "donor_settle"):
+            reason = self._guard_pickup(phase, obs, hand_forces)
         elif self.tick + 1 < len(self.phases) and self.phases[self.tick + 1][0] != phase:
             if phase == "verify_stage" and self.metrics.can_regrasp_stage:
                 self.measured_transfer.update(
@@ -380,6 +461,8 @@ class AtomMedicineEnv(TabletopReachEnv):
 
     def _phase_failure(self, phase, obs):
         metrics = self.metrics
+        if phase == "pickup_recheck":
+            return self._retry_pickup(obs)
         if phase in ("verify_lift", "donor_verify_lift") and not metrics.can_carry_donor:
             return "pickup_failed"
         if phase in ("handoff_carry_alone", "stage_carry_alone"):

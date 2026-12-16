@@ -16,19 +16,24 @@ from simulation_rl_infra.tasks.lemo_reach import ReachArm, StableHold, Workspace
 from simulation_rl_infra.tasks.lemo_tabletop import SQUARE_CORNERS, Tabletop, cube_bottom_height
 
 
+class LayoutError(RuntimeError):
+    """No usable layout and plan could be found during reset."""
+
+
 class TabletopReachEnv:
     """Scripted tabletop grasp with measured support, opposing contacts and lifted pose."""
     robot_asset_id: str
     arm_type: type
     observation_key: str
     overlay_root: str
+    table_path = "/World/table_low_327/table_low"
     camera_offset = None
     close_seconds = .45
     squeeze_seconds = .35
     require_plan_on_reset = False
     max_layout_attempts = 4
 
-    def __init__(self, cfg):
+    def __init__(self, cfg, *, physics_device=None):
         if cfg.num_envs != 1 or cfg.robot_asset_id != self.robot_asset_id or cfg.physics_backend != "physx":
             raise ValueError(f"{cfg.task_name} requires one {self.robot_asset_id} and PhysX")
         self.num_envs = 1
@@ -40,7 +45,7 @@ class TabletopReachEnv:
         )
         if not str(cfg.device or "cuda").startswith("cuda"):
             raise ValueError("cuRobo 可达域和抓取逆解需要 CUDA 设备")
-        self.runtime = SceneRuntime(spec, device=cfg.device)
+        self.runtime = SceneRuntime(spec, device=physics_device or cfg.device)
         self.layout = JointActionSpec(default_joint_config(cfg.robot_spawns), cfg.robot_spawns)
         self.arm_slices = []
         offset = 0
@@ -64,7 +69,7 @@ class TabletopReachEnv:
         self.adapter = self.layout.bind(rt.robots)
         asset = get_robot_asset(rt.robot_spawn.asset_id)
         self.arms = [self.arm_type(rt, asset, side, binding) for side, binding in zip(("left", "right"), self.layout.arms, strict=True)]
-        table = stage.GetPrimAtPath(rt.remap("/World/table_low_327/table_low"))
+        table = stage.GetPrimAtPath(rt.remap(self.table_path))
         self.tabletop = self._read_tabletop(table)
         samples = [arm.sample_workspace() for arm in self.arms]
         self.projection = self.tabletop.project(samples)
@@ -164,7 +169,7 @@ class TabletopReachEnv:
                 reason = "选中的物体无完整可达的抓取及放置路径"
             print(f"重新采样布局（{attempt}/{self.max_layout_attempts}）：{reason}", flush=True)
         else:
-            raise RuntimeError(f"连续 {self.max_layout_attempts} 次未能开始回合。最后一次失败原因：{reason}。")
+            raise LayoutError(f"连续 {self.max_layout_attempts} 次未能开始回合。最后一次失败原因：{reason}。")
         self.episode += 1
         self.tick = 0
         self.hold = StableHold(self.dt)

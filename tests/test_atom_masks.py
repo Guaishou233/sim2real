@@ -163,3 +163,31 @@ def test_visible_and_amodal_capture_share_each_render_for_all_views_even_with_fu
         for wrist in VIEWS[1:]:
             assert not masks[wrist]["visible"].any() and masks[wrist]["amodal"].all()
     assert calls["render"] == 2
+
+
+def test_sdg_cameras_use_the_native_optical_frame_and_matched_intrinsics():
+    import json
+    from simulation_rl_infra.data.atom_cameras import apply_reference_optics
+
+    assets = assets_dir() / "robots/atom"
+    stage = Usd.Stage.Open(str(assets / "atom_tabletop.usda"))
+    stage.SetEditTarget(stage.GetSessionLayer())
+    calibration = json.loads((assets / "effective_cameras.json").read_text())["cameras"]
+    assert set(VIEWS) == {"top", *calibration} and len(calibration) == 3
+    for name, spec in calibration.items():
+        prim, = [p for p in stage.Traverse() if p.GetName() == name + "_camera"]
+        apply_reference_optics(prim, spec)
+        cam = UsdGeom.Camera(prim)
+        assert list(cam.GetClippingRangeAttr().Get()) == pytest.approx([.05, 100.])
+        assert cam.GetFocalLengthAttr().Get() == 20.
+        assert cam.GetHorizontalApertureAttr().Get() == pytest.approx(20 * 640 / spec["intrinsics"]["fx"])
+        assert cam.GetVerticalApertureAttr().Get() == pytest.approx(20 * 480 / spec["intrinsics"]["fy"])
+        prefix = "omni:lensdistortion:opencvPinhole:"
+        assert tuple(prim.GetAttribute(prefix + "imageSize").Get()) == (640, 480)
+        for key, value in spec["intrinsics"].items():
+            assert prim.GetAttribute(prefix + key).Get() == pytest.approx(value)
+        coeff = [prim.GetAttribute(prefix + k).Get() for k in ("k1", "k2", "p1", "p2", "k3")]
+        assert coeff == pytest.approx(spec["lens_distortion"]["coefficients"])
+        with pytest.raises(ValueError, match="Camera mount"):
+            apply_reference_optics(prim, {**spec, "optical_extrinsic": {
+                **spec["optical_extrinsic"], "T_parent_cv": np.eye(4)}})

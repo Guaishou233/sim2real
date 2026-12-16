@@ -67,7 +67,7 @@ def _chain_urdf(stage, joints, root_link):
 
 
 class AtomReachArm:
-    def __init__(self, runtime, asset, side, binding):
+    def __init__(self, runtime, asset, side, binding, *, ik_device=None):
         from curobo.types.base import TensorDeviceType
         from curobo.types.robot import RobotConfig
         from curobo.wrap.reacher.ik_solver import IKSolver, IKSolverConfig
@@ -77,7 +77,7 @@ class AtomReachArm:
         hand = {"left": "lh", "right": "rh"}[side]
         root_link = "body_yaw_link"
         hand_link = f"{hand}_hand_base_link"
-        self.tensor = TensorDeviceType(torch.device(runtime.device))
+        self.tensor = TensorDeviceType(torch.device(ik_device or runtime.device))
         stage = Usd.Stage.Open(str(asset.urdf_or_usd_path))
         joints = [*binding.joints, f"{hand}_o6_mount_joint", f"{hand}_falan_to_hand_joint"]
         with TemporaryDirectory(prefix="atom-curobo-") as temp:
@@ -203,6 +203,45 @@ class AtomReachArm:
             path.append(q)
         return path
 
+    def refine_line(self, seed, pos, rot):
+        """Damped local IK for a batch of near-contact pad waypoints."""
+        from simulation_rl_infra.tasks.atom_clearance import arm_boxes
+
+        model = arm_boxes(self.side)
+        q = np.deg2rad(seed)
+        for _ in range(10):
+            fk, jac = model.palm_jacobian(q)
+            dp = pos - fk[:, :3, 3]
+            dr = Rotation.from_matrix(rot @ fk[:, :3, :3].transpose(0, 2, 1)).as_rotvec()
+            if np.linalg.norm(dp, axis=1).max() < .0007 and np.linalg.norm(dr, axis=1).max() < .008:
+                return np.rad2deg(q)
+            err = np.column_stack([dp, dr])
+            locked = ((q <= self.lower + 1e-6) | (q >= self.upper - 1e-6))
+            jac *= np.where(locked, .05, 1.)[:, None]
+            jt = jac.transpose(0, 2, 1)
+            dq = jt @ np.linalg.solve(jac @ jt + .00008 * np.eye(6), err[..., None])
+            q = np.clip(q + np.clip(dq[..., 0], -.10, .10), self.lower, self.upper)
+        return None
+
+    def _local_solutions(self, model, target, previous):
+        # The inward solution may hit the torso, even when a small shoulder
+        # roll change yields a nearby clear elbow. Resolve the redundancy
+        # explicitly before accepting a large switch to another IK branch.
+        from scipy.optimize import least_squares
+
+        rotation = Rotation.from_quat(target[3:], scalar_first=True).as_matrix()
+        sign = 1 if self.side == "left" else -1
+        seed = np.clip(np.deg2rad(previous), self.lower, self.upper)
+        def error(q):
+            mat = model.palm_jacobian(q[None])[0][0]
+            delta = Rotation.from_matrix(mat[:3, :3] @ rotation.T).as_rotvec()
+            return np.r_[mat[:3, 3] - target[:3], .18 * delta, .02 * (q[1] - roll)]
+        for value in (previous[1], 0., sign * 12., -sign * 4.):
+            roll = np.deg2rad(value)
+            fit = least_squares(error, seed, bounds=(self.lower, self.upper), max_nfev=35, gtol=1e-9)
+            if np.linalg.norm(fit.fun[:3]) < .0012 and np.linalg.norm(fit.fun[3:6]) < .003:
+                yield np.rad2deg(fit.x)
+
     def _clear_solution(self, target, previous):
         from curobo.types.math import Pose
         from simulation_rl_infra.tasks.atom_clearance import arm_boxes
@@ -224,7 +263,17 @@ class AtomReachArm:
             actions = np.column_stack([candidates, np.full(len(candidates), 100.)])
             boxes, _ = model.world_boxes(actions, np.zeros(3), Rotation.identity())
             safe = model.clears_torso(boxes, np.zeros(3), Rotation.identity())
-            if safe.any():
-                candidates = candidates[safe]
-                return candidates[np.argmin(np.max(abs(candidates - previous), axis=1))]
-        return None
+            candidates = candidates[safe]
+        if not len(candidates):
+            return None
+        step = np.abs(candidates - previous)
+        if step.max(axis=1).min() > 95.:
+            extra = list(self._local_solutions(model, target, previous))
+            if extra:
+                boxes, _ = model.world_boxes(np.column_stack([extra, np.full(len(extra), 100.)]),
+                                             np.zeros(3), Rotation.identity())
+                safe = model.clears_torso(boxes, np.zeros(3), Rotation.identity())
+                candidates = np.vstack([candidates, np.asarray(extra)[safe]])
+                step = np.abs(candidates - previous)
+        # Bound the largest rotation and penalize cumulative joint travel.
+        return candidates[np.argmin(step.max(axis=1) + .12 * step.sum(axis=1))]

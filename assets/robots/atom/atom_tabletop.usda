@@ -1,6 +1,7 @@
 #usda 1.0
 (
     defaultPrim = "ATOM"
+    subLayers = [@atom_appearance.usdc@]
     metersPerUnit = 1
     upAxis = "Z"
 )
@@ -15,23 +16,23 @@ def Xform "ATOM" (
         # travel preserves each revolute DOF and its original distal mimic.
         over "lh_ring_mcp_pitch"
         {
-            float physics:lowerLimit = 89.95
-            float physics:upperLimit = 90.05
+            float physics:lowerLimit = 91.62325
+            float physics:upperLimit = 91.67325
         }
         over "lh_pinky_mcp_pitch"
         {
-            float physics:lowerLimit = 89.95
-            float physics:upperLimit = 90.05
+            float physics:lowerLimit = 91.62325
+            float physics:upperLimit = 91.67325
         }
         over "rh_ring_mcp_pitch"
         {
-            float physics:lowerLimit = 89.95
-            float physics:upperLimit = 90.05
+            float physics:lowerLimit = 91.62325
+            float physics:upperLimit = 91.67325
         }
         over "rh_pinky_mcp_pitch"
         {
-            float physics:lowerLimit = 89.95
-            float physics:upperLimit = 90.05
+            float physics:lowerLimit = 91.62325
+            float physics:upperLimit = 91.67325
         }
         # SceneRuntime resolves this local anchor into the spawned robot's world mount.
         def PhysicsFixedJoint "tabletop_base_joint"

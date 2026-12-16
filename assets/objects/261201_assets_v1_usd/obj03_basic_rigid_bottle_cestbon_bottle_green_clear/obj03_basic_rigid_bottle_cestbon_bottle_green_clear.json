@@ -1,0 +1,32 @@
+{
+  "source_sha256": "354058745b5c7b5c2c36c493b65d8317d985f2abbd3c1ad9f4fee33da0dc386f",
+  "scale": 1.0,
+  "size_meters": null,
+  "collision": "convexHull",
+  "rigid_body": false,
+  "mass": 0.1,
+  "rotation_degrees": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "enable_opacity": false,
+  "meshes": 1,
+  "scale_applied": 1.0,
+  "z_up": true,
+  "meters_per_unit": 1,
+  "opacity_materials": [
+    {
+      "material": "/Asset/Looks/Material_000",
+      "alpha_mode": "BLEND",
+      "opacity_texture": true,
+      "opacity_factor": 1.0
+    }
+  ],
+  "textures": {
+    "textures/mesh_000_BaseColor.png": "0357203cc86afaebbb69de6502753f686456388eb677bf862e6eb37ee663ff43",
+    "textures/mesh_000_MetallicRoughness.png": "f9c78dc2f0e8ce44c71e8aad2e329525fd7c67f7c50df56dde02927b89631234"
+  },
+  "usd_sha256": "d121845902d956a28832f54ece9204accaa329146fe6ff37114cfb467c82043f",
+  "elapsed_seconds": 2.7324
+}

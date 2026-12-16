@@ -13,15 +13,17 @@ from simulation_rl_infra.data.atom_episode import CAMERAS, JOINT26, REFERENCE, T
 
 def _camera_images(level):
     images = {}
-    for channel, name in enumerate(("top", "left_wrist", "right_wrist")):
+    for channel, name in enumerate(CAMERAS):
         pixels = np.zeros((480, 640, 3), dtype=np.uint8)
-        pixels[:, :, channel] = level
+        pixels[:, :, channel % 3] = level
+        if name == "right_wrist":
+            pixels[:, :, 1] = level
         images[name] = pixels
     return images
 
 
 def _check_episode_video(path, manifest, levels):
-    view_order = ["top", "left_wrist", "right_wrist"]
+    view_order = ["top", "head", "left_wrist", "right_wrist"]
     assert manifest["camera_order"] == view_order
     assert manifest["video"]["file"] == "episode.mp4"
     if "camera_order" in manifest["video"]:
@@ -40,7 +42,7 @@ def _check_episode_video(path, manifest, levels):
         for frame, level in zip(frames, levels, strict=True):
             assert (frame.width, frame.height) == (640 * len(names), 480)
             panels = frame.to_ndarray(format="rgb24")[240, 320 + 640 * np.arange(len(names))]
-            np.testing.assert_allclose(panels, (np.eye(3) * level)[[view_order.index(n) for n in names]], atol=6)
+            np.testing.assert_allclose(panels, [_camera_images(level)[n][240, 320] for n in names], atol=6)
 
 
 def _masks(frame):
@@ -109,7 +111,7 @@ def test_target_mask_and_episode_streams(tmp_path):
         np.testing.assert_array_equal(frames["requested_action"][0], frames["action"][0])
         np.testing.assert_array_equal(frames["requested_action"][1], obs["joint_state"][0])
         np.testing.assert_allclose(frames["measured_EEF30"][0, :9], [.1, 0, 0, 1, 0, 0, 0, 1, 0])
-        np.testing.assert_array_equal(frames["camera_steps"], [[0] * 3, [4] * 3, [5] * 3])
+        np.testing.assert_array_equal(frames["camera_steps"], [[0] * 4, [4] * 4, [5] * 4])
         assert frames["measured_EEF20_compat"].shape == (3, 20)
     rows = [json.loads(line) for line in (path / "frames.jsonl").read_text().splitlines()]
     assert len(rows) == manifest["masks"]["frames"] == 3

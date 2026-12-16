@@ -34,10 +34,10 @@ def medicine_catalog() -> tuple[Medicine, ...]:
 class MedicinePool:
     """After runtime.reset(), reveal three packages; the rest stay on the storage shelf."""
 
-    def __init__(self, runtime):
+    def __init__(self, runtime, catalog=None):
         from pxr import UsdGeom
 
-        self.catalog = medicine_catalog()
+        self.catalog = medicine_catalog() if catalog is None else catalog
         expected = {m.suffix for m in self.catalog}
         available = {p for p in runtime.bodies.assets if p.startswith("/MedicinePool/")}
         if expected != available or len(expected) != len(self.catalog):

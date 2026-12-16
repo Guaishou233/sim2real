@@ -48,8 +48,6 @@ def test_unimanual_gripper_has_no_side_prefix() -> None:
 
 
 def test_atom_drives_seven_arm_joints_and_four_pinch_motors_per_hand():
-    from math import radians
-
     from pxr import Usd, UsdPhysics
 
     atom = get_robot_asset("atom")
@@ -68,5 +66,5 @@ def test_atom_drives_seven_arm_joints_and_four_pinch_motors_per_hand():
         assert opened.keys() == closed.keys() == active
         for name in [*joints, *active, *folded]:
             assert physics.GetChild(name).IsA(UsdPhysics.RevoluteJoint)
-        assert all(atom.default_joint_pose[name] == radians(90) for name in folded)
+        assert all(atom.default_joint_pose[name] == 1.6 for name in folded)
         assert all(opened[name] < closed[name] for name in opened)

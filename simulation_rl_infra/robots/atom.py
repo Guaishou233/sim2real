@@ -1,6 +1,7 @@
 """ATOM stationary manipulation with its two seven-axis arms and coupled O6 hands."""
 from __future__ import annotations
 
+import json
 from math import radians
 
 from simulation_rl_infra.paths import assets_dir
@@ -19,8 +20,8 @@ def bimanual_config() -> RobotAssetConfig:
     open_hand, closed_hand, grippers = {}, {}, {}
     body_paths = {"base": "Geometry/chassis_link"}
     trunk = "Geometry/chassis_link/crus_pitch_link/thigh_pitch_link/plevis_pitch_link/body_yaw_link"
-    # Bend the legs with an upright torso so the shoulders sit at tabletop working height.
-    defaults = {"crus_pitch_joint": -.65, "thigh_pitch_joint": 1.55, "plevis_pitch_joint": -.90}
+    # Already expressed in URDF radians, including the coupled distal joints.
+    defaults = json.loads((assets_dir() / "robots/atom/initial_pose.json").read_text(encoding="utf-8"))["joints_rad"]
     for side, prefix in zip(sides, ("lh", "rh"), strict=True):
         palm = f"{prefix}_hand_base_link"
         wrist_path = trunk + "/" + "/".join(f"{side}_{axis}_link" for axis in ARM_AXES)
@@ -36,23 +37,22 @@ def bimanual_config() -> RobotAssetConfig:
         grippers[side] = list(closed)
         open_hand.update(opened)
         closed_hand.update(closed)
-        defaults.update(opened)
-        for finger in FOLDED_FINGERS:
-            defaults[f"{prefix}_{finger}_mcp_pitch"] = radians(90)
-        for finger in (*PINCH_FINGERS, *FOLDED_FINGERS):
-            defaults[f"{prefix}_{finger}_dip"] = defaults[f"{prefix}_{finger}_mcp_pitch"] * .89
-        defaults[f"{prefix}_thumb_ip"] = radians(4) * thumb_ratio
     return RobotAssetConfig(
         robot_asset_id="atom_bi", brand="atom", family="atom", modality="bimanual",
         urdf_or_usd_path=str(assets_dir() / "robots/atom/atom_tabletop.usda"),
         arm_joint_expr=arms["left"] + arms["right"], left_arm_joints=arms["left"], right_arm_joints=arms["right"],
         gripper_joint_expr=list(closed_hand), left_gripper_expr=grippers["left"], right_gripper_expr=grippers["right"],
         gripper_open=open_hand, gripper_close=closed_hand, default_joint_pose=defaults,
+        # Resting fingers are less extended than the clearance pose for a wide carton.
+        gripper_via={name: defaults[name] for name in open_hand}, gripper_via_start=.68,
         ee_body_name="lh_hand_base_link", ee_tcp_name="lh_hand_base_link",
         left_ee_body_name="lh_hand_base_link", right_ee_body_name="rh_hand_base_link",
         # The camera mount and O6 flange are overlapping, fixed siblings on
         # the same wrist. Their internal contact loads distort the hand servo.
-        self_collision_filtered_pairs=[("left_camera_link", "lh_falan"), ("right_camera_link", "rh_falan")],
+        # At the reference head pitch the neck cutout is filled by the torso
+        # convex hull, overlapping the head hull by 10.2 mm.
+        self_collision_filtered_pairs=[("left_camera_link", "lh_falan"), ("right_camera_link", "rh_falan"),
+                                       ("body_yaw_link", "head_pitch_link")],
         body_prim_paths=body_paths, physx_replication_compatible=False,
     )
 

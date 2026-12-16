@@ -32,12 +32,34 @@ def default_joint_config(spawns) -> dict:
 
 
 @dataclass(frozen=True)
+class GripperVia:
+    """Interpolate through a resting hand without changing the mean encoder fraction."""
+    start: float
+    fraction: float
+    residual: dict[str, float]
+
+    @classmethod
+    def build(cls, endpoints, via, start):
+        fractions = [(via[k] - c) / (o - c) for k, c, o in endpoints]
+        if not 0 <= start < min(fractions) <= max(fractions) < 1:
+            raise ValueError("Intermediate gripper pose must lie between the linear range and full opening")
+        mean = sum(fractions) / len(fractions)
+        return cls(start, mean, {k: via[k] - (c + mean * (o - c)) for k, c, o in endpoints})
+
+    def weight(self, fraction):
+        up = (fraction - self.start) / (self.fraction - self.start)
+        down = (1. - fraction) / (1. - self.fraction)
+        return up.clip(0, 1) * down.clip(0, 1)
+
+
+@dataclass(frozen=True)
 class ArmBinding:
     robot: str
     joints: tuple[str, ...]
     gripper: tuple[tuple[str, float, float], ...]  # name, closed, open
     signs: tuple[float, ...]
     offsets: tuple[float, ...]  # simulator radians
+    via: GripperVia | None = None
 
 
 class JointActionSpec:
@@ -77,7 +99,12 @@ class JointActionSpec:
             if len(set(keys)) != len(keys) or occupied.intersection(keys):
                 raise ValueError("action bindings must not command the same joint twice")
             occupied.update(keys)
-            self.arms.append(ArmBinding(name, joints, gripper, signs, offsets))
+            via = None
+            if "gripper_via" in item:
+                via = GripperVia.build(gripper, item["gripper_via"], item["gripper_via_start"])
+            elif not item.get("gripper") and asset.gripper_via:
+                via = GripperVia.build(gripper, asset.gripper_via, asset.gripper_via_start)
+            self.arms.append(ArmBinding(name, joints, gripper, signs, offsets, via))
         if not self.arms:
             raise ValueError("action_adapter.arms must select at least one arm")
         self.action_dim = sum(len(a.joints) + 1 for a in self.arms)
@@ -97,7 +124,10 @@ class JointActionSpec:
             "gripper_range": list(self.gripper_range), "max_step_radians": self.max_step,
             "arms": [{"robot": arm.robot, "joints": list(arm.joints),
                       "signs": list(arm.signs), "offsets_radians": list(arm.offsets),
-                      "gripper": {name: [closed, opened] for name, closed, opened in arm.gripper}}
+                      **({"gripper_via_start": arm.via.start,
+                         "gripper_via": {k: c + arm.via.fraction * (o - c) + arm.via.residual[k]
+                                         for k, c, o in arm.gripper}} if arm.via else {}),
+                     "gripper": {name: [closed, opened] for name, closed, opened in arm.gripper}}
                      for arm in self.arms],
         }
 
@@ -168,8 +198,12 @@ class JointActionAdapter:
                 q = previous + (q - previous).clamp(-float(self.spec.max_step), float(self.spec.max_step))
             target[:, ids] = q
             fraction = ((a[:, offset + len(ids)] - lo) / (hi - lo)).clamp(0, 1)
-            for index, (_, closed, opened) in zip(grips, gripper):
-                target[:, index] = closed + fraction * (opened - closed)
+            weight = arm.via.weight(fraction) if arm.via else None
+            for index, (name, closed, opened) in zip(grips, gripper):
+                value = closed + fraction * (opened - closed)
+                if arm.via:
+                    value = value + weight * arm.via.residual[name]
+                target[:, index] = value
             offset += len(ids) + 1
         for name, target in self.targets.items():
             robot = self.robots[name]

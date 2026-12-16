@@ -144,6 +144,29 @@ def _point_child_prim(scene_expr: str, point_path: str, child_name: str) -> str:
     return f"{scene_expr}{point_path[len('/World'):]}/{child_name}"
 
 
+def _scene_arm_spacing(block: dict[str, Any], asset_id: str, scene_path: Path) -> Any:
+    """按机型和 USD 图层选择臂座间距。派生试验层继承源场景的标定。"""
+    default = block.get("arm_spacing")
+    by_asset = block.get("arm_spacing_by_scene", {})
+    if not isinstance(by_asset, dict):
+        raise ValueError("robot.arm_spacing_by_scene 需要按机型配置场景路径和间距")
+    entries = by_asset.get(asset_id, {})
+    if not isinstance(entries, dict) or any(not isinstance(key, str) or not key for key in entries):
+        raise ValueError(f"robot.arm_spacing_by_scene.{asset_id} 需要按场景路径配置间距")
+    if not entries:
+        return default
+
+    from pxr import Usd
+
+    overrides = {str(_scene_path(key).resolve()): value for key, value in entries.items()}
+    stage = Usd.Stage.Open(str(scene_path), load=Usd.Stage.LoadNone)
+    # 只匹配本场景及其子层，按 USD 强到弱排列，不匹配同名文件或引用的道具。
+    for layer in stage.GetLayerStack(False):
+        if layer.realPath in overrides:
+            return overrides[layer.realPath]
+    return default
+
+
 def _resolve_robot_spawns(
     raw: dict[str, Any],
     task: str,
@@ -187,7 +210,7 @@ def _resolve_robot_spawns(
     ):
         raise ValueError(f"robot.initial_joint_positions.{asset_id} 必须是关节名到有限数值的映射")
     initial_positions = tuple(positions.items())
-    arm_spacing = block.get("arm_spacing")
+    arm_spacing = _scene_arm_spacing(block, asset_id, scene_path)
     if arm_spacing is not None:
         if (isinstance(arm_spacing, bool) or not isinstance(arm_spacing, (int, float))
                 or not math.isfinite(arm_spacing) or arm_spacing <= 0):

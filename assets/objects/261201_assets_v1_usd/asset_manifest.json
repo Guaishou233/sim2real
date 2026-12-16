@@ -1,0 +1,572 @@
+{
+  "schema_version": 1,
+  "expected_count": 21,
+  "input_dir": "/home/admin1231/nas-disk1/xunwu/data/isaac_assets_data/261201_assets_v1_images",
+  "output_dir": "/home/admin1231/nas-disk1/xunwu/data/isaac_assets_data/261201_assets_v1_usd",
+  "bbox_convention": "normalized xyxy in EXIF-transposed image; manually reviewed, one physical item per entry",
+  "objects": [
+    {
+      "source": "IMG_2570.JPG",
+      "name": "obj01_basic_rigid_long_cylinder_whiteboard_marker_red",
+      "label": "红盖白板笔",
+      "bbox": [
+        0.11,
+        0.06,
+        0.97,
+        0.28
+      ],
+      "transparent": false,
+      "category_code": "OBJ-01",
+      "major_category": "basic_rigid",
+      "major_category_zh": "基础几何刚体",
+      "subcategory": "long_cylinder",
+      "subcategory_zh": "长圆柱体",
+      "color": "red",
+      "object_name": "whiteboard_marker"
+    },
+    {
+      "source": "IMG_2570.JPG",
+      "name": "obj01_basic_rigid_long_cylinder_whiteboard_marker_black",
+      "label": "黑盖白板笔",
+      "bbox": [
+        0.08,
+        0.3,
+        0.95,
+        0.49
+      ],
+      "transparent": false,
+      "category_code": "OBJ-01",
+      "major_category": "basic_rigid",
+      "major_category_zh": "基础几何刚体",
+      "subcategory": "long_cylinder",
+      "subcategory_zh": "长圆柱体",
+      "color": "black",
+      "object_name": "whiteboard_marker"
+    },
+    {
+      "source": "IMG_2570.JPG",
+      "name": "obj01_basic_rigid_long_cylinder_whiteboard_marker_blue_01",
+      "label": "蓝盖白板笔（01）",
+      "bbox": [
+        0.05,
+        0.54,
+        0.91,
+        0.71
+      ],
+      "transparent": false,
+      "category_code": "OBJ-01",
+      "major_category": "basic_rigid",
+      "major_category_zh": "基础几何刚体",
+      "subcategory": "long_cylinder",
+      "subcategory_zh": "长圆柱体",
+      "color": "blue",
+      "object_name": "whiteboard_marker",
+      "instance": 1
+    },
+    {
+      "source": "IMG_2570.JPG",
+      "name": "obj01_basic_rigid_long_cylinder_whiteboard_marker_blue_02",
+      "label": "蓝盖白板笔（02）",
+      "bbox": [
+        0.025,
+        0.77,
+        0.89,
+        0.925
+      ],
+      "transparent": false,
+      "category_code": "OBJ-01",
+      "major_category": "basic_rigid",
+      "major_category_zh": "基础几何刚体",
+      "subcategory": "long_cylinder",
+      "subcategory_zh": "长圆柱体",
+      "color": "blue",
+      "object_name": "whiteboard_marker",
+      "instance": 2
+    },
+    {
+      "source": "IMG_2571.JPG",
+      "name": "obj01_basic_rigid_long_cylinder_ballpoint_pen_white_clear",
+      "label": "白握柄透明圆珠笔",
+      "bbox": [
+        0.035,
+        0.15,
+        0.96,
+        0.29
+      ],
+      "transparent": true,
+      "seed": 0,
+      "steps": 24,
+      "category_code": "OBJ-01",
+      "major_category": "basic_rigid",
+      "major_category_zh": "基础几何刚体",
+      "subcategory": "long_cylinder",
+      "subcategory_zh": "长圆柱体",
+      "color": "white_clear",
+      "object_name": "ballpoint_pen",
+      "opacity_regions": [
+        {
+          "axis": "x",
+          "range": [
+            0,
+            0.065
+          ],
+          "opacity": 0.4
+        },
+        {
+          "axis": "x",
+          "range": [
+            0.82,
+            1
+          ],
+          "opacity": 0.35
+        }
+      ],
+      "opacity_note": "Reviewed in generated-mesh coordinates: model reversed the pen along X relative to the photograph. Clear tip at minimum X; clear rear housing at maximum X; ivory grip and white barrel remain opaque. Opacity is an artistic approximation."
+    },
+    {
+      "source": "IMG_2571.JPG",
+      "name": "obj01_basic_rigid_long_cylinder_ballpoint_pen_red_clear",
+      "label": "红握柄透明圆珠笔",
+      "bbox": [
+        0.045,
+        0.425,
+        0.955,
+        0.545
+      ],
+      "transparent": true,
+      "seed": 0,
+      "steps": 24,
+      "category_code": "OBJ-01",
+      "major_category": "basic_rigid",
+      "major_category_zh": "基础几何刚体",
+      "subcategory": "long_cylinder",
+      "subcategory_zh": "长圆柱体",
+      "color": "red_clear",
+      "object_name": "ballpoint_pen",
+      "opacity_regions": [
+        {
+          "axis": "x",
+          "range": [
+            0.07,
+            0.24
+          ],
+          "opacity": 0.35,
+          "min_luminance": 0.4,
+          "enforce": true
+        },
+        {
+          "axis": "x",
+          "range": [
+            0.27,
+            0.66
+          ],
+          "opacity": 0.35,
+          "min_luminance": 0.4,
+          "enforce": true
+        }
+      ],
+      "opacity_note": "Photo/model review: clear cap housing and central barrel; retain dark ink, red clip and red grip outside the selected light-colored shell regions. Enforce clear-shell opacity because the model prediction alone looks milky. Opacity is an artistic approximation."
+    },
+    {
+      "source": "IMG_2571.JPG",
+      "name": "obj01_basic_rigid_long_cylinder_gel_pen_black_clear",
+      "label": "黑握柄透明中性笔",
+      "bbox": [
+        0.045,
+        0.7,
+        0.955,
+        0.8
+      ],
+      "transparent": true,
+      "seed": 0,
+      "steps": 24,
+      "category_code": "OBJ-01",
+      "major_category": "basic_rigid",
+      "major_category_zh": "基础几何刚体",
+      "subcategory": "long_cylinder",
+      "subcategory_zh": "长圆柱体",
+      "color": "black_clear",
+      "object_name": "gel_pen",
+      "opacity_regions": [
+        {
+          "axis": "x",
+          "range": [
+            0,
+            0.24
+          ],
+          "opacity": 0.35,
+          "min_luminance": 0.38
+        },
+        {
+          "axis": "x",
+          "range": [
+            0.49,
+            0.94
+          ],
+          "opacity": 0.35,
+          "min_luminance": 0.38
+        }
+      ],
+      "opacity_note": "Photo and generated-mesh review: clear cap housing at minimum X and clear barrel to the right of black grip. Dark clip/ink texels are kept opaque with luminance selection. Opacity is an artistic approximation."
+    },
+    {
+      "source": "IMG_2572.JPG",
+      "name": "obj01_basic_rigid_long_cylinder_glue_stick_green_white",
+      "label": "绿标固体胶",
+      "bbox": [
+        0.125,
+        0.15,
+        0.82,
+        0.34
+      ],
+      "transparent": false,
+      "category_code": "OBJ-01",
+      "major_category": "basic_rigid",
+      "major_category_zh": "基础几何刚体",
+      "subcategory": "long_cylinder",
+      "subcategory_zh": "长圆柱体",
+      "color": "green_white",
+      "object_name": "glue_stick"
+    },
+    {
+      "source": "IMG_2572.JPG",
+      "name": "obj05_basic_rigid_flat_scissors_pink_black",
+      "label": "粉柄剪刀",
+      "bbox": [
+        0.04,
+        0.405,
+        0.98,
+        0.745
+      ],
+      "transparent": false,
+      "category_code": "OBJ-05",
+      "major_category": "basic_rigid",
+      "major_category_zh": "基础几何刚体",
+      "subcategory": "flat",
+      "subcategory_zh": "扁平物体",
+      "color": "pink_black",
+      "object_name": "scissors"
+    },
+    {
+      "source": "IMG_2574.JPG",
+      "name": "obj03_basic_rigid_bottle_nongfu_spring_bottle_red_clear",
+      "label": "农夫山泉红盖透明瓶",
+      "bbox": [
+        0.1,
+        0.075,
+        0.89,
+        0.325
+      ],
+      "transparent": true,
+      "category_code": "OBJ-03",
+      "major_category": "basic_rigid",
+      "major_category_zh": "基础几何刚体",
+      "subcategory": "bottle",
+      "subcategory_zh": "杯子/瓶子",
+      "color": "red_clear",
+      "object_name": "nongfu_spring_bottle",
+      "opacity_regions": [
+        {
+          "axis": "z",
+          "range": [
+            0,
+            0.11
+          ],
+          "opacity": 0.22
+        },
+        {
+          "axis": "z",
+          "range": [
+            0.53,
+            0.83
+          ],
+          "opacity": 0.22
+        }
+      ],
+      "opacity_note": "Reviewed generated bottle: Z is longitudinal, positive Z points to red cap. Clear base and upper body/neck; printed label band and cap remain opaque. Opacity is an artistic approximation."
+    },
+    {
+      "source": "IMG_2574.JPG",
+      "name": "obj03_basic_rigid_bottle_rectangular_bottle_purple_clear",
+      "label": "紫色方形透明瓶",
+      "bbox": [
+        0.095,
+        0.405,
+        0.895,
+        0.62
+      ],
+      "transparent": true,
+      "category_code": "OBJ-03",
+      "major_category": "basic_rigid",
+      "major_category_zh": "基础几何刚体",
+      "subcategory": "bottle",
+      "subcategory_zh": "杯子/瓶子",
+      "color": "purple_clear",
+      "object_name": "rectangular_bottle",
+      "opacity_regions": [
+        {
+          "axis": "z",
+          "range": [
+            0.14,
+            1
+          ],
+          "opacity": 0.25,
+          "enforce": true
+        }
+      ],
+      "opacity_note": "Photo/model review: clear rectangular body extends along positive Z; colored cap is at minimum Z. Enforce a clear-body opacity ceiling because model alpha alone looks nearly opaque. Keep the colored cap unchanged. Opacity is an artistic approximation."
+    },
+    {
+      "source": "IMG_2574.JPG",
+      "name": "obj03_basic_rigid_bottle_cestbon_bottle_green_clear",
+      "label": "怡宝绿标透明瓶",
+      "bbox": [
+        0.065,
+        0.705,
+        0.87,
+        0.93
+      ],
+      "transparent": true,
+      "category_code": "OBJ-03",
+      "major_category": "basic_rigid",
+      "major_category_zh": "基础几何刚体",
+      "subcategory": "bottle",
+      "subcategory_zh": "杯子/瓶子",
+      "color": "green_clear",
+      "object_name": "cestbon_bottle",
+      "opacity_regions": [
+        {
+          "axis": "z",
+          "range": [
+            0,
+            0.13
+          ],
+          "opacity": 0.22
+        },
+        {
+          "axis": "z",
+          "range": [
+            0.51,
+            0.87
+          ],
+          "opacity": 0.22
+        }
+      ],
+      "opacity_note": "Reviewed generated bottle: Z is longitudinal, positive Z points to cap. Clear base and upper body/neck; green label band and white cap remain opaque. Opacity is an artistic approximation."
+    },
+    {
+      "source": "IMG_2575.JPG",
+      "name": "obj01_basic_rigid_long_cylinder_phillips_screwdriver_green_silver",
+      "label": "绿柄十字螺丝刀",
+      "bbox": [
+        0.01,
+        0.07,
+        0.95,
+        0.225
+      ],
+      "transparent": false,
+      "category_code": "OBJ-01",
+      "major_category": "basic_rigid",
+      "major_category_zh": "基础几何刚体",
+      "subcategory": "long_cylinder",
+      "subcategory_zh": "长圆柱体",
+      "color": "green_silver",
+      "object_name": "phillips_screwdriver"
+    },
+    {
+      "source": "IMG_2575.JPG",
+      "name": "obj01_basic_rigid_long_cylinder_phillips_screwdriver_black_silver",
+      "label": "黑柄十字螺丝刀",
+      "bbox": [
+        0.09,
+        0.34,
+        0.81,
+        0.435
+      ],
+      "transparent": false,
+      "category_code": "OBJ-01",
+      "major_category": "basic_rigid",
+      "major_category_zh": "基础几何刚体",
+      "subcategory": "long_cylinder",
+      "subcategory_zh": "长圆柱体",
+      "color": "black_silver",
+      "object_name": "phillips_screwdriver"
+    },
+    {
+      "source": "IMG_2575.JPG",
+      "name": "obj01_basic_rigid_long_cylinder_phillips_screwdriver_red_silver",
+      "label": "红柄十字螺丝刀",
+      "bbox": [
+        0.105,
+        0.535,
+        0.755,
+        0.635
+      ],
+      "transparent": false,
+      "category_code": "OBJ-01",
+      "major_category": "basic_rigid",
+      "major_category_zh": "基础几何刚体",
+      "subcategory": "long_cylinder",
+      "subcategory_zh": "长圆柱体",
+      "color": "red_silver",
+      "object_name": "phillips_screwdriver"
+    },
+    {
+      "source": "IMG_2575.JPG",
+      "name": "obj01_basic_rigid_long_cylinder_l_shaped_hex_key_silver",
+      "label": "银色L形内六角扳手",
+      "bbox": [
+        0.13,
+        0.75,
+        0.77,
+        0.91
+      ],
+      "transparent": false,
+      "category_code": "OBJ-01",
+      "major_category": "basic_rigid",
+      "major_category_zh": "基础几何刚体",
+      "subcategory": "long_cylinder",
+      "subcategory_zh": "长圆柱体",
+      "color": "silver",
+      "object_name": "l_shaped_hex_key"
+    },
+    {
+      "source": "IMG_2581.JPG",
+      "name": "obj04_basic_rigid_irregular_tape_roll_clear_large",
+      "label": "大卷透明封箱胶带",
+      "bbox": [
+        0.5,
+        0.055,
+        0.925,
+        0.375
+      ],
+      "transparent": true,
+      "category_code": "OBJ-04",
+      "major_category": "basic_rigid",
+      "major_category_zh": "基础几何刚体",
+      "subcategory": "irregular",
+      "subcategory_zh": "常规刚体",
+      "color": "clear",
+      "object_name": "tape_roll",
+      "size": "large",
+      "opacity_regions": [
+        {
+          "axis": "radial_principal",
+          "range": [
+            0.84,
+            1.1
+          ],
+          "opacity": 0.45,
+          "min_luminance": 0.45,
+          "enforce": true
+        }
+      ],
+      "opacity_note": "Clear outer tape layers only: radial distance in the plane perpendicular to the principal cylinder axis. Keep inner paper/plastic core and dark printed text opaque. Opacity is an artistic approximation."
+    },
+    {
+      "source": "IMG_2581.JPG",
+      "name": "obj02_basic_rigid_wide_mouth_container_cylindrical_container_white",
+      "label": "白色圆柱容器",
+      "bbox": [
+        0.17,
+        0.305,
+        0.47,
+        0.55
+      ],
+      "transparent": false,
+      "category_code": "OBJ-02",
+      "major_category": "basic_rigid",
+      "major_category_zh": "基础几何刚体",
+      "subcategory": "wide_mouth_container",
+      "subcategory_zh": "广口瓶罐",
+      "color": "white",
+      "object_name": "cylindrical_container"
+    },
+    {
+      "source": "IMG_2581.JPG",
+      "name": "obj04_basic_rigid_irregular_tape_roll_clear_medium",
+      "label": "中卷透明胶带",
+      "bbox": [
+        0.56,
+        0.445,
+        0.88,
+        0.64
+      ],
+      "transparent": true,
+      "category_code": "OBJ-04",
+      "major_category": "basic_rigid",
+      "major_category_zh": "基础几何刚体",
+      "subcategory": "irregular",
+      "subcategory_zh": "常规刚体",
+      "color": "clear",
+      "object_name": "tape_roll",
+      "size": "medium",
+      "opacity_regions": [
+        {
+          "axis": "radial_principal",
+          "range": [
+            0.84,
+            1.1
+          ],
+          "opacity": 0.45,
+          "min_luminance": 0.45,
+          "enforce": true
+        }
+      ],
+      "opacity_note": "Clear outer tape layers only: radial distance in the plane perpendicular to the principal cylinder axis. Keep inner paper/plastic core and dark printed text opaque. Opacity is an artistic approximation."
+    },
+    {
+      "source": "IMG_2581.JPG",
+      "name": "obj04_basic_rigid_irregular_hollow_cylindrical_housing_black",
+      "label": "黑色中空圆柱壳体",
+      "bbox": [
+        0.185,
+        0.59,
+        0.45,
+        0.805
+      ],
+      "transparent": false,
+      "category_code": "OBJ-04",
+      "major_category": "basic_rigid",
+      "major_category_zh": "基础几何刚体",
+      "subcategory": "irregular",
+      "subcategory_zh": "常规刚体",
+      "color": "black",
+      "object_name": "hollow_cylindrical_housing"
+    },
+    {
+      "source": "IMG_2581.JPG",
+      "name": "obj04_basic_rigid_irregular_tape_roll_clear_small",
+      "label": "小卷透明胶带",
+      "bbox": [
+        0.555,
+        0.675,
+        0.795,
+        0.85
+      ],
+      "transparent": true,
+      "category_code": "OBJ-04",
+      "major_category": "basic_rigid",
+      "major_category_zh": "基础几何刚体",
+      "subcategory": "irregular",
+      "subcategory_zh": "常规刚体",
+      "color": "clear",
+      "object_name": "tape_roll",
+      "size": "small",
+      "opacity_regions": [
+        {
+          "axis": "radial_principal",
+          "range": [
+            0.84,
+            1.1
+          ],
+          "opacity": 0.45,
+          "min_luminance": 0.45,
+          "enforce": true
+        }
+      ],
+      "opacity_note": "Clear outer tape layers only: radial distance in the plane perpendicular to the principal cylinder axis. Keep inner paper/plastic core and dark printed text opaque. Opacity is an artistic approximation."
+    }
+  ],
+  "naming_convention": "category_code_major_category_subcategory_object_name_color_size_instance; lowercase English snake_case"
+}

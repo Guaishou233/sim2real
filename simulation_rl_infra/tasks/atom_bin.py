@@ -12,12 +12,12 @@ def _half_extents_xy(pose, size):
 
 
 class MedicineBin:
-    def __init__(self, runtime):
+    def __init__(self, runtime, name="WhiteBin"):
         import torch
         import warp as wp
         from pxr import Usd, UsdGeom
 
-        root = runtime.sim.stage.GetPrimAtPath(runtime.scene_root + "/WhiteBin")
+        root = runtime.sim.stage.GetPrimAtPath(runtime.scene_root + "/" + name)
         if not root:
             raise ValueError("The ATOM scene is missing its white bin")
         self.floor_path = str(root.GetPath().AppendChild("Floor"))

@@ -1,0 +1,184 @@
+{
+  "schema_version": 1,
+  "version": "V1",
+  "created_at": "2026-12-11T11:10:07+08:00",
+  "description": "当前 V5 持续生成任务的机器人初始关节姿态；已合并躯干覆盖、mode3 张手命令及 V4 手部增益和从关节联动。",
+  "dataset_version": "V5",
+  "coordinate_semantics": "URDF joint coordinates; joints_rad in radians, joints_deg in degrees; hand V4 gains applied once and mimic joints resolved; fixed URDF joints omitted.",
+  "sources": {
+    "generation_config": {
+      "path": "med_box_pick_place_sdg/configs/streaming.json",
+      "sha256": "50a6c5513c52a6ad5ab85c9f3e8dd0e67cd401516e3a6e07e22dc2c0d03bd4b8"
+    },
+    "reference_pose": {
+      "path": "med_box_pick_place_sdg/configs/initial_pose.json",
+      "sha256": "f592a81f776429b8fdc105fa0f181db368448a79e1c1a52aaa5a7d760c61a891"
+    },
+    "hand_model": {
+      "path": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse_assets_versions/atom_assets/hands/hand_model_V4.json",
+      "sha256": "3f383648be185102339fb7dd869dd43b86a31383ead9a4814781d39eff49fd31"
+    },
+    "robot_urdf": {
+      "path": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_pick_place_sdg_inverse_assets_versions/atom_assets/robot/robot.urdf",
+      "sha256": "9e6bce043e6c8da7cbe6ed9d6e04531ce42478e7bfcad82bcd5963815dcdcc64"
+    },
+    "verified_runtime_configs": [
+      {
+        "host": "8091",
+        "path": "/mnt/QuicRobotNAS-disk1/xunwu/data/gpp_sdg/261210_med_box_pick_place_sdg/V5/hosts/8091/batch_config.json",
+        "sha256": "9a9a2c0ecd0afd6ffbedbe0dcef62e589ca75d065fa80bf8c89593be0300fcd4"
+      },
+      {
+        "host": "8098",
+        "path": "/mnt/QuicRobotNAS-disk1/xunwu/data/gpp_sdg/261210_med_box_pick_place_sdg/V5/hosts/8098/batch_config.json",
+        "sha256": "9a9a2c0ecd0afd6ffbedbe0dcef62e589ca75d065fa80bf8c89593be0300fcd4"
+      }
+    ]
+  },
+  "initial_joint_overrides_deg": {
+    "crus_pitch_joint": -16.0,
+    "thigh_pitch_joint": 41.0,
+    "plevis_pitch_joint": 5.0,
+    "body_yaw_joint": 0.0
+  },
+  "joints_rad": {
+    "left_wheel_joint": 0.0,
+    "right_wheel_joint": 0.0,
+    "crus_pitch_joint": -0.2792526803190927,
+    "thigh_pitch_joint": 0.7155849933176751,
+    "plevis_pitch_joint": 0.08726646259971647,
+    "body_yaw_joint": 0.0,
+    "head_yaw_joint": 0.00012195110321044922,
+    "head_pitch_joint": 0.3998680114746094,
+    "left_shoulder_pitch_joint": 0.10679101943969727,
+    "left_shoulder_roll_joint": 0.5805063247680664,
+    "left_shoulder_yaw_joint": 0.2656986713409424,
+    "left_elbow_pitch_joint": -0.3725435733795166,
+    "left_elbow_roll_joint": -0.5751419067382812,
+    "left_wirst_pitch_joint": -0.0009146928787231445,
+    "left_wirst_yaw_joint": 0.0002276897430419922,
+    "right_shoulder_pitch_joint": 0.10647034645080566,
+    "right_shoulder_roll_joint": -0.580366849899292,
+    "right_shoulder_yaw_joint": -0.2653653621673584,
+    "right_elbow_pitch_joint": -0.3725411891937256,
+    "right_elbow_roll_joint": 0.5750627517700195,
+    "right_wirst_pitch_joint": -0.0005919933319091797,
+    "right_wirst_yaw_joint": -0.00018787384033203125,
+    "lh_thumb_cmc_yaw": 1.04,
+    "lh_thumb_cmc_pitch": 0.1493704923773791,
+    "lh_thumb_ip": 0.34205842754419813,
+    "lh_index_mcp_pitch": 0.2096360115433275,
+    "lh_index_dip": 0.18657605027356147,
+    "lh_middle_mcp_pitch": 0.28235294117647053,
+    "lh_middle_dip": 0.2512941176470588,
+    "lh_ring_mcp_pitch": 1.6,
+    "lh_ring_dip": 1.4240000000000002,
+    "lh_pinky_mcp_pitch": 1.6,
+    "lh_pinky_dip": 1.4240000000000002,
+    "rh_thumb_cmc_yaw": 1.04,
+    "rh_thumb_cmc_pitch": 0.16402007808634952,
+    "rh_thumb_ip": 0.30507734524061014,
+    "rh_index_mcp_pitch": 0.20908040616483572,
+    "rh_index_dip": 0.1860815614867038,
+    "rh_middle_mcp_pitch": 0.2774036775449744,
+    "rh_middle_dip": 0.24688927301502722,
+    "rh_ring_mcp_pitch": 1.6,
+    "rh_ring_dip": 1.4240000000000002,
+    "rh_pinky_mcp_pitch": 1.6,
+    "rh_pinky_dip": 1.4240000000000002
+  },
+  "joints_deg": {
+    "left_wheel_joint": 0.0,
+    "right_wheel_joint": 0.0,
+    "crus_pitch_joint": -16.0,
+    "thigh_pitch_joint": 41.0,
+    "plevis_pitch_joint": 5.0,
+    "body_yaw_joint": 0.0,
+    "head_yaw_joint": 0.006987283520923045,
+    "head_pitch_joint": 22.91074941978389,
+    "left_shoulder_pitch_joint": 6.118674703794182,
+    "left_shoulder_roll_joint": 33.260562389860894,
+    "left_shoulder_yaw_joint": 15.22341249006956,
+    "left_elbow_pitch_joint": -21.345174439368588,
+    "left_elbow_roll_joint": -32.95320387721032,
+    "left_wirst_pitch_joint": -0.05240804150150784,
+    "left_wirst_yaw_joint": 0.013045661314724354,
+    "right_shoulder_pitch_joint": 6.100301494926849,
+    "right_shoulder_roll_joint": -33.25257106853198,
+    "right_shoulder_yaw_joint": -15.204315281150205,
+    "right_elbow_pitch_joint": -21.345037835585188,
+    "right_elbow_roll_joint": 32.94866863160143,
+    "right_wirst_pitch_joint": -0.033918719418283325,
+    "right_wirst_yaw_joint": -0.010764378131940096,
+    "lh_thumb_cmc_yaw": 59.58761069360562,
+    "lh_thumb_cmc_pitch": 8.558298797014857,
+    "lh_thumb_ip": 19.598504245164023,
+    "lh_index_mcp_pitch": 12.011258695388474,
+    "lh_index_dip": 10.690020238895741,
+    "lh_middle_mcp_pitch": 16.17763186251736,
+    "lh_middle_dip": 14.398092357640449,
+    "lh_ring_mcp_pitch": 91.67324722093173,
+    "lh_ring_dip": 81.58919002662924,
+    "lh_pinky_mcp_pitch": 91.67324722093173,
+    "lh_pinky_dip": 81.58919002662924,
+    "rh_thumb_cmc_yaw": 59.58761069360562,
+    "rh_thumb_cmc_pitch": 9.397658229754027,
+    "rh_thumb_ip": 17.479644307342493,
+    "rh_index_mcp_pitch": 11.979424852126126,
+    "rh_index_dip": 10.661688118392252,
+    "rh_middle_mcp_pitch": 15.894059944735039,
+    "rh_middle_dip": 14.145713350814185,
+    "rh_ring_mcp_pitch": 91.67324722093173,
+    "rh_ring_dip": 81.58919002662924,
+    "rh_pinky_mcp_pitch": 91.67324722093173,
+    "rh_pinky_dip": 81.58919002662924
+  },
+  "locked_torso_joints": [
+    "crus_pitch_joint",
+    "thigh_pitch_joint",
+    "plevis_pitch_joint",
+    "body_yaw_joint"
+  ],
+  "active_arm_joints": [
+    "left_shoulder_pitch_joint",
+    "left_shoulder_roll_joint",
+    "left_shoulder_yaw_joint",
+    "left_elbow_pitch_joint",
+    "left_elbow_roll_joint",
+    "left_wirst_pitch_joint",
+    "left_wirst_yaw_joint"
+  ],
+  "hands": {
+    "mode": "mode3",
+    "closure": 0.0,
+    "raw_channel_order": [
+      "thumb_cmc_pitch",
+      "thumb_cmc_yaw",
+      "index_mcp_pitch",
+      "middle_mcp_pitch",
+      "ring_mcp_pitch",
+      "pinky_mcp_pitch"
+    ],
+    "left_raw": [
+      178,
+      60,
+      220,
+      210,
+      0,
+      0
+    ],
+    "right_raw": [
+      178,
+      60,
+      220,
+      210,
+      0,
+      0
+    ],
+    "fixed_fingers": [
+      "ring",
+      "pinky"
+    ],
+    "joint_gains_applied_once": true
+  }
+}

@@ -11,12 +11,12 @@ from PIL import Image
 from scipy.ndimage import distance_transform_edt
 from scipy.spatial.transform import Rotation
 
+from simulation_rl_infra.data.atom_cameras import VIEWS as CAMERAS
 from simulation_rl_infra.data.video import write_timestamped_mp4
 from simulation_rl_infra.robots.atom import ARM_AXES
 from simulation_rl_infra.sim_tensors import as_torch
 
 
-CAMERAS = ("top", "left_wrist", "right_wrist")
 MASK_KINDS = ("visible", "amodal")
 SIDES = ("left", "right")
 HAND_AXES = ("thumb_cmc_pitch", "thumb_cmc_yaw", "index_mcp_pitch", "middle_mcp_pitch",
@@ -138,6 +138,7 @@ class AtomEpisodeWriter:
         if route is not None:
             self.scene.update(json.loads(_json(route)))
         robot = env.runtime.robot
+        self.camera_parameters = getattr(env.runtime, "atom_calibration", None)
         self.joint_names = tuple(robot.joint_names)
         self.joint26_ids = [self.joint_names.index(name) for name in JOINT26]
         self.body_ids = [robot.body_names.index(name) for name in (REFERENCE, *TIPS)]
@@ -203,11 +204,19 @@ class AtomEpisodeWriter:
             "measured_joint26_rad": measured26, "command_joint26_rad": command[self.joint26_ids].astype(np.float64),
             "measured_EEF30": eef30, "measured_EEF20_compat": eef20,
             "world_reference_transform": world[0], "world_left_tip_transform": world[1],
-            "world_right_tip_transform": world[2], "camera_steps": [tick] * 3, "camera_times_s": [time_s] * 3,
+            "world_right_tip_transform": world[2], "camera_steps": [tick] * len(CAMERAS),
+            "camera_times_s": [time_s] * len(CAMERAS),
             "action": applied, "requested_action": requested,
             "joint_state": np.asarray(observation["joint_state"]).reshape(16).copy(),
             "medicine_poses_world_xyzw": np.asarray(observation[env.observation_key]).copy(), "done": bool(done),
         })
+        if self.camera_parameters is not None:
+            # Sample the same optical poses used for the target silhouettes.
+            sensors = [env.runtime.scene[view].data for view in CAMERAS]
+            self.samples[-1]["camera_poses_world_xyzw"] = np.array([
+                np.r_[as_torch(cam.pos_w)[0].cpu().numpy(), as_torch(cam.quat_w_ros)[0].cpu().numpy()]
+                for cam in sensors
+            ])
         if done:
             timing = env.phase_timing()
             if timing["physics_steps"] != tick:
@@ -255,6 +264,11 @@ class AtomEpisodeWriter:
                 "is_success": "episode outcome repeated for all frames",
             },
         }
+        if self.camera_parameters is not None:
+            manifest["camera_parameters"] = self.camera_parameters
+            manifest["robot_camera_clipping_m"] = [.05, 100.]
+            manifest["state_layout"]["camera_poses_world_xyzw"] = (
+                "camera_order, world XYZ (m) + XYZW quaternion, OpenCV optical axes right/down/forward")
         (self._staging / "episode.json").write_text(_json(manifest), encoding="utf-8")
         if self.path.exists():
             raise FileExistsError(self.path)

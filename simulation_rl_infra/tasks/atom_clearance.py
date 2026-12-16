@@ -39,11 +39,17 @@ class ArmBoxes:
         names = getattr(asset, f"{side}_arm_joints")
         prefix = "lh_" if side == "left" else "rh_"
         # Joint input = coefficients @ [commanded angles (degrees), opening (%), 1].
+        from simulation_rl_infra.robots.action_adapter import GripperVia
+        active = asset.gripper_command(side, "open")
+        self.via = GripperVia.build([(k, asset.gripper_close[k], o) for k, o in active.items()],
+                                    asset.gripper_via, asset.gripper_via_start) if asset.gripper_via else None
+        residual = {} if self.via is None else self.via.residual.copy()
+        self.hand_offsets = []
         coeff = {}
         for i, name in enumerate(names):
             coeff[name] = np.eye(9)[i] * np.pi / 180
         for name, value in asset.default_joint_pose.items():
-            coeff[name] = np.eye(9)[-1] * value
+            coeff.setdefault(name, np.eye(9)[-1] * value)
         for name, closed in asset.gripper_close.items():
             coeff[name] = np.eye(9)[-1] * closed + np.eye(9)[-2] * (asset.gripper_open[name] - closed) / 100
         self.segments = []
@@ -81,10 +87,13 @@ class ArmBoxes:
                     axis["XYZ".index(prim.GetAttribute("physics:axis").Get())] = 1.
                     mimic = prim.GetRelationship("newton:mimicJoint").GetTargets()
                     if mimic:
-                        command = coeff[mimic[0].name] * prim.GetAttribute("newton:mimicCoef1").Get()
+                        scale = prim.GetAttribute("newton:mimicCoef1").Get()
+                        command = coeff[mimic[0].name] * scale
+                        residual[prim.GetName()] = residual.get(mimic[0].name, 0.) * scale
                     else:
                         command = coeff[prim.GetName()]
                 link_id = len(self.segments) + 1
+                self.hand_offsets.append(residual.get(prim.GetName(), 0.))
                 self.segments.append((links[parent.name], origin, axis, command, np.linalg.inv(child_frame)))
                 links[child.name] = link_id
                 body = stage.GetPrimAtPath(child)
@@ -107,16 +116,42 @@ class ArmBoxes:
         self.centers = np.array([x[1] for x in self.bounds])
         self.half = np.array([x[2] for x in self.bounds])
 
+    def palm_jacobian(self, radians):
+        """Local FK and geometric Jacobian for the seven actuated arm joints."""
+        ids = []
+        link = self.palm_id
+        while link:
+            ids.append(link - 1)
+            link = self.segments[link - 1][0]
+        frame = np.tile(np.eye(4), (len(radians), 1, 1))
+        origins, axes = [], []
+        for i in reversed(ids):
+            _, origin, axis, cmd, child = self.segments[i]
+            frame = frame @ origin
+            if axis.any():
+                assert np.argmax(np.abs(cmd)) == len(axes)
+                origins.append(frame[:, :3, 3])
+                angles = radians[:, len(axes)]
+                axes.append(frame[:, :3, :3] @ axis)
+                motion = Rotation.from_rotvec(angles[:, None] * axis).as_matrix()
+                frame[:, :3, :3] = frame[:, :3, :3] @ motion
+            frame = frame @ child
+        axes = np.stack(axes, axis=1)
+        tangent = np.cross(axes, frame[:, None, :3, 3] - np.stack(origins, axis=1))
+        jac = np.concatenate([tangent, axes], axis=2).transpose(0, 2, 1)
+        return frame, jac
+
     def world_boxes(self, actions, position, rotation):
         inputs = np.column_stack([actions, np.ones(len(actions))])
         world = np.tile(np.eye(4), (len(inputs), 1, 1))
         world[:, :3, :3] = rotation.as_matrix()
         world[:, :3, 3] = position
         frames = [world]
-        for parent, origin, axis, command, child_inverse in self.segments:
+        weight = self.via.weight(inputs[:, 7] / 100.) if self.via else 0.
+        for (parent, origin, axis, command, child_inverse), delta in zip(self.segments, self.hand_offsets, strict=True):
             frame = frames[parent] @ origin
             if np.any(axis):
-                angles = inputs @ command
+                angles = inputs @ command + weight * delta
                 motion = Rotation.from_rotvec(angles[:, None] * axis).as_matrix()
                 frame[:, :3, :3] = frame[:, :3, :3] @ motion
             frames.append(frame @ child_inverse)

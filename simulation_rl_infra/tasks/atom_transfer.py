@@ -6,6 +6,7 @@ from scipy.spatial.transform import Rotation, Slerp
 
 from simulation_rl_infra.tasks.atom_clearance import arm_boxes, box_gap, checked_gap, static_boxes
 from simulation_rl_infra.tasks.atom_reach import MAX_PINCH_WIDTH
+from simulation_rl_infra.tasks.atom_motion import linear_grasps, path_cost, trajectory
 
 
 @dataclass
@@ -298,6 +299,27 @@ def _handoff_approach_variants(keyframes, receiver_slice, wait_action, *, carry_
     yield [*prefix, *donor_only, (hold[0], waiting, wait_seconds), settled, *exchange]
 
 
+def _clear_pick_approach(arm, sl, initial, frames, pose, size):
+    """Keep the entire open hand clear until intentional descent."""
+    phase, goal, duration = frames[0]
+    if phase not in ("approach", "donor_approach", "receiver_approach"):
+        return frames
+    model = arm_boxes(arm.side)
+    target = [(pose[:3], Rotation.from_quat(pose[3:]).as_matrix(), size)]
+    for raise_deg in (0., 8., 14., 20., 26., 32.):
+        prefix = [frames[0]]
+        if raise_deg:
+            mid = .5 * (initial + goal)
+            mid[sl][0] -= raise_deg
+            prefix = [(phase, mid, duration / 2), (phase, goal, duration / 2)]
+        points = trajectory(initial, prefix, 1/120)
+        q = np.vstack([initial[sl], *(x[sl] for _, x in points)])
+        geom, _ = model.world_boxes(q, arm.base_position, arm.rotation)
+        if checked_gap(geom, static_boxes(target, len(q)), model.hulls, threshold=.006) >= .006:
+            return [*prefix, *frames[1:]]
+    return None
+
+
 def _program(arms, slices, initial, frames, fixtures, pose, size, donor, receiver, tabletop=None,
              already_held=False, return_home=None, idle_home=None, receiver_wait=None, stage=False):
     keyframes = []
@@ -310,12 +332,20 @@ def _program(arms, slices, initial, frames, fixtures, pose, size, donor, receive
         keyframes.append((phase, command, seconds))
         current = command
     keyframes.append(("verify_place", current, 1.0))
+    if not already_held and keyframes[0][0] in ("approach", "donor_approach", "receiver_approach"):
+        picking = receiver if stage else donor
+        keyframes = _clear_pick_approach(arms[picking], slices[picking], initial, keyframes, pose, size)
+        if keyframes is None:
+            return None
     approaches = ((keyframes,) if receiver_wait is None else _handoff_approach_variants(
         keyframes, slices[receiver], receiver_wait, carry_phase="stage_transfer" if stage else "handoff_transfer"))
     for approach in approaches:
         returns = ((approach,) if return_home is None else _handoff_home_variants(
             approach, slices[donor], return_home, start_phase="receiver_approach" if stage else "transfer", initial=initial))
         for candidate in returns:
+            candidate = linear_grasps(arms, slices, initial, candidate, donor, receiver)
+            if candidate is None:
+                continue
             clearance = _trajectory_clearance(arms, slices, initial, candidate, fixtures, pose, size,
                                               donor, receiver, tabletop, already_held)
             if clearance is not None:
@@ -358,24 +388,26 @@ def _stage_program(arms, slices, initial, frames, fixtures, pose, size, donor, r
 
 def _trajectory_clearance(arms, slices, initial, keyframes, fixtures, pose, size, donor, receiver,
                           tabletop, already_held):
-    """Screen the same coordinated joint-space segments used by the controller."""
-    joint_samples = [initial]
-    phases = ["start"]
-    current = initial
-    for phase, command, _ in keyframes:
-        # Smoothstep traverses this same joint-space line. Sample at <=3
-        # degrees of arm movement or <=3 percentage points of tendon travel.
-        n = max(1, int(np.ceil(abs(command - current).max() / 3)))
-        joint_samples.extend(np.linspace(current, command, n + 1)[1:])
-        phases.extend([phase] * n)
-        current = command
-    joint_samples = np.asarray(joint_samples)
+    """Sample the interpolated controller path, including all approach ticks."""
+    samples = trajectory(initial, keyframes, 1/120, screen=True)
+    phases = ["start", *(name for name, _ in samples)]
+    joint_samples = np.vstack([initial, *(q for _, q in samples)])
     arm_geometry = []
     models = [arm_boxes(a.side) for a in arms]
     for arm, sl, model in zip(arms, slices, models, strict=True):
-        boxes, palm = model.world_boxes(joint_samples[:, sl], arm.base_position, arm.rotation)
+        commands = joint_samples[:, sl]
+        if hasattr(arm, "lower"):
+            radians = np.deg2rad(commands[:, :7])
+            if np.any(radians < arm.lower - 1e-5) or np.any(radians > arm.upper + 1e-5):
+                return None
+        boxes, palm = model.world_boxes(commands, arm.base_position, arm.rotation)
         arm_geometry.append((boxes, palm))
         centers, axes, halves = boxes
+        if not already_held and phases[1] in ("approach", "donor_approach", "receiver_approach"):
+            approach = np.isin(phases, ("start", phases[1]))
+            target = static_boxes([(pose[:3], Rotation.from_quat(pose[3:]).as_matrix(), size)], approach.sum())
+            if checked_gap((centers[approach], axes[approach], halves), target, model.hulls, threshold=.006) < .006:
+                return None
         if not model.clears_torso(boxes, arm.base_position, arm.rotation).all():
             return None
         if tabletop is not None:
@@ -407,7 +439,7 @@ def _trajectory_clearance(arms, slices, initial, keyframes, fixtures, pose, size
         world_object[:3, 3] = pose[:3]
         owner = donor if already_held else None
         local_object = np.linalg.inv(arm_geometry[donor][1][0]) @ world_object if already_held else None
-        trajectory = []
+        load_path = []
         for t, phase in enumerate(phases):
             if owner is not None:
                 world_object = arm_geometry[owner][1][t] @ local_object
@@ -417,8 +449,8 @@ def _trajectory_clearance(arms, slices, initial, keyframes, fixtures, pose, size
                 local_object = np.linalg.inv(arm_geometry[owner][1][t]) @ world_object
             if phase in ("release", "stage_release"):
                 owner = None
-            trajectory.append(world_object)
-        objects = np.asarray(trajectory)
+            load_path.append(world_object)
+        objects = np.asarray(load_path)
         carried = (objects[:, None, :3, 3], objects[:, None, :3, :3], size[None] / 2)
         if fixtures and box_gap(carried, fixed, threshold=.002) < .002:
             return None
@@ -462,7 +494,7 @@ def _trajectory_clearance(arms, slices, initial, keyframes, fixtures, pose, size
 def plan_transfer(arms, arm_slices, initial, pose, size, destination, receiver, *,
                   handoff_centers=(), stage_centers=(), allow_direct=True, allow_handoff=True,
                   bin_rim_z=None, bin_inner_xy=None, bin_wall_thickness=.006, obstacles=(), tabletop=None,
-                  pickup_seed=None, idle_home=None, returning_donor_home=None):
+                  pickup_seed=None, idle_home=None, returning_donor_home=None, home=None):
     """Choose the first feasible ordered route for this particular bin and receiver.
 
     All centers are world XYZ resting/held carton centers. Obstacles are
@@ -475,7 +507,7 @@ def plan_transfer(arms, arm_slices, initial, pose, size, destination, receiver, 
     pose, size, destination = map(np.asarray, (pose, size, destination))
     donor = 1 - receiver
     parked = [initial[sl][:-1] for sl in arm_slices]
-    donor_home = initial[arm_slices[donor]].copy()
+    donor_home = (initial if home is None else home)[arm_slices[donor]].copy()
     half_height = abs(Rotation.from_quat(pose[3:]).as_matrix()[2]) @ size / 2
     rim_z = destination[2] if bin_rim_z is None else bin_rim_z + half_height + .025
     fixtures = _fixture_boxes(destination, size, pose[3:], bin_inner_xy, bin_rim_z, bin_wall_thickness, obstacles)
@@ -484,6 +516,16 @@ def plan_transfer(arms, arm_slices, initial, pose, size, destination, receiver, 
         routes.append(("direct", receiver, _direct(arms[receiver], parked[receiver], pose, size,
                                                    destination, receiver, rim_z, pickup_seed,
                                                    pick_prefix="receiver_" if returning_donor_home is not None else "")))
+        if pickup_seed is None:
+            # A locally valid grasp can force the elbow through the torso
+            # later in the carry. Re-seed the full route, never the start state.
+            sign = 1. if receiver == 0 else -1.
+            alternative_seeds = (
+                np.array([20., 25.*sign, 20.*sign, 0., -35.*sign, 15., -25.*sign]),
+                np.array([0., 45.*sign, -20.*sign, -49., -20.*sign, 0., 0.]),
+            )
+            routes.append(("direct", receiver, (candidate for seed in alternative_seeds
+                for candidate in _direct(arms[receiver], seed, pose, size, destination, receiver, rim_z, None))))
     exchange = tuple(np.asarray(p) for p in handoff_centers)
     if allow_handoff and exchange:
         routes.append(("handoff", donor, _airborne(arms, parked, pose, size, destination, donor,
@@ -492,8 +534,15 @@ def plan_transfer(arms, arm_slices, initial, pose, size, destination, receiver, 
     if stages:
         routes.append(("stage", donor, _staged(arms, parked, pose, size, destination, donor,
                                               receiver, stages, rim_z, donor_home)))
-    for route, first, candidates in routes:
+    direct_proposed = False
+    for priority, (route, first, candidates) in enumerate(routes):
+        if priority and route == "direct" and not direct_proposed:
+            continue
+        best = None
+        best_cost = np.inf
         for waypoint, frames in candidates:
+            if route == "direct":
+                direct_proposed = True
             if route == "stage":
                 plan = _stage_program(arms, arm_slices, initial, frames, fixtures, pose, size, donor, receiver,
                                       tabletop, waypoint, donor_home, initial[arm_slices[receiver]])
@@ -516,12 +565,19 @@ def plan_transfer(arms, arm_slices, initial, pose, size, destination, receiver, 
                     strip[2] = 0.
                     plan.receiver_strip_local = Rotation.from_quat(pose[3:]).inv().apply(strip)
                     plan.original_orientation = pose[3:].copy()
-                    plan.donor_home = parked[donor].copy()
+                    plan.donor_home = donor_home[:-1].copy()
                     plan.donor_opening = arms[donor].grasp_open_percent
                     plan.donor_home_opening = donor_home[-1]
                     plan.receiver_wait_action = wait_action
                     plan.receiver_home = initial[arm_slices[receiver]].copy()
-                return plan
+                if not keyframes or returning:
+                    return plan
+                score = path_cost(arms, arm_slices, initial, keyframes, gap)
+                if best is not None:
+                    return plan if score < best_cost else best
+                best, best_cost = plan, score
+        if best is not None:
+            return best
     return None
 
 
@@ -561,11 +617,18 @@ def plan_handoff_reception(arms, arm_slices, state, measured_pose, size, destina
         return None
     carry_height = bin_rim_z + abs(axes[2]) @ size / 2 + .025
     fixtures = _fixture_boxes(dest, size, pose[3:], bin_inner_xy, bin_rim_z, bin_wall_thickness, obstacles)
-    for heading in (1, -1):
+    # If slip pushes a wrist onto a joint limit, try moving only the
+    # pre-contact waypoint. Keep the final grip strip and opposing faces.
+    for heading, shift in ((1, 0.), (-1, 0.), (1, .007), (-1, .007),
+                           (1, .014), (-1, .014), (1, -.008), (-1, -.008)):
+        approach = .065 * receiver_out + [0., 0., .05]
+        if shift:
+            approach += shift * (taking.rotation.apply([0., 1., 0.]) - [0., 0., 1.])
         reach = taking.grasp_plan(pose[:3], pose[3:], taking_state[:-1], size, offset_w=strip,
                                   pinch_axis=pinch, heading_sign=heading, splay=np.deg2rad(30),
-                                  approach_w=.065 * receiver_out + [0., 0., .05], lift=False)
-        if reach is None:
+                                  approach_w=approach, lift=False)
+        if (reach is None or np.max(abs(reach[0] - taking_state[:-1])) > 45.
+                or np.max(abs(reach[1] - reach[0])) > 60.):
             continue
         grip = taking.grasp_open_percent
         # Preserve the loaded servo target across the measured-pose replan.
@@ -627,3 +690,26 @@ def plan_held_staging(arms, arm_slices, state, measured_pose, size, destination,
         if result is not None:
             return result
     return None
+
+
+def pickup_retreat(arms, slices, state, pose, size, destination, plan, history, *,
+                   bin_rim_z, bin_inner_xy, tabletop, obstacles):
+    """Back out along the just-executed open-hand stroke, then reobserve."""
+    moving = history[-1][0].removeprefix("donor_")
+    phase = "approach" if moving == "approach" else "descend"
+    path = [q for name, q in history if name.removeprefix("donor_") == phase]
+    if not path:
+        return None
+    # In descent, retrace to hover. For a premature sweep, back out only
+    # partway. Never command the carton or infer a successful contact.
+    count = len(path) if phase == "descend" else min(len(path), 72)
+    commands = path[-count:][::-1]
+    knots = commands[::16] + [commands[-1]]
+    frames = [("pickup_retreat", q, .95 / len(knots)) for q in knots]
+    frames.append(("pickup_recheck", knots[-1], .30))
+    for arm in arms:
+        arm._update_frame()
+    fixtures = _fixture_boxes(destination, size, pose[3:], bin_inner_xy, bin_rim_z, .006, obstacles)
+    gap = _trajectory_clearance(arms, slices, state, frames, fixtures, pose, size,
+                                plan.donor, plan.receiver, tabletop, False)
+    return frames if gap is not None else None

@@ -11,6 +11,45 @@ from simulation_rl_infra.envs.atom_medicine_env import AtomMedicineEnv
 from simulation_rl_infra.tasks.lemo_tabletop import SQUARE_CORNERS, Tabletop
 
 
+def test_atom_v1_table_uses_matching_visual_and_support_geometry():
+    from pathlib import Path
+    from pxr import Usd, UsdGeom, UsdPhysics, UsdShade
+    from simulation_rl_infra.paths import assets_dir
+
+    scene = assets_dir() / "Sences/AtomMedicineTable.usda"
+    mask = Usd.StagePopulationMask(["/World/TableV1", "/World/GroundPlane", "/World/atompoint"])
+    stage = Usd.Stage.OpenMasked(str(scene), mask)
+    assert not stage.GetCompositionErrors()
+    assert not stage.GetRootLayer().GetPrimAtPath("/World/table_low_327").active
+    env = object.__new__(AtomMedicineEnv)
+    top = stage.GetPrimAtPath(env.table_path)
+    table = top.GetParent()
+    visual = table.GetChild("PhotoTop")
+    assert UsdGeom.Imageable(top).ComputeVisibility() == "invisible"
+    assert not visual.HasAPI(UsdPhysics.CollisionAPI)
+    assert sum(p.HasAPI(UsdPhysics.CollisionAPI) for p in table.GetChildren()) == 7
+    bounds = UsdGeom.BBoxCache(Usd.TimeCode.Default(), ["default"], False, True)
+    slab = bounds.ComputeWorldBound(visual).ComputeAlignedRange()
+    surface = env._read_tabletop(top)
+    assert surface.height == pytest.approx(slab.GetMax()[2])
+    assert tuple(slab.GetSize()) == pytest.approx((1.3, .4, .02))
+    vertices = surface.triangles_xy.reshape(-1, 2)
+    np.testing.assert_allclose(vertices.min(0), np.array(slab.GetMin())[:2])
+    np.testing.assert_allclose(vertices.max(0), np.array(slab.GetMax())[:2])
+    floor = UsdGeom.XformCache().GetLocalToWorldTransform(stage.GetPrimAtPath("/World/GroundPlane"))
+    assert surface.height - floor.ExtractTranslation()[2] == pytest.approx(.897474285)
+    assert bounds.ComputeWorldBound(table).ComputeAlignedRange().GetMin()[2] == pytest.approx(floor.ExtractTranslation()[2])
+    material, _ = UsdShade.MaterialBindingAPI(top).ComputeBoundMaterial("physics")
+    contact = UsdPhysics.MaterialAPI(material.GetPrim())
+    assert contact.GetStaticFrictionAttr().Get() == pytest.approx(.32)
+    assert contact.GetDynamicFrictionAttr().Get() == pytest.approx(.22)
+    assert contact.GetRestitutionAttr().Get() == pytest.approx(.18)
+    visual_material, _ = UsdShade.MaterialBindingAPI(visual).ComputeBoundMaterial()
+    shader = visual_material.GetPrim().GetChild("Shader")
+    textures = [attr.Get() for attr in shader.GetAttributes() if attr.GetName().endswith("_texture")]
+    assert len(textures) == 4 and all(Path(tex.resolvedPath).is_file() for tex in textures)
+
+
 def make_scene(seed):
     env = object.__new__(AtomMedicineEnv)
     env.rng = np.random.default_rng(seed)

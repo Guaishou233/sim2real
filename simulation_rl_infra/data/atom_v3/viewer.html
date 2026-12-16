@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ATOM 药盒抓放 · V3</title>
+<style>
+:root {
+  color-scheme:light dark;
+  --paper:light-dark(#fafaf8,#181b1c);
+  --ink:light-dark(#142423,#ebf4f1);
+  --soft:light-dark(#516260,#b0bfbe);
+  --rule:light-dark(#d6dfdd,#384443);
+  --panel:light-dark(#eff3f0,#252e2c);
+  --accent:light-dark(#096554,#76dec9);
+  --carton:light-dark(#c46913,#ffb560);
+  --bin:light-dark(#2566a1,#88c4ff);
+  --fade:color-mix(in srgb,var(--bin) 12%,var(--paper));
+  --tag:#101d20db;
+}
+*{box-sizing:border-box}
+body{background:var(--paper);color:var(--ink);margin:0;font:14px/1.55 system-ui,"Noto Sans CJK SC",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1290px;padding:24px 4vw;margin:auto}
+header,.files,.track,.line,.brand,.target,.phases{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+header,.line,.files{justify-content:space-between}
+h1,h2,p,figure,dl,dd{margin:0}
+h1{font-weight:650;font-size:23px;letter-spacing:.02em}
+h2{font-size:17px;font-weight:600}
+a{color:var(--accent);text-underline-offset:4px}
+small,.muted,dt,footer,.counter{font-size:13px;color:var(--soft)}
+button,select{font:inherit;color:inherit;cursor:pointer;background:transparent;border:1px solid var(--rule);border-radius:7px;padding:8px 12px}
+select{margin-left:7px;background:var(--paper);font-weight:500}
+button:hover{background:var(--panel)}
+.brand strong{line-height:1;letter-spacing:.09em;color:var(--accent);padding-right:15px;border-right:1px solid var(--rule)}
+#tabs{display:grid;grid-template-columns:repeat(5,1fr);margin:22px 0 16px;gap:6px}
+#tabs button{padding:10px 3px;display:flex;gap:8px;align-items:center;justify-content:center}
+#tabs span{font:12px monospace;opacity:.8}
+#tabs button[aria-pressed=true],#play{color:var(--paper);background:var(--accent);border-color:var(--accent);font-weight:600}
+.work{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,26%);gap:25px}
+.feeds{display:grid;grid-template-columns:2.02fr 1fr;align-items:center;gap:6px}
+.wrists{display:grid;gap:6px}
+figure{position:relative}
+video{width:100%;aspect-ratio:4/3;display:block;object-fit:contain;background:var(--panel);border-radius:6px}
+figcaption{position:absolute;left:9px;top:9px;padding:3px 8px;border-radius:4px;background:var(--tag);color:white;font-size:12px}
+.track{margin:14px 0 6px}
+#play{min-width:68px}
+input{min-width:65px;flex:1;accent-color:var(--accent);height:28px;cursor:pointer}
+.counter{min-width:98px;text-align:right}
+.phases{gap:5px}
+.phases button{border:0;color:var(--soft);font-size:13px;padding:6px 9px}
+.phases button[aria-current=true]{text-decoration:underline;text-underline-offset:5px;color:var(--accent);font-weight:650;background:var(--panel)}
+#warning:empty{display:none}
+#warning{padding-top:8px}
+aside{display:flex;flex-direction:column;gap:14px}
+.target{border-bottom:1px solid var(--rule);padding-bottom:16px;flex-wrap:nowrap}
+.target img{width:82px;height:70px;object-fit:contain}
+#change{color:var(--accent);font-weight:550;line-height:1.6}
+#map{width:100%;display:block;background:var(--panel);border-radius:7px;aspect-ratio:3.25;margin:8px 0}
+.legend{font-size:12px;display:flex;gap:12px;flex-wrap:wrap;color:var(--soft)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;background:var(--soft)}
+.legend i.pick{background:var(--carton)}
+.legend i.bin{background:var(--fade);border:1.5px solid var(--bin)}
+dl{display:grid;grid-template-columns:auto 1fr;row-gap:7px;align-items:baseline}
+dd{text-align:right}
+.other{border-top:1px solid var(--rule);padding-top:10px}
+.files{margin-top:22px;padding-top:17px;border-top:1px solid var(--rule);font-size:13px}
+.files div,footer{display:flex;gap:16px;flex-wrap:wrap}
+footer{margin-top:18px;align-items:center}
+@media(min-width:1300px){main{padding-inline:44px}}
+@media(max-width:940px){
+ .work{grid-template-columns:100%;gap:16px}
+ aside{display:grid;grid-template-columns:1fr 1fr;column-gap:24px}
+ .target{border:0;padding:0}
+ .other{grid-column:1/-1}
+ #tabs button{flex-direction:column;gap:3px}
+}
+@media(max-width:620px){
+ main{padding:16px 12px}h1{font-size:19px}
+ #tabs{gap:3px;margin:14px 0 10px}#tabs button{font-size:12px;padding:8px 0;text-wrap:balance}
+ .feeds{grid-template-columns:100%}.wrists{grid-template-columns:1fr 1fr}
+ .track{gap:7px;margin:8px 0}.counter{font-size:12px;min-width:auto}
+ aside{display:flex}.line{gap:6px}.files div{gap:12px}
+ .phases{gap:1px}.phases button{padding:7px 6px}
+}
+@media(pointer:coarse){button,select,input{min-height:44px}.phases button{min-width:44px}}
+</style>
+<main>
+<header>
+  <div class="brand"><strong>ATOM</strong><h1>药盒抓放</h1><small>V3</small></div>
+  <label>子集<select id="subset" aria-label="选择子集和材质"></select></label>
+</header>
+<nav id="tabs" aria-label="组内轨迹"></nav>
+<section class="work">
+ <div>
+  <div class="feeds">
+   <figure><video id="head" preload="auto" muted playsinline></video><figcaption>头部</figcaption></figure>
+   <div class="wrists">
+    <figure><video id="left_wrist" preload="auto" muted playsinline></video><figcaption>左腕</figcaption></figure>
+    <figure><video id="right_wrist" preload="auto" muted playsinline></video><figcaption>右腕</figcaption></figure>
+   </div>
+  </div>
+  <div class="track"><button id="play">播放</button><input type="range" id="seek" aria-label="视频帧" min="0" value="0" step="1"><span class="counter" id="frame"></span></div>
+  <div class="phases" id="phases" aria-label="跳到动作阶段"></div>
+  <p id="warning" role="alert"></p>
+ </div>
+ <aside>
+  <section class="target" aria-live="polite">
+   <img id="package" alt="目标药盒正面">
+   <div><small id="id"></small><h2 id="name"></h2><small id="dim"></small></div>
+  </section>
+  <p id="change"></p>
+  <section>
+   <div class="line"><b>初始摆放</b><small id="ghost"></small></div>
+   <svg id="map" viewBox="0 0 1300 400" role="img" aria-label="桌面俯视图"></svg>
+   <div class="legend"><span><i class="pick"></i>目标</span><span><i class="bin"></i>收纳盒</span><span><i></i>干扰药盒</span></div>
+  </section>
+  <dl>
+   <dt>抓取点 XY</dt><dd id="pick"></dd>
+   <dt>收纳盒中心 XY</dt><dd id="place"></dd>
+   <dt>抬升高度</dt><dd id="lift"></dd>
+   <dt>落盒中心误差</dt><dd id="err"></dd>
+  </dl>
+  <p class="other muted" id="other"></p>
+ </aside>
+</section>
+<div class="files"><b id="path"></b><div id="links"></div></div>
+<footer><span>1 个桌位 · 8 个子集 · 40 条轨迹</span><span>120 Hz 控制 · 30 fps 视频</span><a href="index.json">数据索引</a><a href="validation.json">验收记录</a></footer>
+</main>
+<script>
+const index=/*BATCH*/;
+const $=id=>document.getElementById(id);
+const text=(id,value)=>{$(id).textContent=value};
+const media=Array.from(document.querySelectorAll("video")), main=media[0];
+const surfaces={solid_wood:"实木",terrazzo:"水磨石",granite:"花岗岩",stainless_steel:"不锈钢",plywood:"胶合板",abs:"ABS 塑料",marble:"大理石",fine_grip:"细纹橡胶"};
+const modes=["母数据","移药盒","移收纳盒","换药盒并移动","换收纳盒并移动"];
+const phases={approach:"接近",close:"抓取",lift:"抬升",transfer:"搬运",lower:"下放",release:"松开",verify_place:"落稳"};
+const links={"控制指令":"dataset/control_commands_120hz.npz","实测状态":"dataset/physics_rollout.npz","掩码":"dataset/frame_masks/","相机标定":"dataset/camera_calibration.json","回放 USD":"recovery/replay_with_cameras.usda","场景参数":"recovery/input_config.json"};
+let group=0,role=0,row,generation=0;
+const cm=(a,b)=>(100*Math.hypot(a[0]-b[0],a[1]-b[1])).toFixed(1)+" cm";
+const xy=a=>a.map(x=>(x*100).toFixed(1)).join("，")+" cm";
+const mm=x=>(x*1000).toFixed(1)+" mm";
+function layout(r,m){
+ const [cx,cy]=index.center_xy_m;
+ function box([x,y],[a,b],rad,color,ghost=false){
+  const style=ghost?'fill="none" stroke="var(--soft)" stroke-dasharray="18 12"':color==="bin"?'fill="var(--fade)" stroke="var(--bin)"':'fill="var(--'+color+')"';
+  return '<rect transform="translate('+(650+(cx-x)*1000)+' '+(200+(y-cy)*1000)+') rotate('+(-rad*180/Math.PI)+')" x="'+(-a*500)+'" y="'+(-b*500)+'" width="'+(a*1000)+'" height="'+(b*1000)+'" rx="5" stroke-width="7" '+style+'/>';
+ }
+ let shapes=r.background.map(([name,x,y,yaw,w,h])=>box([x,y],[w,h],yaw,"soft")).join("");
+ shapes+=box(r.bin_xy_m,r.bin_size,0,"bin")+box(r.pick_xy_m,r.size,r.yaw_rad,"carton");
+ if(role===1||role===3)shapes+=box(m.pick_xy_m,m.size,m.yaw_rad,"carton",true);
+ if(role===2||role===4)shapes+=box(m.bin_xy_m,m.bin_size,0,"bin",true);
+ $("map").innerHTML=shapes;
+ text("ghost",role?"虚线为母数据位置":"俯视图");
+}
+function pause(){
+ media.forEach(v=>v.pause());
+ text("play","播放");
+}
+function display(i){
+ $("seek").value=i;
+ text("frame",(i+1)+" / "+row.frames+" 帧");
+ const buttons=[...$("phases").children];
+ const now=buttons.filter(b=>Number(b.dataset.start)<=i).at(-1);
+ for(const b of buttons)b.setAttribute("aria-current",b===now);
+}
+function jump(i){
+ pause();
+ for(const v of media)v.currentTime=(i+.15)/30;
+ display(i);
+}
+function update(){
+ generation++; pause();text("warning","");
+ const mother=index.samples[group*5];
+ row=index.samples[group*5+role];
+ $("subset").value=group;
+ Array.from($("tabs").children).forEach((b,i)=>b.setAttribute("aria-pressed",role===i));
+ $("package").src=row.image;
+ text("id",row.subset+" / "+row.sample);
+ text("name",row.name);
+ text("dim",row.size.map(x=>Math.round(x*1000)).join(" × ")+" mm");
+ const pick=cm(row.pick_xy_m,mother.pick_xy_m),place=cm(row.bin_xy_m,mother.bin_xy_m);
+ text("change",["本组以白色收纳盒为基准，固定桌面材质和两只干扰药盒的位姿。","药盒平移 "+pick+"，收纳盒保持原位。","白色收纳盒平移 "+place+"，抓取点保持不变。","将"+mother.name+"换成"+row.name+"，抓取点移动 "+pick+"。","换用蓝色收纳盒，中心移动 "+place+"。目标药盒保持原位。"][role]);
+ text("pick",xy(row.pick_xy_m));text("place",xy(row.bin_xy_m));
+ text("lift",mm(row.rise_m));text("err",mm(row.error_m));
+ text("other","干扰药盒为"+row.background.map(b=>b[0]).join("和")+"。");
+ layout(row,mother);
+ text("path",row.path);
+ $("links").replaceChildren(...Object.entries(links).map(([label,path])=>{
+   const a=document.createElement("a");a.href=row.path+"/"+path;a.textContent=label;return a;
+ }));
+ $("phases").replaceChildren(...Object.entries(phases).map(([key,label])=>{
+   const b=document.createElement("button"),i=Math.ceil(row.phases[key]/4)-1;
+   b.textContent=label;b.dataset.start=i;b.onclick=()=>jump(i);return b;
+ }));
+ $("seek").max=row.frames-1;
+ for(const v of media)v.src=row.path+"/dataset/videos/"+v.id+".mp4";
+ display(0);
+}
+for(let i=0;i<index.subsets;i++){
+ const r=index.samples[5*i];
+ $("subset").add(new Option(r.subset+"　"+surfaces[r.table_material]+" · "+r.name,i));
+}
+$("subset").onchange=e=>{group=Number(e.target.value);update()};
+modes.forEach((label,i)=>{
+ const b=document.createElement("button");
+ b.innerHTML="<span>R0"+i+"</span>"+label;
+ b.onclick=()=>{role=i;update()};$("tabs").append(b);
+});
+$("play").onclick=async()=>{
+ if(!main.paused)return pause();
+ const token=generation;
+ if(main.ended||main.currentTime>=(row.frames-1)/30)jump(0);
+ text("play","暂停");
+ try{await Promise.all(media.map(v=>v.play()))}
+ catch(e){if(token===generation&&e.name!=="AbortError"){pause();text("warning","视频无法播放，请保留子集目录并使用支持 H.264 的浏览器。")}}
+};
+$("seek").oninput=e=>jump(Number(e.target.value));
+function tick(){
+ if(!main.paused){
+  display(Math.min(row.frames-1,Math.floor(main.currentTime*30)));
+  for(const v of media.slice(1))if(!v.seeking&&Math.abs(v.currentTime-main.currentTime)>.05)v.currentTime=main.currentTime;
+ }
+ requestAnimationFrame(tick);
+}
+main.onended=()=>jump(row.frames-1);
+update();tick();
+</script>
+</html>

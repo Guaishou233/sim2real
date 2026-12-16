@@ -47,6 +47,9 @@ class RobotAssetConfig:
     # Optional single-asset USD entrypoints with mounted cameras or just their optics.
     camera_rig_usd: str | None = None
     camera_optics_usd: str | None = None
+    # Optional intermediate tendon pose and the fraction below which the pinch stays linear.
+    gripper_via: dict[str, float] = field(default_factory=dict)
+    gripper_via_start: float = 0.
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

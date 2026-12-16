@@ -20,3 +20,4 @@ robot:
   control: joint
   self_collisions: true
   arm_gravity_feedforward: {atom_bi: true}
+  # All 44 defaults come from assets/robots/atom/initial_pose.json (joints_rad).

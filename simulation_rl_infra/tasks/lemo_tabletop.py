@@ -1,4 +1,4 @@
-"""Extract a tabletop from its world-space mesh and project the TCP workspace."""
+"""Extract a world-space support surface and project the TCP workspace."""
 from dataclasses import dataclass
 
 import numpy as np
@@ -23,6 +23,21 @@ def _in_triangles(points, triangles):
 class Tabletop:
     height: float
     triangles_xy: np.ndarray
+
+    @classmethod
+    def from_cube(cls, prim):
+        """Use the same box as PhysX, including its scale and the scene's placement."""
+        from pxr import Usd, UsdGeom, UsdPhysics
+
+        cube = UsdGeom.Cube(prim)
+        if not cube or not prim.HasAPI(UsdPhysics.CollisionAPI):
+            raise ValueError("工作台需要盒形碰撞体")
+        world = np.array(cube.ComputeLocalToWorldTransform(Usd.TimeCode.Default()))
+        local = np.column_stack((SQUARE_CORNERS, np.ones(4))) * (cube.GetSizeAttr().Get() / 2)
+        corners = local @ world[:3, :3] + world[3, :3]
+        if np.ptp(corners[:, 2]) > 1e-5 or world[2, 2] <= 0:
+            raise ValueError("工作台碰撞体的顶面必须水平朝上")
+        return cls(float(corners[0, 2]), corners[[[0, 1, 2], [0, 2, 3]], :2])
 
     @classmethod
     def from_mesh(cls, prim, marker=None):

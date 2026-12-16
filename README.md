@@ -1,6 +1,6 @@
 # simulation_rl_infra
 
-基于 Isaac Lab / Isaac Sim 和 RLinf 的机器人仿真与强化学习工程。支持 **传送带翻快递盒（`box_flip`）** 的遥操、脚本播放与 Online PPO，以及 **单臂 Piper 桌面抓放（`pick_place`）** 的随机盒子开环抓放、双视角数据采集和动作回放。桌面可达域演示默认使用 **ATOM 三指抓放药盒与三视角采集**，也支持 LEMO 方块任务。各任务读取各自的 USD 场景，共用关节目标接口。
+基于 Isaac Lab / Isaac Sim 和 RLinf 的机器人仿真与强化学习工程。支持 **传送带翻快递盒（`box_flip`）** 的遥操、脚本播放与 Online PPO，以及 **单臂 Piper 桌面抓放（`pick_place`）** 的随机盒子开环抓放、双视角数据采集和动作回放。桌面可达域演示默认使用 **ATOM 三指抓放药盒与四视角采集**，也支持 LEMO 方块任务。各任务读取各自的 USD 场景，共用关节目标接口。
 
 本 README 是项目介绍与使用说明的统一入口。内容按当前源码整理；接口接通、仿真执行和策略学会翻箱是不同的验证目标。
 
@@ -66,6 +66,21 @@ OMNI_KIT_ACCEPT_EULA=yes "$SIMRL_PYTHON" scripts/check_curobo.py --isaacsim
 
 ### ATOM 随机药盒抓放与数据采集
 
+ATOM 使用 [V1 不锈钢桌](assets/Sences/TableV1.usd)。单独打开模型时，地面为 Z=0，桌面长 1.30 m、宽 0.40 m、厚 0.02 m，顶高 0.897474 m。迁移时请一并保留同目录下的 `materials/table_v1/`，桌面材质使用 Isaac Sim 自带的 `OmniPBR_ClearCoat.mdl`。
+
+[ATOM 场景](assets/Sences/AtomMedicineTable.usda) 禁用继承的旧桌，沿世界 X 轴摆放新桌，桌面中心为 (−0.073, 0.510, 0.127974) m。桌面投影、采样和支持力检测共用隐藏碰撞体 `/World/TableV1/Task/Table/Top`，`PhotoTop` 只负责显示。[任务配置](simulation_rl_infra/rlinf/configs/env/atom_medicine.yaml) 沿用地面上的底盘安装点。机器人从 [initial_pose.json](assets/robots/atom/initial_pose.json) 的 `joints_rad` 逐名加载 44 个 URDF 关节的初值，包含躯干、头部、双臂、双手及从动关节。手指增益已合入给定角度，无需二次缩放。保留无名指和小指 1.6 rad 的折叠位。头部俯仰外壳和躯干的凸包在该姿态下重叠约 10.2 mm，过滤这一对颈部内部碰撞，保留外部接触和其余自碰撞检查。躯干和头部与双臂共用重力补偿。首帧记录落稳后的实测值和目标值。
+
+[ATOM 桌面模型](assets/robots/atom/atom_tabletop.usda) 默认叠加 [SDG V1 外观层](assets/robots/atom/atom_appearance.usdc)。机身为石墨灰，面罩为黑色，银色手部带深色橡胶指垫，轮缘为橙色。该层只绑定可见网格的材质并划分面片，保留原始几何、碰撞体、关节和相机。复制模型时请一同保留这两个文件和 `atom_robot.usd`。渲染和采集无需访问参考工程。
+
+仅更新外观时，令 `SDG_ROOT` 指向参考工程内的 `med_box_pick_place_sdg` 目录，在项目 Python 环境中运行以下命令。生成脚本调用该工程的 `scene/robot_appearance.py`，读取 `local_preview/configs/robot_appearance.json`，并对照参考报告检查各连杆的材质和面数。
+
+```bash
+python scripts/prepare_atom_appearance.py "$SDG_ROOT" \
+  --report "$SDG_ROOT/local_preview/results/attempts/verify_000003/robot_appearance_report.json"
+```
+
+手的复位姿态与抓取宽药盒时所需的最大开度不同。动作仍为每臂 7 个关节角和 1 个手开度。ATOM 的开度曲线在 68% 以下沿用原来的线性夹持段，从 68% 至 100% 经过给定的复位手型再到张开位。动作接口和碰撞检查使用相同插值，`episode.json` 的 `action_layout.arms` 保存每只手的 `gripper_via`、`gripper_via_start` 和两端关节角。复位开度为四个电机关节归一化开度的均值。
+
 每回合从 32 款包装中抽取 3 款，在双臂桌面投影内随机取位和朝向，按整盒尺寸检查桌沿、盒间净距和抓取逆解。三盒落稳后抽取目标药盒。白色收纳盒从最终放置手的可达网格中选位，整个箱底落在桌面内，并与三只药盒留有间隙。内口约 22.8 × 22.8 cm，箱沿高出箱底 2.4 cm。只有持盒搬运、入箱、松手和撤手路径通过检查才采用这个位置。布局无解时重新采样，最多尝试 12 次。[药品索引](assets/objects/medicines/index.csv) · [场景 USD](assets/Sences/AtomMedicineTable.usda)
 
 默认由左手完成入箱。脚本按以下顺序检查可行路线，指定右手时两手角色互换。[动作规划](simulation_rl_infra/tasks/atom_transfer.py)
@@ -77,6 +92,14 @@ OMNI_KIT_ACCEPT_EULA=yes "$SIMRL_PYTHON" scripts/check_curobo.py --isaacsim
 | 桌面中转 `stage` | 供手将药盒送往两臂都能到达的中转点，空接手同时张开并靠近，在侧方等候。供手放盒、松开并退让。桌面承重、药盒静稳且两手留出抓取空间后，接手按实测落姿抓盒入箱，空供手同时回到初始姿态。中转点会避开其他药盒和白盒；空中交接临时不可行时，也会从双手的实测位置重新规划中转。 |
 
 交接前后都沿双臂轨迹检查臂间净距和空手与移动药盒之间的净距。接手到达等候姿态时，七个实测关节角与目标的偏差须分别在 2° 以内，手开度偏差在 5 个百分点以内，同时供手独立持盒至少 0.10 秒。预先靠近或校正位置时，若接手提前碰到药盒，回合会记录失败。桌面中转要求两段动作均可同步，直线靠近会挡住供手时，可尝试在接手一侧等候；没有可行路线就换候选点。供手松开并退让后，接手须等到桌面承重、盒子低速稳定、双手脱离且留有净距连续满足 0.25 秒，才开始按实测落姿取盒。空中交接的同步路径若不通过检查，也可让供手先到交接点，或在接手夹稳后让空手先归位。
+
+#### ATOM 连续运动与接触纠偏
+
+[运动生成](simulation_rl_infra/tasks/atom_motion.py) 使用关节空间三次样条和带余弦加减速的整段时间曲线。同一动作内的中间路点连续通过，阶段边界和显式等待保留停稳。下探和抬升时按手指捏合中心的空间直线和姿态插值加密逆解，长行程每约 10 mm 一点，微小关节调整直接插值。参考轨迹以 120 Hz 执行，按单关节速度、加速度和加加速度的离散差分自动延长过快的动作，默认上限分别为 100 °/s、360 °/s² 和 5000 °/s³。若自然三次样条会越过 USD 关节限位，越界的关节改用单调五次 Hermite 插值并复查整条轨迹。这些限制适用于规划指令，实际运动由 PhysX 积分，接触和在线切换时请查看实测状态。
+
+- [逆解选择](simulation_rl_infra/tasks/atom_reach.py) 同时考虑最大关节变化和累计关节行程。遇到大幅换姿时额外搜索邻近肩部构型。规划器按直接入箱、空中交接、桌面中转的顺序寻找路线，直接入箱与空中交接在同类可行候选中最多比较两条完整轨迹，计入手掌路程、转角、关节行程和双臂间隙。直接入箱的候选若未通过整条路径检查，会再从不同的肘部构型求解，执行仍从实测关节角开始。交接校正超过 45° 或下探关节跨度超过 60° 时，尝试更换接手方向、调整过渡点，仍无解则尝试桌面中转。
+- 接近前按 USD 碰撞体检查整只张开的手和目标盒，留出 6 mm。直达会提前碰盒时，逐步提高中间点。规划器对插值后的轨迹复查关节限位、躯干、双臂、台面、其他药盒与箱壁，接近及下探阶段逐物理步采样。接触阶段允许手指接触目标。
+- [首次抓取保护](simulation_rl_infra/envs/atom_medicine_env.py) 在接近时检测目标药盒接触，在闭指前监测药盒水平位移和姿态变化。提前接触、偏移超过 6 mm 或转动超过 10° 时，沿已执行的开手路径回撤，等待药盒稳定后按实测位置重规划一次。重试沿用原目标、放置手、路线类型和白盒位置。无法安全回撤、不能稳定重规划或再次偏移均记录失败。触发信息记入 `outcome.pickup_retry`。交接和中转继续按独立的实测持稳条件判定。
 
 每臂动作是 7 个绝对关节角（度）和 1 个 O6 手开度（0–100），双臂共 16 维。每次确认抓起都要求药盒离台至少 6 cm，拇指、食指和中指对该盒各自的接触力均超过 0.005 N，持续至少 0.1 秒。空中交接单独检查双手同时夹持和接手独立夹持。
 
@@ -95,25 +118,48 @@ OMNI_KIT_ACCEPT_EULA=yes "$SIMRL_PYTHON" scripts/check_curobo.py --isaacsim
 
 默认启动命令 `./scripts/atom_medicine.sh` 打开视口并持续采集。每次启动在 `outputs/atom_medicine/pick_place_*/` 下新建一个批次，`--output-dir` 可指定批次的父目录。一个 `episode_000000/` 目录对应一次完成的尝试，`episode.json` 的 `success` 和 `outcome` 记录物理判定和放置误差，实际执行的路线写入 `outcome.route`，空中改走桌面中转时同时记录中转点。`outcome.event_physics_steps` 记录各动作首次达到条件的物理步，例如空中交接的接手预先到位（`receiver_prepositioned`）、双手夹稳（`dual_grasp`）及供手归位（`donor_returned_home`）。`outcome.donor_at_home` 表示回合结束时供手是否仍在原位。中断的回合不发布。
 
+[相机配置](simulation_rl_infra/data/atom_cameras.py) 复用机器人自身的 `head_camera`、`left_wrist_camera` 和 `right_wrist_camera`，另有固定顶视 `MedicineTop`。三台随动相机按 SDG V1 [有效标定文件](assets/robots/atom/effective_cameras.json) 核对父连杆和 `T_parent_cv`。USD 相机坐标由 OpenCV 光学坐标右乘 `diag(1,-1,-1,1)` 转换。按原生 640 × 480 内参设置焦距 20、水平和垂直光圈、主点、OpenCV 针孔畸变五系数和 0.05 至 100 m 裁剪范围。外参为该参考工程拟合值。标定和相机顺序写入 `episode.json`，旧版三路样本仍按各自的 `camera_order` 读取。
+
 | 回合文件 | 内容 |
 | --- | --- |
-| `images/top/`、`images/left_wrist/`、`images/right_wrist/` | 固定顶视与 ATOM 自带的双腕相机，同步的 640 × 480 RGB JPEG，按仿真时间 30 Hz 采样，另存终止帧 |
-| `episode.mp4` | 每回合一段 H.264 视频，按顶视、左腕、右腕从左到右同步拼接，分辨率为 1920 × 480。视频帧与 `frames.npz` 中的 `sim_time_s` 一一对应，保留终止帧的实际时刻 |
-| `videos/top.mp4`、`videos/left_wrist.mp4`、`videos/right_wrist.mp4` | 每个相机独立的 640 × 480 RGB 视频。三段视频和拼接视频共用同一组帧号和时间戳 |
+| `images/top/`、`images/head/`、`images/left_wrist/`、`images/right_wrist/` | 固定顶视与 ATOM 自带的头部、双腕相机，同步的 640 × 480 RGB JPEG，按仿真时间 30 Hz 采样，另存终止帧 |
+| `episode.mp4` | 每回合一段 H.264 视频，按顶视、头部、左腕、右腕从左到右同步拼接，分辨率为 2560 × 480。视频帧与 `frames.npz` 中的 `sim_time_s` 一一对应，保留终止帧的实际时刻 |
+| `videos/top.mp4`、`videos/head.mp4`、`videos/left_wrist.mp4`、`videos/right_wrist.mp4` | 每个相机独立的 640 × 480 RGB 视频。四段视频和拼接视频共用同一组帧号和时间戳 |
 | `masks/visible/<相机>/<帧号>.png` | 该相机实际能看到的目标药盒像素，手指或其他物体遮住的部分为背景 |
 | `masks/amodal/<相机>/<帧号>.png` | 同一帧、同一相机下目标药盒单独投影的完整轮廓，包含被挡住的部分，裁剪到相机画幅内 |
 | `phase_timings.json` | 各动作阶段的起止物理步、步数、仿真秒数和实际经过秒数；连续搬运路点合计为一次 `transfer`。终端在每个阶段结束时输出同一组用时 |
 | `target_mask.png`、`first_frame_mask.jpg` | 顶视第 0 帧目标药盒的可见像素（PNG 的背景为 0，前景为 255），以及绿色叠图；RGB 和实例 ID 来自同一渲染视角 |
 | `target.json` | 药盒 ID、名称、场景路径、随机种子、初始规划路线、抓取手与放置手、白盒及目标位姿、交接或中转点、掩码内点与可见像素数 |
-| `frames.jsonl`、`frames.npz` | 逐帧物理步和时间、实际下发动作（`action`）、限幅前请求（`requested_action`）、实测关节、参考格式的 26 维关节和 30／20 维末端表示、三盒世界位姿和终止标记；四元数按 XYZW 排列 |
+| `frames.jsonl`、`frames.npz` | 逐帧物理步和时间、实际下发动作（`action`）、限幅前请求（`requested_action`）、实测关节、参考格式的 26 维关节和 30／20 维末端表示、三盒世界位姿和终止标记。`camera_poses_world_xyzw` 按相机顺序保存逐帧世界位置（米）和 OpenCV 光学坐标系旋转，四元数按 XYZW 排列 |
 
 掩码是单通道无损 PNG，背景值 0、目标值 255。文件名从 `000000.png` 起，与对应相机的 RGB 帧逐帧配对，含终止帧。完全被遮挡时，可见掩码全零；完全在画面外时，两张掩码均全零，仍保留文件。例如左腕视频第 18 帧（从 0 计数）对应 `masks/visible/left_wrist/000018.png` 和 `masks/amodal/left_wrist/000018.png`。
 
-可见掩码从该相机渲染的目标实例 ID 读取。完整掩码使用同一物理步的药盒位姿、相机位姿和目标 USD 的包装表面、印刷层网格。顶视按针孔模型投影，两只腕相机分别使用自己标定的主点、焦距和畸变参数。轮廓边缘保留渲染器实际看见的目标像素。`frames.jsonl` 的 `metadata.camera_health` 逐帧记录每个视角两种掩码的前景像素数。[相机采集](simulation_rl_infra/data/atom_cameras.py) · [药盒投影](simulation_rl_infra/data/atom_masks.py)
+可见掩码从该相机渲染的目标实例 ID 读取。完整掩码使用同一物理步的药盒位姿、相机位姿和目标 USD 的包装表面、印刷层网格。顶视按针孔模型投影，头部和两只腕相机分别使用自己标定的主点、焦距和畸变参数。轮廓边缘保留渲染器实际看见的目标像素。`frames.jsonl` 的 `metadata.camera_health` 逐帧记录每个视角两种掩码的前景像素数。[相机采集](simulation_rl_infra/data/atom_cameras.py) · [药盒投影](simulation_rl_infra/data/atom_masks.py)
 
 阶段计时从接近动作的第一步开始，到回合最后一个物理步结束。实际用时包含动作执行期间的在线采集开销，复位时的逆解规划和回合结束后的视频编码在计时区间外，交接或中转时按实测位姿重新规划的耗时计入相应阶段。旧样本从控制程序和实测终止步恢复仿真用时，实际用时字段为 `null`。
 
 用 `--no-record` 查看桌面可达投影，蓝色为左臂、紫色为右臂、绿色为重叠区。每臂用 32,768 个关节姿态投影到台面网格；勾选 **Show 3D samples** 可显示三维采样。首次加载桌面中的 NVIDIA Simple_Room 部件需能访问相应资产。
+
+#### ATOM V3 母数据与四类扩展
+
+[批量入口](scripts/atom_v3_dataset.py) 为每批随机采样一个 V1 桌面中心，固定桌高。8 个子集各用一种随机抽取的 PBR 材质和纹理，同组内锁定桌面与两只干扰药盒。每组依次采集母数据、仅移动目标药盒、仅移动收纳盒、换药盒并移动药盒、换收纳盒并移动收纳盒。抓取点变化时保持目标初始偏航角。第二种收纳盒为蓝色，外尺寸 258 × 246 mm，白盒为 240 × 240 mm。
+
+在 Lab3 环境中准备 CUDA、cuRobo、Isaac Sim RTX、ffmpeg、PyAV 及本地 SDG 工程。SDG 的 `src/med_box_sdg` 提供桌面材质生成和掩码归档。用新的输出目录启动，原参数重跑可续采。
+
+```bash
+source scripts/lab3_env.sh
+SDG="$HOME/Desktop/med_box_pick_place_sdg_code_V1./med_box_pick_place_sdg"
+OUT="$PWD/outputs/atom_v3_batch"
+"$SIMRL_PYTHON" scripts/atom_v3_dataset.py --sdg-root "$SDG" --output "$OUT" \
+    --v3 ../V3 --robot-dir ../atom_assets/robot --reference "$HOME/Downloads/P03_R04" --seed 20261216
+"$SIMRL_PYTHON" scripts/atom_v3_dataset.py --sdg-root "$SDG" --output "$OUT" --validate-only
+```
+
+- `V3/index.json` 和 `primary.json` 共同确定药盒身份、中文名、贴图和 SHA-256。V3 缺少实物尺寸，先按同名药品、再按图案长宽比选用仓库药盒的尺寸模板。缺少的印刷面使用纸盒底色，可用的条形图贴到侧面。具体来源见每条记录的 `recovery/input_config.json`。
+- 物理采集使用 ATOM 左臂直接抓放，CUDA 求逆解，CPU PhysX 以 120 Hz 执行关节目标。各条独立执行，要求三指抓取、抬升、搬运、松开、盒底支撑和稳定落盒至少 0.25 s。失败时重新采样，`cpu/` 留存成功轨迹及工作文件。需要复用已选定的精确布局时，在新输出目录用 `--layouts 旧批次/ATOM_V3/layouts.json` 替代 `--seed`，逐条重做物理验证。若物理验证失败，固定布局模式会报错。
+- 交付目录 `ATOM_V3/T01/S01…S08/R00…R04/` 中，`R00` 为母数据。各条按 `P03_R04` 的 `dataset/` 和 `recovery/` 结构保存。根目录 `index.html` 可离线查看，`index.json` 和每组 `subset.json` 提供相对路径、变化类型及落盒误差。复制时保留 `shared/` 中的 URDF、机器人物理 USD 和任务场景模板。
+- `dataset/` 的 32 关节顺序、相机标定、NPZ 字段与参考样本对齐。120 Hz 控制中 `position_targets_rad` 为实发驱动目标，两手的六通道 `raw_command` 由任务开度按参考编码换算。第 i 帧从 0 计数，取物理步 4(i+1) 后的实测状态和控制索引 4i+3。头部、左腕、右腕以 640 × 480、30 fps 回放渲染，每帧在 `frame_masks/` 归档目标可见及完整掩码。
+- `recovery/` 采用该任务的规划与物理元数据，世界坐标以米为单位，Z 向上。打开 `replay_with_cameras.usda` 从时间码 1 播放实测轨迹。验收检查组内变量、抓放结果、回放位姿、三路视频、掩码及文件摘要，结果写入 `validation.json`。
 
 ### LEMO 方块演示
 
@@ -757,6 +803,8 @@ teleop:
 遥操、冻结策略和 RL 在下次加载 `lemo_bi` 时使用该资产。对于 PhysX 形变纸箱，释放与接触评分会将箱壁三角面与当前连杆的 SDF 比较，以区分伸入凹槽和实际接近碰撞表面。自碰撞开关仍由任务 YAML 的 `robot.self_collisions` 控制。
 
 `arm_spacing` 是左右臂座中心距，单位米；`null` 保留源资产间距。目前 LEMO / Piper 双臂有安装关节元数据，OpenArm 未提供该间距适配，切换时需要将该项设为 `null`。调整只作用于内存 stage，完整运动链、关节锚点与腕相机一起移动。
+
+VideoLabAZ1 的 LEMO 使用 `robot.arm_spacing_by_scene.lemo_bi` 中的 **0.552 m**。该值来自 20261116 真机回放中两块安装板内侧接缝的图像拟合，相对 0.500 m 的中心距，左右安装点沿机身横向各向外移动 26 mm。匹配采用 USD 图层实际路径，派生场景按本层到子层的顺序继承首个匹配值。未匹配的场景和其他机型继续使用 `robot.arm_spacing`。修改中心距不改变机身位姿或头相机外参。
 
 动作按受控臂逐一拼接 `[关节目标..., 夹爪开度]`。当前 LEMO / Piper 双臂为 14 维，OpenArm 双臂为 16 维；单臂布局也可配置。适配器执行方向、零偏和夹爪行程映射，并限制关节目标每步变化，默认上限 `0.15 rad`。策略接口返回 `(H,D)`，环境每步接收 `(B,D)`，单环境可传 `(D,)`；维度不符或非有限值会报错。
 

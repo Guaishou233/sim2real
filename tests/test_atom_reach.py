@@ -40,7 +40,7 @@ def test_three_finger_opening_and_folded_joint_limits():
     asset = get_robot_asset("atom_bi")
     stage = Usd.Stage.Open(asset.urdf_or_usd_path)
     stages_joints = stage.GetDefaultPrim().GetChild("Physics")
-    names = asset.arm_joint_expr + list(asset.default_joint_pose)
+    names = list(asset.default_joint_pose)
     defaults = torch.tensor([[asset.default_joint_pose.get(name, 0.) for name in names]])
     data = SimpleNamespace(default_joint_pos=defaults, joint_pos=defaults.clone(),
                            soft_joint_pos_limits=torch.tensor([-4., 4.]).repeat(1, len(names), 1))
@@ -51,7 +51,7 @@ def test_three_finger_opening_and_folded_joint_limits():
     assert spec.action_dim == 16
     # Close and open in opposite directions on the two arms, then exchange them.
     for openings in [(0., 100.), (100., 0.), (31., 68.)]:
-        command = torch.zeros(1, spec.action_dim)
+        command = adapter.commanded()
         command[0, spec.gripper_indices] = torch.tensor(openings)
         adapter.apply(command)
         for hand, arm, opening in zip(("lh", "rh"), spec.arms, openings, strict=True):
@@ -64,13 +64,50 @@ def test_three_finger_opening_and_folded_joint_limits():
                     closed + (opened - closed) * opening / 100)
             for finger in ("ring", "pinky"):
                 mcp = f"{hand}_{finger}_mcp_pitch"
-                assert data.joint_pos[0, names.index(mcp)].item() == pytest.approx(np.deg2rad(90))
+                assert data.joint_pos[0, names.index(mcp)].item() == pytest.approx(1.6)
                 joint = stages_joints.GetChild(mcp)
-                assert joint.GetAttribute("physics:lowerLimit").Get() == pytest.approx(89.95)
-                assert joint.GetAttribute("physics:upperLimit").Get() == pytest.approx(90.05)
+                assert joint.GetAttribute("physics:lowerLimit").Get() == pytest.approx(np.degrees(1.6) - .05)
+                assert joint.GetAttribute("physics:upperLimit").Get() == pytest.approx(np.degrees(1.6))
                 follower = f"{hand}_{finger}_dip"
                 mimic = stages_joints.GetChild(follower)
                 assert mimic.GetRelationship("newton:mimicJoint").GetTargets() == [joint.GetPath()]
                 assert defaults[0, names.index(follower)].item() == pytest.approx(
-                    np.deg2rad(90) * mimic.GetAttribute("newton:mimicCoef1").Get())
+                    1.6 * mimic.GetAttribute("newton:mimicCoef1").Get())
         torch.testing.assert_close(adapter.observe(), command)
+
+
+def test_reference_pose_and_hand_curve_survive_action_layout_roundtrip():
+    import json
+    from pathlib import Path
+
+    asset = get_robot_asset("atom_bi")
+    source = Path(asset.urdf_or_usd_path).with_name("initial_pose.json")
+    expected = json.loads(source.read_text())["joints_rad"]
+    assert len(expected) == 44 and asset.default_joint_pose == expected
+    stage = Usd.Stage.Open(asset.urdf_or_usd_path)
+    joints = stage.GetDefaultPrim().GetChild("Physics")
+    for k, rad in expected.items():
+        joint = joints.GetChild(k)
+        lo, hi = [joint.GetAttribute("physics:" + limit + "Limit").Get() for limit in ("lower", "upper")]
+        if lo is not None:
+            assert lo - .0001 <= np.rad2deg(rad) <= hi + .0001
+    spawns = [SimpleNamespace(name="robot", asset_id="atom_bi", control="joint")]
+    spec = JointActionSpec(default_joint_config(spawns), spawns)
+    restored = JointActionSpec(json.loads(json.dumps(spec.to_config())), spawns)
+    names = list(expected)
+    defaults = torch.tensor([list(expected.values())])
+    for layout in (spec, restored):
+        data = SimpleNamespace(default_joint_pos=defaults, joint_pos=defaults.clone(),
+                               soft_joint_pos_limits=torch.tensor([-4., 4.]).repeat(1, len(names), 1))
+        robot = SimpleNamespace(joint_names=names, data=data, set_joint_position_target=data.joint_pos.copy_)
+        adapter = layout.bind({"robot": robot})
+        start = adapter.commanded()
+        adapter.apply(start)
+        torch.testing.assert_close(data.joint_pos, defaults)
+        for percent in (0., 50., 68., 75., 84., 90., 100.):
+            cmd = start.clone()
+            cmd[:, layout.gripper_indices] = percent
+            adapter.apply(cmd)
+            torch.testing.assert_close(adapter.observe(), cmd, atol=2.e-5, rtol=1.e-6)
+        for name, value in asset.gripper_open.items():
+            assert data.joint_pos[0, names.index(name)].item() == pytest.approx(value)

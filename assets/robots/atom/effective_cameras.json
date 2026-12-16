@@ -1,0 +1,182 @@
+{
+  "convention": "T_parent_cv, column vectors, metres",
+  "cameras": {
+    "head": {
+      "intrinsics_resolution": [
+        640,
+        480
+      ],
+      "intrinsics": {
+        "fx": 390.1795959472656,
+        "fy": 389.7974548339844,
+        "cx": 319.3512268066406,
+        "cy": 246.43328857421875
+      },
+      "lens_distortion": {
+        "model": "plumb_bob",
+        "coefficients": [
+          -0.05339093506336212,
+          0.06070202216506004,
+          -0.0005747529212385416,
+          0.0005079942638985813,
+          -0.019895030185580254
+        ],
+        "camera_info_sha256": "5896d27def22b7114b33930ecaaf3fd59bf2da1cbaad9d7074ad8af17b7e8a9f"
+      },
+      "optical_extrinsic": {
+        "parent_link": "head_pitch_link",
+        "T_parent_cv": [
+          [
+            -0.010326785488269069,
+            -0.371330661169336,
+            0.9284432656748729,
+            0.09309781904034146
+          ],
+          [
+            -0.9997705139270655,
+            0.02126203130314283,
+            -0.0026163919574089256,
+            0.006132479755920726
+          ],
+          [
+            -0.01876904322254852,
+            -0.9282572197943884,
+            -0.37146501439045676,
+            0.16135945152626238
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "hardware_calibrated": false,
+        "serial": "254122303930",
+        "calibration_note": "Current-execution effective camera/hand model registration; not independently measured mechanical extrinsics",
+        "alignment_source": {
+          "path": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_real2sim2real_archives/module_reports_versions/V47/camera_fit_versions/V1/camera_alignment_candidate.json",
+          "sha256": "8bf5b0cd07be93ae4b0593495156e0cd0cd437d57f6a303ad66203900192e3a8"
+        }
+      }
+    },
+    "left_wrist": {
+      "intrinsics_resolution": [
+        640,
+        480
+      ],
+      "intrinsics": {
+        "fx": 392.7794189453125,
+        "fy": 392.4752502441406,
+        "cx": 320.31634521484375,
+        "cy": 241.66368103027344
+      },
+      "optical_extrinsic": {
+        "parent_link": "left_wirst_yaw_link",
+        "T_parent_cv": [
+          [
+            -0.6926377854537212,
+            0.03126799356898893,
+            0.7206075289225992,
+            0.14730719414605875
+          ],
+          [
+            0.3589838824575775,
+            0.881477831256617,
+            0.30680189885138426,
+            -0.05598794532684633
+          ],
+          [
+            -0.6256064819816439,
+            0.4711890762542151,
+            -0.6217695586961863,
+            0.03440127650450893
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "hardware_calibrated": false,
+        "serial": "230322273319",
+        "calibration_note": "Current-execution effective camera/hand model registration; not independently measured mechanical extrinsics",
+        "alignment_source": {
+          "path": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_real2sim2real_archives/module_reports_versions/V47/camera_fit_versions/V1/camera_alignment_candidate.json",
+          "sha256": "8bf5b0cd07be93ae4b0593495156e0cd0cd437d57f6a303ad66203900192e3a8"
+        }
+      },
+      "lens_distortion": {
+        "model": "plumb_bob",
+        "coefficients": [
+          -0.05281960219144821,
+          0.058596815913915634,
+          0.0009109710226766765,
+          0.0005789490533061326,
+          -0.01910347118973732
+        ],
+        "camera_info_sha256": "18ef0da60df046a2cad835c2ab64d9b47577d100cd317c46160b2395b31f24aa"
+      }
+    },
+    "right_wrist": {
+      "intrinsics_resolution": [
+        640,
+        480
+      ],
+      "intrinsics": {
+        "fx": 392.6756591796875,
+        "fy": 392.3311462402344,
+        "cx": 325.165283203125,
+        "cy": 245.82200622558594
+      },
+      "optical_extrinsic": {
+        "parent_link": "right_wirst_yaw_link",
+        "T_parent_cv": [
+          [
+            0.7024255324900726,
+            0.014524087060002439,
+            0.7116090374644716,
+            0.13676875681558007
+          ],
+          [
+            0.347717766447714,
+            -0.8793655392858593,
+            -0.3252823438385536,
+            0.08213543669717044
+          ],
+          [
+            0.6210400359096434,
+            0.47592572867156857,
+            -0.6227390902984857,
+            0.010018991997146565
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "hardware_calibrated": false,
+        "serial": "218622270360",
+        "calibration_note": "Current-execution effective camera/hand model registration; not independently measured mechanical extrinsics",
+        "alignment_source": {
+          "path": "/mnt/QuicRobotNAS-disk1/xunwu/data/atom_real2sim2real_archives/module_reports_versions/V47/camera_fit_versions/V1/camera_alignment_candidate.json",
+          "sha256": "8bf5b0cd07be93ae4b0593495156e0cd0cd437d57f6a303ad66203900192e3a8"
+        }
+      },
+      "lens_distortion": {
+        "model": "plumb_bob",
+        "coefficients": [
+          -0.05163370072841644,
+          0.05938391014933586,
+          0.0015235183527693152,
+          0.0008104183943942189,
+          -0.019558047875761986
+        ],
+        "camera_info_sha256": "46520675cf693f03f411a636c6d73bf1456a8797e2b92fb53cf2498b0928ed19"
+      }
+    }
+  }
+}

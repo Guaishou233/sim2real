@@ -10,6 +10,22 @@ over "World"
 {
     over "objectpoint" (active = false) {}
 
+    # Replace the inherited bench only in the ATOM task.
+    over "table_low_327" (
+        active = false
+        references = None
+    ) {}
+
+    def Xform "TableV1" (
+        prepend references = @./TableV1.usd@
+    )
+    {
+        # The near crossbar clears the chassis. Keep V1's XY centering op.
+        double3 xformOp:translate:placement = (-0.073, 0.51, -0.7695)
+        float xformOp:rotateZ = -90
+        uniform token[] xformOpOrder = ["xformOp:translate:placement", "xformOp:rotateZ", "xformOp:translate"]
+    }
+
     def Xform "atompoint"
     {
         double3 xformOp:translate = (-0.073, 1.06, -0.7695)

@@ -60,6 +60,10 @@ robot:
   # 左右臂座中心距，单位米；null 保留机型原值（LEMO 0.75 m，Piper 0.32 m）。
   # 例如 0.90 会将双臂围绕原中点对称拉开；支持 lemo_bi / piper_bi。
   arm_spacing: 0.5
+  # 20261116 实拍安装板接缝拟合，保持双臂中点不变。试验子层继承相同标定。
+  arm_spacing_by_scene:
+    lemo_bi:
+      assets/Sences/VideoLabAZ1.usda: 0.552
   # 在每个物理步给该机型的臂关节施加 g(q) 力矩，夹爪沿用位置驱动。
   arm_gravity_feedforward:
     lemo_bi: true

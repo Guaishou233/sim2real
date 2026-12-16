@@ -1,11 +1,15 @@
-"""Synchronized ATOM table and native wrist cameras for medicine demonstrations."""
+"""Synchronized ATOM table and calibrated head and wrist cameras for medicine demonstrations."""
+
+import json
 
 import numpy as np
+
+from simulation_rl_infra.paths import assets_dir
 
 from simulation_rl_infra.robots import get_robot_asset
 from simulation_rl_infra.sim_tensors import as_torch
 
-VIEWS = ("top", "left_wrist", "right_wrist")
+VIEWS = ("top", "head", "left_wrist", "right_wrist")
 INSTANCE_IDS = "instance_id_segmentation_fast"
 
 
@@ -37,11 +41,50 @@ def install_atom_cameras(runtime):
         ))
 
 
+def apply_reference_optics(prim, params):
+    """Keep the calibrated optical frame on its moving link. Match SDG ReviewCamera."""
+    from pxr import Gf, UsdGeom
+
+    extrinsic = params["optical_extrinsic"]
+    expected = np.asarray(extrinsic["T_parent_cv"]) @ np.diag([1., -1., -1., 1.])
+    actual = np.array(UsdGeom.Xformable(prim).GetLocalTransformation()).T
+    if (prim.GetParent().GetName() != extrinsic["parent_link"]
+            or not np.allclose(actual, expected, atol=1.e-7, rtol=0.)):
+        raise ValueError(f"Camera mount disagrees with ATOM calibration at {prim.GetPath()}")
+    width, height = params["intrinsics_resolution"]
+    lens = params["lens_distortion"]
+    if (width, height) != (640, 480) or lens["model"] != "plumb_bob":
+        raise ValueError(f"Unsupported ATOM optics at {prim.GetPath()}")
+    camera = UsdGeom.Camera(prim)
+    k = params["intrinsics"]
+    camera.CreateClippingRangeAttr().Set(Gf.Vec2f(.05, 100.))
+    camera.CreateFocalLengthAttr().Set(20.)
+    camera.CreateHorizontalApertureAttr().Set(width * 20. / k["fx"])
+    camera.CreateVerticalApertureAttr().Set(height * 20. / k["fy"])
+    # The OpenCV model already accounts for the principal point.
+    camera.CreateHorizontalApertureOffsetAttr().Set(0.)
+    camera.CreateVerticalApertureOffsetAttr().Set(0.)
+    prim.GetAttribute("omni:lensdistortion:model").Set("opencvPinhole")
+    prefix = "omni:lensdistortion:opencvPinhole:"
+    prim.GetAttribute(prefix + "imageSize").Set(Gf.Vec2i(width, height))
+    for name in ("fx", "fy", "cx", "cy"):
+        prim.GetAttribute(prefix + name).Set(k[name])
+    for key, value in zip(("k1", "k2", "p1", "p2", "k3"), lens["coefficients"], strict=True):
+        prim.GetAttribute(prefix + key).Set(value)
+
+
 def frame_workspace(env):
     """Fit the fixed overhead view to the union of both arm workspaces."""
+    from isaaclab.sim import find_matching_prims
     from pxr import UsdGeom
 
     rt = env.runtime
+    source = assets_dir() / "robots/atom/effective_cameras.json"
+    calibration = json.loads(source.read_text(encoding="utf-8"))["cameras"]
+    for view in VIEWS[1:]:
+        prim, = find_matching_prims(rt.scene[view].cfg.prim_path, rt.sim.stage)
+        apply_reference_optics(prim, calibration[view])
+    rt.atom_calibration = calibration
     xy = env.projection[0][..., :2].reshape(-1, 2)
     center = (xy.min(axis=0) + xy.max(axis=0)) / 2
     span = np.ptp(xy, axis=0) + .22  # include carton edges beyond the extreme sampled centers

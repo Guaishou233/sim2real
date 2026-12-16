@@ -29,3 +29,8 @@ val_log.jsonl
 /assets/data/model/*/VERIFIED
 export.log
 /assets/reference/juyue/_cur_piper.jpg
+
+# 物品模型的生成中间文件和验证报告
+/assets/objects/261201_assets_v1_usd/_work/
+/assets/objects/261201_assets_v1_usd/usd_conversion_report.json
+/assets/objects/261201_assets_v1_usd/validation_report.json
